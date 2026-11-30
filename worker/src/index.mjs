@@ -271,7 +271,7 @@ async function replySummary(ctx, chatId, settings){
 }
 function startReply(row, env, chatId){
   var text = T.startText(row);
-  if(isOwner(env, chatId)) text += "\n/users — список\n/broadcast текст — розсилка";
+  if(isOwner(env, chatId)) text += "\n/users — список\n/broadcast текст — розсилка\n/debug — остання перевірка";
   return text;
 }
 
@@ -337,9 +337,13 @@ export async function handleUpdate(update, ctx){
     await ctx.tg.sendMessage({ chat: chat.id, text: deny() });
     return;
   }
-  if(parsed.cmd === "users" || parsed.cmd === "broadcast"){
+  if(parsed.cmd === "users" || parsed.cmd === "broadcast" || parsed.cmd === "debug"){
     if(!isOwner(ctx.env, chat.id, from.id)){
       await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ Лише власник." });
+      return;
+    }
+    if(parsed.cmd === "debug"){
+      await ctx.tg.sendMessage({ chat: chat.id, text: await debugReport(ctx, chat.id), markup: false });
       return;
     }
     if(parsed.cmd === "users"){
@@ -539,31 +543,64 @@ async function syncPhoto(ctx, chatId, settings, kind, date, slots, kp){
     return 0;
   }
   var notes = T.diffSlots(snap.slots, slots);
-  var caption = T.withSite(T.changeText(settings.queue, notes, slots, kp, settings.place, date));
-  var mid = await ctx.tg.editPhoto({ chat: chatId, message_id: snap.message_id, png: await png(), caption: caption });
-  if(mid == null) mid = await ctx.tg.sendPhoto({ chat: chatId, png: await png(), caption: caption, silent: true });
+  var text = T.changeText(settings.queue, notes, slots, kp, settings.place, date);
+  var soon = T.changeAffectsSoon(snap.slots, slots, date, kp);
+  await ctx.tg.sendMessage({ chat: chatId, text: text, silent: !soon });
+  var caption = T.withSite(text);
+  var mid = snap.message_id;
+  try {
+    var pic = await png();
+    var edited = await ctx.tg.editPhoto({ chat: chatId, message_id: snap.message_id, png: pic, caption: caption });
+    if(edited == null) mid = await ctx.tg.sendPhoto({ chat: chatId, png: pic, caption: caption, silent: true });
+    else mid = edited;
+  } catch(e){
+    await env.CHATS.put("meta:cron-error", String(e && e.message || e).slice(0, 180));
+  }
   await env.CHATS.put(snapKey, JSON.stringify({ message_id: mid, hash: hash, slots: slots }), { expirationTtl: 4 * 86400 });
   await env.CHATS.delete(pendKey);
   settings.messages[kind + ":" + date] = mid;
   await saveChat(env, chatId, settings);
-  if(T.changeAffectsSoon(snap.slots, slots, date, kp)){
-    await ctx.tg.sendMessage({
-      chat: chatId,
-      text: T.changeText(settings.queue, notes, slots, kp, settings.place, date),
-      silent: true
-    });
-  }
   return 1;
 }
 
+async function debugReport(ctx, chatId){
+  var env = ctx.env;
+  var meta = {};
+  try { meta = JSON.parse(await env.CHATS.get("meta:cron") || "{}"); } catch(e){ meta = {}; }
+  var row = await loadChat(env, chatId);
+  var kp = T.kyivParts(ctx.now || new Date());
+  var snapRaw = row ? await env.CHATS.get("snap:" + chatId + ":" + kp.date + ":today") : null;
+  var snap = null;
+  try { snap = snapRaw ? JSON.parse(snapRaw) : null; } catch(e){ snap = null; }
+  var pendRaw = row ? await env.CHATS.get("pend:" + chatId + ":" + kp.date + ":today") : null;
+  var pend = null;
+  try { pend = pendRaw ? JSON.parse(pendRaw) : null; } catch(e){ pend = null; }
+  var err = await env.CHATS.get("meta:cron-error");
+  return T.debugText({
+    at: meta.at,
+    source: meta.source,
+    lastUpdated: meta.lastUpdated,
+    queue: row && row.queue,
+    subscribed: subscribed(row),
+    hash: meta.hash,
+    notified: snap && snap.hash ? T.shortHash(snap.hash) : "ще не було",
+    pendingSince: pend && pend.since,
+    error: err || meta.error
+  });
+}
 export async function runCron(ctx){
   var env = ctx.env;
   if(!env.CHATS) return;
+  var meta = { at: Date.now(), phase: "start" };
+  try { await env.CHATS.put("meta:cron", JSON.stringify(meta)); } catch(e){}
+  try {
   await ensureOwner(env);
   await drainBroadcast(ctx);
   var now = ctx.now || new Date();
   var kp = T.kyivParts(now);
   var json = ctx.schedule || await T.loadSchedule();
+  meta.source = json && json._source;
+  meta.lastUpdated = json && json.lastUpdated;
   var lead = T.leadMinutes(env.LEAD_MINUTES);
   var summaryAt = T.dailyAtMinutes(env.SUMMARY_AT || "23:30");
   var weeklyAt = T.dailyAtMinutes(env.WEEKLY_AT || "18:30");
@@ -593,6 +630,20 @@ export async function runCron(ctx){
     }
   }
   if(order.length) await env.CHATS.put("cron:image-cursor", cursorAt);
+  var owner = adminId(env);
+  var ownerRow = owner ? await loadChat(env, owner) : null;
+  if(ownerRow && ownerRow.queue){
+    var odays = T.daysForQueue(json, ownerRow.queue);
+    meta.hash = T.shortHash(JSON.stringify(odays[kp.date]||[])+"|"+JSON.stringify(odays[T.shiftDate(kp.date,1)]||[]));
+    meta.queue = ownerRow.queue;
+  }
+  meta.phase = "ok";
+  } catch(err){
+    meta.phase = "error";
+    meta.error = String(err && err.message || err).slice(0, 180);
+  }
+  meta.finished = Date.now();
+  try { await env.CHATS.put("meta:cron", JSON.stringify(meta)); } catch(e){}
 }
 
 async function cronChat(ctx, id, json, kp, now, lead, summaryAt, weeklyAt, urgentOk, imageBudget){
