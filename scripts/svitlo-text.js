@@ -8,6 +8,7 @@
  * Мітки: 🏠 дім, 🏢 робота, 📍 черга.
  */
 var DATA_URLS = [
+  "https://raw.githubusercontent.com/bezeza/svitlo/main/data/poe.json",
   "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Poltavaoblenergo.json",
   "https://raw.githubusercontent.com/findme88/poltava-outage-data/main/data/Poltavaoblenergo.json",
   "https://cdn.jsdelivr.net/gh/yaroslav2901/OE_OUTAGE_DATA@main/data/Poltavaoblenergo.json",
