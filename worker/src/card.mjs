@@ -184,7 +184,7 @@ function dim(c, k){ return [Math.round(c[0] * k), Math.round(c[1] * k), Math.rou
 async function renderMatrix(opts){
   var all = opts.all || {};
   var mine = String(opts.queue || "").replace(/[^\d.]/g, "");
-  var W = 760, pad = 20, labW = 44, cell = 14, rowH = 24, top = 112;
+  var W = 860, pad = 20, labW = 44, cell = 16, rowH = 24, top = 122;
   var H = top + T.QUEUES.length * rowH + 24;
   var cv = createCanvas(W, H);
   cv.fill(0, 0, W, H, BG);
@@ -193,11 +193,19 @@ async function renderMatrix(opts){
   var date = cleanText(opts.date);
   if(date) drawText(cv, date, pad, 62, 2, MUTED);
   var x0 = pad + labW;
+  // шапка: кожна година в окремій рамці, підпис двома цифрами
+  var HEAD = [27, 33, 41], LINE = [70, 78, 88];
+  cv.fill(x0, top - 34, 24 * cell * 2, 28, HEAD);
   for(var h = 0; h < 24; h++){
-    var lab = String(h);
+    var lab = (h < 10 ? "0" : "") + h;
     var big = h % 6 === 0;
-    drawText(cv, lab, x0 + h * cell * 2 + Math.round((cell * 2 - textWidth(lab, 2)) / 2), top - 22, 2, big ? INK : MUTED);
+    var bx = x0 + h * cell * 2;
+    drawText(cv, lab, bx + Math.round((cell * 2 - textWidth(lab, 2)) / 2), top - 24, 2, big ? INK : MUTED);
+    cv.fill(bx, top - 34, 1, 28, LINE);
   }
+  cv.fill(x0 + 24 * cell * 2 - 1, top - 34, 1, 28, LINE);
+  cv.fill(x0, top - 34, 24 * cell * 2, 1, LINE);
+  cv.fill(x0, top - 7, 24 * cell * 2, 1, LINE);
   T.QUEUES.forEach(function(q, i){
     var y = top + i * rowH;
     var slots = all[q] || [];
@@ -216,14 +224,16 @@ async function renderMatrix(opts){
       cv.fill(x0 + wTot + 1, y - 3, 2, rowH + 2, MARK);
     }
   });
-  // розділювачі по 6 годин
-  for(var g = 1; g < 4; g++){
-    cv.fill(x0 + g * 12 * cell - 1, top - 6, 2, T.QUEUES.length * rowH + 6, BG);
-    cv.fill(x0 + g * 12 * cell, top - 6, 1, T.QUEUES.length * rowH + 6, MUTED);
+  // лінії між годинами крізь усі рядки, кожні 6 годин яскравіші
+  var bodyH = T.QUEUES.length * rowH;
+  for(var hl = 1; hl < 24; hl++){
+    var lx = x0 + hl * cell * 2 - 1;
+    var six = hl % 6 === 0;
+    cv.fill(lx, top - 2, six ? 2 : 1, bodyH + 2, six ? MUTED : LINE);
   }
   if(opts.nowFrac != null){
     var nx = Math.round(x0 + opts.nowFrac * 48 * cell);
-    cv.fill(nx - 1, top - 8, 3, T.QUEUES.length * rowH + 10, MARK);
+    cv.fill(nx - 1, top - 36, 3, T.QUEUES.length * rowH + 38, MARK);
   }
   return encodePng(cv);
 }
