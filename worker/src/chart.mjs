@@ -2,6 +2,7 @@
 var FONT = {
   " ": [0,0,0,0,0,0,0],
   "-": [0,0,0,31,0,0,0],
+  ":": [0,12,12,0,12,12,0],
   ".": [0,0,0,0,0,12,12],
   ",": [0,0,0,0,0,6,4],
   "0": [14,17,19,21,25,17,14],
@@ -24,12 +25,12 @@ var FONT = {
   "ч": [17,17,17,15,1,1,1],
   "б": [15,16,16,30,17,17,14]
 };
-var BG = [13, 17, 23];
+export var BG = [13, 17, 23];
 var BAR = [255, 107, 107];
-var INK = [240, 243, 246];
-var MUTED = [139, 148, 158];
+export var INK = [240, 243, 246];
+export var MUTED = [139, 148, 158];
 
-function createCanvas(w, h){
+export function createCanvas(w, h){
   var raw = new Uint8Array((w * 3 + 1) * h);
   function set(x, y, c){
     if(x < 0 || y < 0 || x >= w || y >= h) return;
@@ -45,7 +46,7 @@ function createCanvas(w, h){
   }
   return { raw: raw, fill: fill, w: w, h: h };
 }
-function drawText(cv, str, x, y, scale, color){
+export function drawText(cv, str, x, y, scale, color){
   var cx = x;
   for(var i = 0; i < str.length; i++){
     var g = FONT[str[i]] || FONT[" "];
@@ -59,7 +60,7 @@ function drawText(cv, str, x, y, scale, color){
   }
   return cx - x;
 }
-function textWidth(str, scale){ return str.length * 6 * scale - scale; }
+export function textWidth(str, scale){ return str.length * 6 * scale - scale; }
 
 function crc32(buf){
   var c = ~0;
@@ -87,7 +88,7 @@ async function zlibDeflate(raw){
   var stream = new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
-async function encodePng(cv){
+export async function encodePng(cv){
   var ihdr = new Uint8Array(13);
   ihdr.set(u32(cv.w), 0);
   ihdr.set(u32(cv.h), 4);

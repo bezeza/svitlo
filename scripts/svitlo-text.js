@@ -25,7 +25,10 @@ var COMMANDS = {
   cherha:"queue", "черга":"queue",
   tykho:"quiet", "тихо":"quiet",
   pidsumok:"summary", "підсумок":"summary",
-  misce:"place", "місце":"place"
+  misce:"place", "місце":"place",
+  stop:"stop", "стоп":"stop",
+  users:"users", "користувачі":"users",
+  broadcast:"broadcast", "розсилка":"broadcast"
 };
 
 function kyivParts(d){
@@ -360,8 +363,38 @@ function startText(s){
     "/cherha 6.2 — черга",
     "/tykho 23-07 — тихі години",
     "/pidsumok — підсумок дня і тиждень",
-    "/misce dim — дім, /misce robota — робота"
+    "/misce dim — дім, /misce robota — робота",
+    "/stop — вимкнути нагадування"
   ].join("\n");
+}
+function accessAskText(){
+  return "❗️ Запит на доступ надіслано власнику.\nКоли підтвердять, надішліть /start ще раз.";
+}
+function accessOwnerText(chat){
+  var who = chat.name || chat.title || chat.id;
+  return "🆕 <b>Запит на доступ</b>\n"+html(who)+"\n"+queueMark(chat.queue, chat.place);
+}
+function usersText(rows){
+  var active = 0, pending = 0, denied = 0, stopped = 0;
+  (rows||[]).forEach(function(r){
+    if(r.status==="pending") pending++;
+    else if(r.status==="denied") denied++;
+    else if(r.status==="stopped") stopped++;
+    else active++;
+  });
+  var lines = [
+    "📍 <b>Користувачі</b>",
+    "🟢 "+active+" підписані · 🟡 "+pending+" чекають · 🔴 "+denied+" відхилені · ⚪️ "+stopped+" зупинили"
+  ];
+  (rows||[]).slice(0, 40).forEach(function(r){
+    var em = r.status==="pending"?"🟡":r.status==="denied"?"🔴":r.status==="stopped"?"⚪️":"🟢";
+    lines.push(em+" "+html(r.id)+" · "+queueMark(r.queue, r.place));
+  });
+  if((rows||[]).length > 40) lines.push("… ще "+((rows||[]).length-40));
+  return lines.join("\n");
+}
+function broadcastText(body){
+  return "⚡️ <b>Повідомлення</b>\n"+html(body);
 }
 function captionToday(q, place){ return "📅 <b>Графік на сьогодні · "+queueMark(q, place)+"</b>"; }
 function captionTomorrow(q, place){ return "🆕 <b>Графік на завтра · "+queueMark(q, place)+"</b>"; }
@@ -467,6 +500,7 @@ module.exports = {
   changeText: changeText, reminderText: reminderText, summaryText: summaryText, dayText: dayText,
   scheduleMessage: scheduleMessage, nowText: nowText, allQueuesText: allQueuesText,
   quietText: quietText, placeText: placeText, startText: startText,
+  accessAskText: accessAskText, accessOwnerText: accessOwnerText, usersText: usersText, broadcastText: broadcastText,
   captionToday: captionToday, captionTomorrow: captionTomorrow, captionWeek: captionWeek, captionTest: captionTest,
   keyboard: keyboard, inQuiet: inQuiet, inClockWindow: inClockWindow,
   parseQuietSpec: parseQuietSpec, parsePlace: parsePlace, parseCommand: parseCommand, mentionedOther: mentionedOther,

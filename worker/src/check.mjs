@@ -25,6 +25,7 @@ function api(){
     async sendMessage(p){ calls.push(["send", p]); return seq++; },
     async editMessage(p){ calls.push(["edit", p]); return p.message_id; },
     async sendPhoto(p){ calls.push(["photo", p]); return seq++; },
+    async editPhoto(p){ calls.push(["edit", p]); return p.message_id; },
     async answerCallback(p){ calls.push(["ack", p]); },
     async getChatMember(p){ calls.push(["member", p]); return p.user === 7 ? "administrator" : "member"; }
   };
@@ -45,7 +46,7 @@ function schedule(){
 var now = new Date("2026-11-30T17:35:00Z");
 var kv = memoryKv();
 var tg = api();
-var env = { CHATS: kv, WEBHOOK_SECRET: "sekret", DEFAULT_QUEUE: "6.2", BOT_USERNAME: "SvitloBot" };
+var env = { CHATS: kv, WEBHOOK_SECRET: "sekret", DEFAULT_QUEUE: "6.2", BOT_USERNAME: "SvitloBot", ADMIN_CHAT_ID: "5" };
 var ctx = { env: env, tg: tg, now: now, schedule: schedule() };
 
 var denied = await handleRequest(new Request("https://bot.example/webhook", {
@@ -75,8 +76,20 @@ tg.calls.length = 0;
 await handleUpdate({
   message: { text: "/cherha 3.1", chat: { id: -100, type: "supergroup" }, from: { id: 7 } }
 }, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:-100")).status, "pending");
+assert.ok(!JSON.parse(kv.dump.get("chat:-100")).approved);
+var ask = tg.calls.find(function(c){ return c[0]==="send" && String(c[1].chat)==="5" && c[1].markup; });
+assert.ok(ask && ask[1].markup.inline_keyboard[0][0].callback_data === "access:ok:-100");
+tg.calls.length = 0;
+await handleUpdate({
+  callback_query: { id: "ok1", data: "access:ok:-100", from: { id: 5 }, message: { chat: { id: 5, type: "private" } } }
+}, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:-100")).status, "active");
+tg.calls.length = 0;
+await handleUpdate({
+  message: { text: "/cherha 3.1", chat: { id: -100, type: "supergroup" }, from: { id: 7 } }
+}, ctx);
 assert.strictEqual(JSON.parse(kv.dump.get("chat:-100")).queue, "3.1");
-assert.ok(tg.calls.some(function(c){ return c[0]==="send" && c[1].text.indexOf("📍 Черга 3.1") >= 0; }));
 
 tg.calls.length = 0;
 await handleUpdate({
@@ -91,7 +104,9 @@ tg.calls.length = 0;
 await handleUpdate({
   message: { text: "/zavtra@SvitloBot", chat: { id: 5, type: "private" }, from: { id: 1 } }
 }, ctx);
-assert.ok(tg.calls[0][1].text.indexOf("🆕") === 0);
+assert.strictEqual(tg.calls[0][0], "photo");
+assert.ok(tg.calls[0][1].caption.indexOf("🆕") === 0);
+assert.ok(tg.calls[0][1].caption.indexOf("bezeza.github.io/svitlo") > 0);
 
 tg.calls.length = 0;
 await handleUpdate({
@@ -136,11 +151,48 @@ cronCtx.now = new Date(now.getTime() + 11 * 60 * 1000);
 await runCron(cronCtx);
 var edit = cronTg.calls.find(function(c){ return c[0]==="edit"; });
 assert.ok(edit, "edit after 10 minutes");
-assert.ok(edit[1].text.indexOf("⚡️") === 0, edit[1].text);
-assert.ok(edit[1].text.indexOf("❗️") >= 0);
+assert.ok(edit[1].caption.indexOf("⚡️") === 0, edit[1].caption);
+assert.ok(edit[1].caption.indexOf("❗️") >= 0);
+assert.ok(edit[1].caption.indexOf("bezeza.github.io/svitlo") > 0);
 var extra = cronTg.calls.find(function(c){ return c[0]==="send" && c[1].silent; });
 assert.ok(extra, "silent message when the next 3 hours change");
 assert.ok(extra[1].text.indexOf("⚡️") === 0);
+assert.ok(extra[1].text.indexOf("bezeza.github.io") < 0);
 assert.ok(!cronTg.calls.some(function(c){ return c[0]==="send" && !c[1].silent && c[1].text.indexOf("⚡️") === 0; }));
+
+tg.calls.length = 0;
+await handleUpdate({
+  message: { text: "/start", chat: { id: 9, type: "private" }, from: { id: 9, first_name: "Оля" } }
+}, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:9")).status, "pending");
+assert.ok(tg.calls.some(function(c){ return String(c[1].chat)==="9" && c[1].text.indexOf("❗️") === 0; }));
+tg.calls.length = 0;
+await handleUpdate({
+  callback_query: { id: "ok9", data: "access:ok:9", from: { id: 5 }, message: { chat: { id: 5, type: "private" } } }
+}, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:9")).approved, true);
+await handleUpdate({
+  message: { text: "/stop", chat: { id: 9, type: "private" }, from: { id: 9 } }
+}, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:9")).status, "stopped");
+tg.calls.length = 0;
+await handleUpdate({
+  message: { text: "/users", chat: { id: 5, type: "private" }, from: { id: 5 } }
+}, ctx);
+assert.ok(tg.calls[0][1].text.indexOf("📍 <b>Користувачі</b>") === 0);
+tg.calls.length = 0;
+await handleUpdate({
+  message: { text: "/broadcast перевірка", chat: { id: 5, type: "private" }, from: { id: 5 } }
+}, ctx);
+var delivered = tg.calls.filter(function(c){ return c[0]==="send" && c[1].text.indexOf("перевірка") >= 0; }).map(function(c){ return String(c[1].chat); });
+assert.ok(delivered.indexOf("9") < 0);
+assert.ok(delivered.indexOf("5") >= 0);
+env.ACCESS_MODE = "open";
+tg.calls.length = 0;
+await handleUpdate({
+  message: { text: "/start", chat: { id: 11, type: "private" }, from: { id: 11 } }
+}, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:11")).status, "active");
+assert.strictEqual(JSON.parse(kv.dump.get("chat:11")).approved, true);
 
 console.log("worker ok");

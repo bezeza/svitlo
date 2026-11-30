@@ -1,12 +1,10 @@
-name: Telegram нагадування
+name: Telegram картка вручну
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       test:
-        description: "Надіслати тестове повідомлення"
+        description: "Надіслати одну тестову картку. Щоденні нагадування веде Worker, щоб не було дублів."
         type: boolean
         default: false
 
@@ -33,7 +31,8 @@ jobs:
           key: svitlo-sent-${{ github.run_id }}
           restore-keys: |
             svitlo-sent-
-      - name: Надіслати нагадування
+      - name: Надіслати тестову картку
+        if: inputs.test
         run: node scripts/telegram-remind.js
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
