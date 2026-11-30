@@ -184,28 +184,43 @@ function dim(c, k){ return [Math.round(c[0] * k), Math.round(c[1] * k), Math.rou
 async function renderMatrix(opts){
   var all = opts.all || {};
   var mine = String(opts.queue || "").replace(/[^\d.]/g, "");
-  var W = 860, pad = 20, labW = 44, cell = 16, rowH = 24, top = 122;
-  var H = top + T.QUEUES.length * rowH + 24;
+  var W = 860, pad = 20, labW = 44, cell = 16, rowH = 24, top = 138;
+  var NQ = T.QUEUES.length, bodyH = NQ * rowH;
+  var periods = [];
+  // період відключення, як в офіційному списку: вимкнено разом із «часом на перемикання»
+  var mine48 = all[mine] || opts.slots || [];
+  var run = -1;
+  for(var pi = 0; pi <= mine48.length; pi++){
+    var bad = pi < mine48.length && (mine48[pi] === "off" || mine48[pi] === "maybe");
+    if(bad && run < 0) run = pi;
+    if(!bad && run >= 0){ periods.push(T.hhmm(run) + "-" + T.hhmm(pi)); run = -1; }
+  }
+  var perLine = 5, lines = Math.max(1, Math.ceil(periods.length / perLine));
+  var H = top + bodyH + 24 + lines * 26;
   var cv = createCanvas(W, H);
   cv.fill(0, 0, W, H, BG);
   if(mine) drawText(cv, mine, pad, 24, 4, INK);
   drawTime(cv, W, pad, opts);
   var date = cleanText(opts.date);
   if(date) drawText(cv, date, pad, 62, 2, MUTED);
-  var x0 = pad + labW;
-  // шапка: кожна година в окремій рамці, підпис двома цифрами
+  var x0 = pad + labW, HW = cell * 2;
   var HEAD = [27, 33, 41], LINE = [70, 78, 88];
-  cv.fill(x0, top - 34, 24 * cell * 2, 28, HEAD);
+  // шапка у два рядки: «з» початок години, «по» її кінець
+  cv.fill(x0, top - 50, 24 * HW, 44, HEAD);
+  drawText(cv, "з", pad + 22, top - 42, 2, MUTED);
+  drawText(cv, "по", pad + 10, top - 22, 2, MUTED);
   for(var h = 0; h < 24; h++){
-    var lab = (h < 10 ? "0" : "") + h;
     var big = h % 6 === 0;
-    var bx = x0 + h * cell * 2;
-    drawText(cv, lab, bx + Math.round((cell * 2 - textWidth(lab, 2)) / 2), top - 24, 2, big ? INK : MUTED);
-    cv.fill(bx, top - 34, 1, 28, LINE);
+    var bx = x0 + h * HW;
+    var a1 = (h < 10 ? "0" : "") + h, a2 = (h + 1 < 10 ? "0" : "") + (h + 1);
+    drawText(cv, a1, bx + Math.round((HW - textWidth(a1, 2)) / 2), top - 42, 2, big ? INK : MUTED);
+    drawText(cv, a2, bx + Math.round((HW - textWidth(a2, 2)) / 2), top - 22, 2, MUTED);
+    cv.fill(bx, top - 50, 1, 44, LINE);
   }
-  cv.fill(x0 + 24 * cell * 2 - 1, top - 34, 1, 28, LINE);
-  cv.fill(x0, top - 34, 24 * cell * 2, 1, LINE);
-  cv.fill(x0, top - 7, 24 * cell * 2, 1, LINE);
+  cv.fill(x0 + 24 * HW - 1, top - 50, 1, 44, LINE);
+  cv.fill(x0, top - 50, 24 * HW, 1, LINE);
+  cv.fill(x0, top - 28, 24 * HW, 1, LINE);
+  cv.fill(x0, top - 7, 24 * HW, 1, LINE);
   T.QUEUES.forEach(function(q, i){
     var y = top + i * rowH;
     var slots = all[q] || [];
@@ -224,16 +239,26 @@ async function renderMatrix(opts){
       cv.fill(x0 + wTot + 1, y - 3, 2, rowH + 2, MARK);
     }
   });
-  // лінії між годинами крізь усі рядки, кожні 6 годин яскравіші
-  var bodyH = T.QUEUES.length * rowH;
+  // лінії між годинами; на :30 у кожній годині пунктир
   for(var hl = 1; hl < 24; hl++){
-    var lx = x0 + hl * cell * 2 - 1;
+    var lx = x0 + hl * HW - 1;
     var six = hl % 6 === 0;
     cv.fill(lx, top - 2, six ? 2 : 1, bodyH + 2, six ? MUTED : LINE);
   }
+  for(var hm = 0; hm < 24; hm++){
+    var mx = x0 + hm * HW + cell - 1;
+    for(var yy = top; yy < top + bodyH - 2; yy += 4) cv.fill(mx, yy, 1, 2, [205, 210, 216]);
+  }
   if(opts.nowFrac != null){
     var nx = Math.round(x0 + opts.nowFrac * 48 * cell);
-    cv.fill(nx - 1, top - 36, 3, T.QUEUES.length * rowH + 38, MARK);
+    cv.fill(nx - 1, top - 52, 3, bodyH + 54, MARK);
   }
+  // точні періоди відключень своєї черги
+  var ly = top + bodyH + 20;
+  periods.forEach(function(t, i){
+    var px = pad + (i % perLine) * 160, py = ly + Math.floor(i / perLine) * 26;
+    cv.fill(px, py, 12, 14, OFF);
+    drawText(cv, t, px + 18, py, 2, INK);
+  });
   return encodePng(cv);
 }
