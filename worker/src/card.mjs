@@ -22,8 +22,8 @@ export async function renderScheduleCardPng(opts){
     rows.push({ a: i, b: j, st: st });
     i = j;
   }
-  var W = 640, pad = 28, rowH = 26;
-  var H = 168 + rows.length * rowH;
+  var W = 760, pad = 28, rowH = 26;
+  var H = 180 + rows.length * rowH;
   var cv = createCanvas(W, H);
   cv.fill(0, 0, W, H, BG);
   var queue = String(opts.queue || "").replace(/[^\d.]/g, "");
@@ -40,13 +40,17 @@ export async function renderScheduleCardPng(opts){
   if(opts.nowFrac != null){
     cv.fill(Math.round(pad + opts.nowFrac * inner), stripY - 4, 3, 34, MARK);
   }
-  for(var h = 0; h <= 24; h += 6){
+  // кожна година: риска і підпис; 0, 6, 12, 18, 24 виділені
+  for(var h = 0; h <= 24; h++){
+    var big = h % 6 === 0;
+    var tx = Math.round(pad + (h / 24) * inner);
+    cv.fill(big ? tx - 1 : tx, stripY + 28, big ? 2 : 1, big ? 9 : 5, big ? INK : MUTED);
     var lab = (h < 10 ? "0" : "") + h;
     var x = pad + (h / 24) * inner - textWidth(lab, 2) / 2;
-    drawText(cv, lab, Math.round(x), stripY + 32, 2, MUTED);
+    drawText(cv, lab, Math.round(x), stripY + 42, 2, big ? INK : MUTED);
   }
   rows.forEach(function(r, idx){
-    var y = 156 + idx * rowH;
+    var y = 170 + idx * rowH;
     drawText(cv, T.hhmm(r.a) + "-" + T.hhmm(r.b), pad, y, 2, INK);
     cv.fill(pad + 168, y, 72, 14, paint(r.st));
   });
