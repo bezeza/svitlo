@@ -77,6 +77,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--tx);outline-of
 .sw.on{background:var(--pat-on)}
 .sw.off{background:var(--pat-off)}
 .sw.maybe{background:var(--pat-maybe)}
+.sw.none{background:var(--pat-none)}
 
 .day{margin-top:12px}
 .daycard{padding:12px 12px 4px}
@@ -231,6 +232,43 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--tx);outline-of
 .ch li.cur span,.ch li.cur b{color:var(--tx)}
 .gstat{margin:0 4px 8px;font-size:13px;font-weight:700}
 .gmore{width:100%;margin-top:10px;border:1px solid var(--line);background:var(--bg);color:var(--tx);border-radius:10px;padding:8px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+body.view-d .day{display:none}
+.dtabs{display:grid;grid-template-columns:1fr 1fr;background:var(--seg);border-radius:12px;padding:3px;margin:0 0 10px}
+.dtabs button{border:0;background:none;color:var(--mut);font-weight:600;font-size:13px;font-family:inherit;padding:9px 6px;border-radius:9px;cursor:pointer}
+.dtabs button[aria-selected=true]{background:var(--card);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.dpast{width:100%;margin:0 0 8px;border:1px solid var(--line);background:var(--bg);color:var(--tx);border-radius:12px;padding:10px;font:inherit;font-weight:700;font-size:14px;cursor:pointer;text-align:left}
+.dlist{list-style:none;padding:0;margin:0}
+.dlist li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;padding:12px 4px;border-top:1px solid var(--line)}
+.dlist li.cur{outline:2px solid var(--tx);border-radius:14px;margin:6px 0;padding:10px;border-top-color:transparent}
+.dlist .sw{width:18px;height:18px}
+.dlist .tm{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700;font-size:17px}
+.dlist .tx{color:var(--mut);font-size:13px;font-weight:600}
+.dlist li.cur .tx{color:var(--tx)}
+.dlist em{font-style:normal;font-weight:700;white-space:nowrap}
+.dnav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;margin:0 0 12px}
+.dnav button{border:1px solid var(--line);background:var(--bg);color:var(--tx);border-radius:999px;padding:8px 10px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+.dslot{text-align:center;font-weight:700;font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dgrp{margin:0 0 10px}
+.dgrp h3{font-size:12px;font-weight:700;color:var(--mut);margin:0 0 6px}
+.dchips{display:flex;flex-wrap:wrap;gap:6px}
+.dchip{border:1px solid var(--line);background:var(--bg);color:var(--tx);border-radius:999px;padding:6px 10px;font:inherit;font-weight:700;font-size:13px;cursor:pointer;font-variant-numeric:tabular-nums}
+.dchip.mine{outline:2px solid var(--tx);outline-offset:1px}
+.dchip .mine{font-size:10px;font-weight:700;margin-left:4px;text-transform:uppercase}
+.dtablebtn{width:100%;margin-top:4px;border:1px solid var(--line);background:var(--bg);color:var(--tx);border-radius:10px;padding:8px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+.dmatrix{overflow:auto;margin-top:10px;max-height:70vh}
+.dmatrix table{border-collapse:separate;border-spacing:2px;font-size:11px;font-variant-numeric:tabular-nums}
+.dmatrix th,.dmatrix td{padding:0;text-align:center;font-weight:600;background:var(--card)}
+.dmatrix thead th{position:sticky;top:0;z-index:1;background:var(--card);color:var(--mut);font-size:10px;padding:4px 0;min-width:36px}
+.dmatrix th:first-child,.dmatrix td.qn{position:sticky;left:0;z-index:2;background:var(--card);text-align:left;min-width:58px;padding:0 6px;font-weight:700}
+.dmatrix thead th:first-child{z-index:3}
+.dmatrix td.qn.mine{outline:2px solid var(--tx);outline-offset:-2px}
+.dmatrix .c{width:36px;height:22px;border-radius:3px;display:block}
+.dmatrix .c.on{background:var(--on)}
+.dmatrix .c.off{background:repeating-linear-gradient(90deg, rgba(255,255,255,.5) 0 2px, transparent 2px 4px), var(--off)}
+.dmatrix .c.maybe{background:repeating-linear-gradient(45deg, rgba(0,0,0,.4) 0 2px, transparent 2px 5px), var(--maybe)}
+.dmatrix .c.none{background:var(--pat-none)}
+.dmatrix th.now,.dmatrix td.now .c{outline:2px solid var(--tx);outline-offset:-2px}
+.dmatrix th.now{color:var(--tx);font-weight:700}
 .foot{color:var(--mut);font-size:12px;text-align:center;margin-top:16px;line-height:1.5}
 </style>
 </head>
@@ -260,8 +298,20 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--tx);outline-of
     <a href="?v=a" data-v="a">Блоки</a>
     <a href="?v=b" data-v="b">Сходинки</a>
     <a href="?v=c" data-v="c">Зміни</a>
+    <a href="?v=d" data-v="d">Список</a>
   </div>
 </nav>
+<div id="dwrap" hidden>
+  <div class="dtabs" id="dtabs" role="tablist">
+    <button type="button" id="dt0" role="tab" aria-selected="true">Сьогодні</button>
+    <button type="button" id="dt1" role="tab" aria-selected="false">Завтра</button>
+  </div>
+  <div class="card daycard">
+    <button type="button" class="dpast" id="dpast" hidden aria-expanded="false">Раніше сьогодні</button>
+    <ol class="dlist" id="dlist"></ol>
+    <p class="soon" id="dsoon" hidden></p>
+  </div>
+</div>
 
 <section class="day" aria-labelledby="gdate">
   <div class="card daycard">
@@ -297,6 +347,16 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--tx);outline-of
   <p class="gnote"><i class="mini solid" aria-hidden="true"></i>немає<i class="mini hatch" aria-hidden="true"></i>можливо<i class="mini empty" aria-hidden="true"></i>є світло · розрив у стовпчику — :30</p>
   <div class="gwrap" id="grid"></div>
   <button type="button" class="gmore" id="gmore">Уся доба</button>
+  <div id="dslice" hidden>
+    <div class="dnav">
+      <button type="button" id="dprev">−30 хв</button>
+      <div class="dslot" id="dslot"></div>
+      <button type="button" id="dnext">+30 хв</button>
+    </div>
+    <div id="dgroups"></div>
+    <button type="button" class="dtablebtn" id="dtablebtn">Показати таблицю</button>
+    <div class="dmatrix" id="dmatrix" hidden></div>
+  </div>
 </div>
 
 <div class="theme" role="group" aria-label="Тема">
@@ -326,7 +386,7 @@ var state = { data:null, queue:DEFAULT_Q };
 var VIEW = (function(){
   var v = "";
   try{ v = new URLSearchParams(location.search).get("v") || ""; }catch(e){}
-  return v === "a" || v === "b" || v === "c" ? v : "";
+  return v === "a" || v === "b" || v === "c" || v === "d" ? v : "";
 })();
 var pick = { today:null, tom:null };
 
@@ -415,6 +475,7 @@ function paintHero(cls, kicker, big, sub){
 }
 
 function renderHero(s){
+  if(VIEW === "d") return renderHeroD(s);
   if(!state.data && !s.today){
     paintHero("", "Графік", "Завантаження…", "");
     return;
@@ -823,10 +884,162 @@ function renderMeta(s){
 
 function nowFloat(kp){ return (kp.h*3600 + kp.m*60 + kp.s)/1800; }
 
+var dTab = 0, dPastOpen = false, dSlot = null, dShowTable = false;
+function dState(st){
+  return st==="on"?"Світло є":st==="off"?"За графіком без світла":st==="maybe"?"Можливе відключення":"Немає даних";
+}
+function spanLabel(a, b){ return hhmm(a)+"–"+endLabel(b); }
+function mergeIntervals(arr){
+  var res = [], i = 0;
+  while(i < arr.length){
+    var st = arr[i], j = i+1;
+    while(j < arr.length && arr[j] === st) j++;
+    res.push({a:i, b:j, st:st});
+    i = j;
+  }
+  return res;
+}
+function fmtSoon(sec){
+  var m = Math.max(0, Math.round(sec/60));
+  if(m < 1) return "менше хвилини";
+  if(m < 60) return "через "+m+" хв";
+  var h = Math.floor(m/60), r = m%60;
+  return "через "+h+" год"+(r ? " "+r+" хв" : "");
+}
+function renderHeroD(s){
+  if(!state.data && !s.today){ paintHero("", "Графік", "Завантаження…", ""); return; }
+  var arr = dTab === 0 ? s.today : s.tomorrow;
+  if(!arr){
+    paintHero("", dTab===0?"Сьогодні":"Завтра", "Немає даних", dTab===0?"на сьогодні":"графік ще не опубліковано");
+    return;
+  }
+  if(dTab === 1){
+    var offN = arr.filter(function(x){return x==="off";}).length;
+    paintHero(offN?"s-off":"s-on", "За графіком", offN?dur(offN):"Світло є", offN?"без світла":"відключень не заплановано");
+    return;
+  }
+  var iv = mergeIntervals(arr), cur = null, i;
+  for(i=0;i<iv.length;i++) if(iv[i].a<=s.slot && s.slot<iv[i].b) cur = iv[i];
+  if(!cur){ paintHero("", "Зараз", "Немає даних", "на цю годину"); return; }
+  var nowSec = s.kp.h*3600 + s.kp.m*60 + s.kp.s;
+  var nxt = null, seq = arr.concat(s.tomorrow||[]);
+  for(i=s.slot+1;i<seq.length;i++) if(seq[i]!=="none" && seq[i]!==cur.st){ nxt = {idx:i, st:seq[i]}; break; }
+  var cls = cur.st==="off"?"s-off":cur.st==="maybe"?"s-maybe":"s-on";
+  if(!nxt){
+    paintHero(cls, "За графіком", cur.st==="on"?"Світло є":dState(cur.st), "далі без змін");
+    return;
+  }
+  var when = hhmm(nxt.idx%48);
+  var soon = fmtSoon(nxt.idx*1800 - nowSec);
+  var tomorrow = nxt.idx>=48 && s.tomorrow;
+  var where = tomorrow ? "Завтра о "+when : "о "+when;
+  if(cur.st==="on" && nxt.st==="off") paintHero(cls, "За графіком світло є", when, (tomorrow?"Завтра о "+when:"Планове відключення о "+when)+" · "+soon);
+  else if(cur.st==="on" && nxt.st==="maybe") paintHero(cls, "За графіком світло є", when, "Можливе відключення "+where+" · "+soon);
+  else if(cur.st==="off") paintHero(cls, "За графіком без світла", spanLabel(cur.a, cur.b), (nxt.st==="on"?"Світло ":"Можливо ")+where+" · "+soon);
+  else paintHero(cls, "Можливе відключення", spanLabel(cur.a, cur.b), where+" · "+soon);
+}
+function tabDate(iso){
+  return dateFmt.format(new Date(iso+"T12:00:00Z"));
+}
+function renderD(s){
+  $("dt0").textContent = "Сьогодні, "+tabDate(s.kp.date);
+  $("dt0").setAttribute("aria-selected", dTab===0?"true":"false");
+  $("dt1").textContent = "Завтра, "+tabDate(shiftDate(s.kp.date,1));
+  $("dt1").setAttribute("aria-selected", dTab===1?"true":"false");
+  var arr = dTab===0 ? s.today : s.tomorrow;
+  var list = $("dlist"), soon = $("dsoon"), pastBtn = $("dpast");
+  if(!arr){
+    list.innerHTML = "";
+    pastBtn.hidden = true;
+    soon.hidden = false;
+    soon.textContent = !state.data ? "Завантаження…" : (dTab===1 ? "Графік на завтра ще не опубліковано" : "Графік на сьогодні ще не опубліковано");
+    return;
+  }
+  soon.hidden = true;
+  var iv = mergeIntervals(arr), slot = dTab===0 ? s.slot : null;
+  var past = [], rest = [];
+  iv.forEach(function(w){ if(slot!=null && w.b<=slot) past.push(w); else rest.push(w); });
+  if(dTab===0 && past.length){
+    pastBtn.hidden = false;
+    pastBtn.textContent = "Раніше сьогодні";
+    pastBtn.setAttribute("aria-expanded", dPastOpen?"true":"false");
+  } else pastBtn.hidden = true;
+  var rows = (dTab===0 && dPastOpen) ? past.concat(rest) : rest;
+  var clock = pad(s.kp.h)+":"+pad(s.kp.m);
+  list.innerHTML = rows.map(function(w){
+    var cur = slot!=null && w.a<=slot && slot<w.b;
+    var sw = (w.st==="on"||w.st==="off"||w.st==="maybe")?w.st:"none";
+    return '<li class="'+(cur?"cur":"")+'"><i class="sw '+sw+'" aria-hidden="true"></i><div><div class="tm">'+
+      spanLabel(w.a, w.b)+'</div><div class="tx">'+dState(w.st)+(cur?" · <em>Зараз "+clock+"</em>":"")+"</div></div></li>";
+  }).join("");
+}
+function sliceIndex(s){
+  var n = dSlot==null ? s.slot : dSlot;
+  if(n<0) n = 0;
+  if(n>47) n = 47;
+  return n;
+}
+function renderSlice(s){
+  if(!s.today){
+    $("dslot").textContent = "—";
+    $("dgroups").innerHTML = "";
+    $("dmatrix").innerHTML = "";
+    return;
+  }
+  var idx = sliceIndex(s);
+  $("dslot").textContent = spanLabel(idx, idx+1);
+  $("dprev").disabled = idx===0;
+  $("dnext").disabled = idx===47;
+  var buckets = {on:[], off:[], maybe:[], none:[]};
+  var byQ = {};
+  QUEUES.forEach(function(q){
+    var arr = daysForQueue(state.data, q)[s.kp.date] || null;
+    byQ[q] = arr;
+    var st = arr ? arr[idx] : "none";
+    if(!buckets[st]) st = "none";
+    buckets[st].push(q);
+  });
+  var order = [["on","Світло є"],["off","Без світла"],["maybe","Можливе відключення"],["none","Немає даних"]];
+  $("dgroups").innerHTML = order.filter(function(g){return buckets[g[0]].length;}).map(function(g){
+    return '<section class="dgrp"><h3>'+g[1]+'</h3><div class="dchips">'+buckets[g[0]].map(function(q){
+      var mine = q===state.queue;
+      return '<button type="button" class="dchip'+(mine?" mine":"")+'" data-q="'+q+'">'+q+(mine?' <span class="mine">моя</span>':"")+"</button>";
+    }).join("")+"</div></section>";
+  }).join("");
+  $("dtablebtn").textContent = dShowTable ? "Сховати таблицю" : "Показати таблицю";
+  $("dmatrix").hidden = !dShowTable;
+  if(!dShowTable) return;
+  var built = $("dmatrix").getAttribute("data-k");
+  var key = [s.kp.date, state.queue, idx, state.data && state.data.lastUpdated].join("|");
+  if(built === key) return;
+  $("dmatrix").setAttribute("data-k", key);
+  var head = "<tr><th></th>";
+  for(var i=0;i<48;i++) head += '<th class="'+(i===idx?"now":"")+'">'+hhmm(i)+"</th>";
+  head += "</tr>";
+  var body = QUEUES.map(function(q){
+    var arr = byQ[q], mine = q===state.queue;
+    var row = '<tr><td class="qn'+(mine?" mine":"")+'">'+q+(mine?" моя":"")+"</td>";
+    for(var k=0;k<48;k++){
+      var st = arr ? arr[k] : "none";
+      row += '<td class="'+(k===idx?"now":"")+'"><i class="c '+st+'"></i></td>';
+    }
+    return row+"</tr>";
+  }).join("");
+  $("dmatrix").innerHTML = "<table><thead>"+head+"</thead><tbody>"+body+"</tbody></table>";
+  var sc = $("dmatrix");
+  var col = sc.querySelector("thead th.now");
+  var sticky = sc.querySelector("thead th");
+  if(col && sticky) sc.scrollLeft += col.getBoundingClientRect().left - sticky.getBoundingClientRect().right;
+}
 function render(){
   var s = snapshot();
   renderMeta(s);
   renderHero(s);
+  if(VIEW === "d"){
+    renderD(s);
+    if(!$("gridcard").hidden) renderSlice(s);
+    return;
+  }
   renderDayBlock("today", s.today, s.today ? s.slot : null, s.today ? nowFloat(s.kp) : null);
   renderDayBlock("tom", s.tomorrow, null, null);
   if(!$("gridcard").hidden) renderGrid(s);
@@ -927,10 +1140,21 @@ function applyGrid(on){
     var caps = {
       a:"Варіант «Блоки». Плюс: :00 і :30 окремо, точний час у картці. Мінус: клітинки дрібні.",
       b:"Варіант «Сходинки». Плюс: висота одразу показує стан. Мінус: пів години вузькі.",
-      c:"Варіант «Зміни». Плюс: лише переходи з точним часом. Мінус: тривалість не видна з першого погляду."
+      c:"Варіант «Зміни». Плюс: лише переходи з точним часом. Мінус: тривалість не видна з першого погляду.",
+      d:"Варіант «Список». Плюс: кожен відрізок з точним часом і станом. Мінус: форма доби не видна з першого погляду."
     };
     $("views").hidden = false;
     $("views-k").textContent = caps[VIEW];
+    if(VIEW === "d"){
+      document.body.classList.add("view-d");
+      $("dwrap").hidden = false;
+      $("dslice").hidden = false;
+      $("grid").hidden = true;
+      $("gmore").hidden = true;
+      $("gtitle").hidden = true;
+      $("gstat").hidden = true;
+      document.querySelector(".gnote").hidden = true;
+    }
     document.querySelectorAll(".views a").forEach(function(a){
       var u = new URL(location.href);
       var id = a.getAttribute("data-v");
@@ -939,6 +1163,33 @@ function applyGrid(on){
       if(id === VIEW) a.className = "on";
     });
   }
+  $("dt0").addEventListener("click", function(){ dTab = 0; render(); });
+  $("dt1").addEventListener("click", function(){ dTab = 1; render(); });
+  $("dpast").addEventListener("click", function(){ dPastOpen = !dPastOpen; render(); });
+  $("dprev").addEventListener("click", function(){
+    dSlot = Math.max(0, sliceIndex(snapshot())-1);
+    $("dmatrix").removeAttribute("data-k");
+    render();
+  });
+  $("dnext").addEventListener("click", function(){
+    dSlot = Math.min(47, sliceIndex(snapshot())+1);
+    $("dmatrix").removeAttribute("data-k");
+    render();
+  });
+  $("dtablebtn").addEventListener("click", function(){
+    dShowTable = !dShowTable;
+    $("dmatrix").removeAttribute("data-k");
+    render();
+  });
+  $("dgroups").addEventListener("click", function(e){
+    var b = e.target.closest ? e.target.closest("[data-q]") : null;
+    if(!b) return;
+    state.queue = b.getAttribute("data-q");
+    sel.value = state.queue;
+    $("dmatrix").removeAttribute("data-k");
+    try{ localStorage.setItem("svitlo-queue", state.queue); }catch(x){}
+    renderFoot(); render();
+  });
   document.body.addEventListener("click", function(e){
     var slot = e.target.closest ? e.target.closest("[data-slot]") : null;
     if(!slot) return;
