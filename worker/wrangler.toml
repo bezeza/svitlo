@@ -1,0 +1,23 @@
+name = "svitlo"
+main = "src/index.mjs"
+compatibility_date = "2026-11-01"
+
+# id підставляє деплой (секрет CLOUDFLARE_KV_NAMESPACE_ID) або замініть вручну після
+# `npx wrangler kv namespace create SVITLO_CHATS`.
+[[kv_namespaces]]
+binding = "CHATS"
+id = "REPLACE_WITH_KV_ID"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+LEAD_MINUTES = "30"
+SEND_DAILY_AT = "07:00"
+SUMMARY_AT = "23:30"
+WEEKLY_AT = "18:30"
+DEFAULT_QUEUE = "6.2"
+QUIET_DEFAULT = "23:00-07:00"
+ACCESS_MODE = "allowlist"
+BOT_USERNAME = ""
+IMAGE_BATCH = "2"

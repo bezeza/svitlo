@@ -1,0 +1,702 @@
+import * as T from "../../scripts/svitlo-text.js";
+import { renderWeekChartPng } from "./chart.mjs";
+import { renderScheduleCardPng } from "./card.mjs";
+
+function defaults(env){
+  return {
+    queue: T.oneQueue(env.DEFAULT_QUEUE) || "6.2",
+    quiet: env.QUIET_DEFAULT || "23:00-07:00",
+    place: "",
+    status: "active",
+    approved: false,
+    messages: {}
+  };
+}
+function accessMode(env){
+  return String((env && env.ACCESS_MODE) || "allowlist").toLowerCase() === "open" ? "open" : "allowlist";
+}
+function adminId(env){ return String((env && env.ADMIN_CHAT_ID) || ""); }
+function isOwner(env, chatId, userId){
+  var id = adminId(env);
+  if(!id) return false;
+  return String(chatId) === id || String(userId) === id;
+}
+function subscribed(row){
+  if(!row) return false;
+  if(row.status === "stopped" || row.status === "pending" || row.status === "denied") return false;
+  return true;
+}
+async function loadChat(env, id){
+  if(!env.CHATS) return null;
+  var raw = await env.CHATS.get("chat:" + id);
+  if(!raw) return null;
+  try { return JSON.parse(raw); } catch(e){ return null; }
+}
+async function saveChat(env, id, chat){
+  chat.messages = chat.messages || {};
+  await env.CHATS.put("chat:" + id, JSON.stringify(chat));
+}
+async function listChatIds(env){
+  var ids = [], cursor = "";
+  do {
+    var page = await env.CHATS.list({ prefix: "chat:", cursor: cursor || undefined });
+    (page.keys || []).forEach(function(k){ ids.push(String(k.name).slice(5)); });
+    cursor = page.list_complete ? "" : page.cursor;
+  } while(cursor);
+  ids.sort();
+  return ids;
+}
+export function createPacer(perSec){
+  var limit = perSec || 20;
+  var times = [];
+  return async function pace(){
+    while(true){
+      var now = Date.now();
+      times = times.filter(function(t){ return now - t < 1000; });
+      if(times.length < limit){ times.push(now); return; }
+      var wait = 1000 - (now - times[0]) + 15;
+      await new Promise(function(res){ setTimeout(res, wait); });
+    }
+  };
+}
+async function tgCall(token, method, body){
+  var r = await fetch("https://api.telegram.org/bot" + token + "/" + method, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  return r.json();
+}
+function replyMarkup(p){
+  if(p.markup && typeof p.markup === "object") return p.markup;
+  if(p.markup === false) return undefined;
+  return T.keyboard();
+}
+export function telegramApi(token, pace){
+  async function gate(){ if(pace) await pace(); }
+  return {
+    async sendMessage(p){
+      await gate();
+      var body = {
+        chat_id: p.chat,
+        text: String(p.text).slice(0, 4000),
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+        disable_notification: !!p.silent
+      };
+      var markup = replyMarkup(p);
+      if(markup) body.reply_markup = markup;
+      var json = await tgCall(token, "sendMessage", body);
+      if(!json.ok) throw new Error(json.description || "sendMessage");
+      return json.result.message_id;
+    },
+    async editMessage(p){
+      await gate();
+      var json = await tgCall(token, "editMessageText", {
+        chat_id: p.chat,
+        message_id: p.message_id,
+        text: String(p.text).slice(0, 4000),
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+        reply_markup: T.keyboard()
+      });
+      if(json.ok) return p.message_id;
+      if((json.description || "").indexOf("not modified") >= 0) return p.message_id;
+      return null;
+    },
+    async sendPhoto(p){
+      await gate();
+      var fd = new FormData();
+      fd.append("chat_id", String(p.chat));
+      fd.append("caption", String(p.caption || "").slice(0, 1000));
+      fd.append("parse_mode", "HTML");
+      fd.append("disable_notification", p.silent ? "true" : "false");
+      var markup = replyMarkup(p);
+      if(markup) fd.append("reply_markup", JSON.stringify(markup));
+      fd.append("photo", new Blob([p.png], { type: "image/png" }), "svitlo.png");
+      var r = await fetch("https://api.telegram.org/bot" + token + "/sendPhoto", { method: "POST", body: fd });
+      var json = await r.json();
+      if(!json.ok) throw new Error(json.description || "sendPhoto");
+      return json.result.message_id;
+    },
+    async editPhoto(p){
+      await gate();
+      var fd = new FormData();
+      fd.append("chat_id", String(p.chat));
+      fd.append("message_id", String(p.message_id));
+      fd.append("media", JSON.stringify({
+        type: "photo",
+        media: "attach://photo",
+        caption: String(p.caption || "").slice(0, 1000),
+        parse_mode: "HTML"
+      }));
+      fd.append("reply_markup", JSON.stringify(T.keyboard()));
+      fd.append("photo", new Blob([p.png], { type: "image/png" }), "svitlo.png");
+      var r = await fetch("https://api.telegram.org/bot" + token + "/editMessageMedia", { method: "POST", body: fd });
+      var json = await r.json();
+      if(json.ok) return p.message_id;
+      if((json.description || "").indexOf("not modified") >= 0) return p.message_id;
+      return null;
+    },
+    async answerCallback(p){
+      await tgCall(token, "answerCallbackQuery", { callback_query_id: p.id, text: p.text || "" });
+    },
+    async getChatMember(p){
+      var json = await tgCall(token, "getChatMember", { chat_id: p.chat, user_id: p.user });
+      return json.ok && json.result ? json.result.status : "";
+    }
+  };
+}
+function accessKeyboard(chatId){
+  return { inline_keyboard: [[
+    { text: "🟢 Дозволити", callback_data: "access:ok:" + chatId },
+    { text: "🔴 Відхилити", callback_data: "access:no:" + chatId }
+  ]]};
+}
+async function scheduleOf(ctx){
+  if(ctx.schedule) return ctx.schedule;
+  ctx.schedule = await T.loadSchedule();
+  return ctx.schedule;
+}
+async function isGroupAdmin(ctx, chat, user){
+  if(!chat || chat.type === "private") return true;
+  var status = await ctx.tg.getChatMember({ chat: chat.id, user: user.id });
+  return status === "creator" || status === "administrator";
+}
+function deny(){
+  return "❗️ Змінювати чергу, тихі години і мітку може лише адмін чату.";
+}
+async function touchOwner(ctx, chat, from){
+  var row = await loadChat(ctx.env, chat.id);
+  if(row && row.approved && row.status === "active") return row;
+  row = row || defaults(ctx.env);
+  row.status = "active";
+  row.approved = true;
+  row.owner = true;
+  row.type = chat.type || row.type || "private";
+  if(from && from.first_name) row.name = from.first_name;
+  await saveChat(ctx.env, chat.id, row);
+  return row;
+}
+async function ensureOwner(env){
+  var id = adminId(env);
+  if(!id || !env.CHATS) return;
+  if(await loadChat(env, id)) return;
+  var fresh = defaults(env);
+  fresh.status = "active";
+  fresh.approved = true;
+  fresh.owner = true;
+  await saveChat(env, id, fresh);
+}
+async function requestAccess(ctx, chat, from){
+  var prev = await loadChat(ctx.env, chat.id);
+  if(prev && prev.status === "pending" && prev.requestedAt && Date.now() - prev.requestedAt < 3600000){
+    await ctx.tg.sendMessage({ chat: chat.id, text: T.accessAskText() });
+    return;
+  }
+  var row = prev || defaults(ctx.env);
+  row.type = chat.type;
+  row.title = chat.title || "";
+  row.name = (from && from.first_name) || row.name || "";
+  row.status = "pending";
+  row.approved = false;
+  row.requestedAt = Date.now();
+  await saveChat(ctx.env, chat.id, row);
+  await ctx.tg.sendMessage({ chat: chat.id, text: T.accessAskText() });
+  var owner = adminId(ctx.env);
+  if(owner){
+    await ctx.tg.sendMessage({
+      chat: owner,
+      text: T.accessOwnerText(Object.assign({ id: chat.id }, row)),
+      markup: accessKeyboard(chat.id)
+    });
+  }
+}
+async function gate(ctx, chat, from){
+  if(isOwner(ctx.env, chat.id, from && from.id)) return touchOwner(ctx, chat, from);
+  var row = await loadChat(ctx.env, chat.id);
+  if(subscribed(row) && (accessMode(ctx.env) === "open" || row.approved || row.approved == null && row.status !== "pending")) return row;
+  if(row && row.status === "pending"){
+    await ctx.tg.sendMessage({ chat: chat.id, text: T.accessAskText() });
+    return null;
+  }
+  await ctx.tg.sendMessage({ chat: chat.id, text: "Надішліть /start, щоб отримувати графік." });
+  return null;
+}
+function cardOpts(kind, date, slots, kp, settings){
+  var today = kind !== "tom" && date === kp.date;
+  return {
+    queue: settings.queue,
+    date: T.shortDate(date),
+    slots: slots,
+    nowFrac: today ? (kp.h * 3600 + kp.m * 60 + kp.s) / 86400 : null
+  };
+}
+async function sendDayPhoto(ctx, chatId, settings, kind, date, slots, kp){
+  if(!slots){
+    await ctx.tg.sendMessage({ chat: chatId, text: T.dayText(kind, date, settings.queue, null, settings.place) });
+    return;
+  }
+  var png = await renderScheduleCardPng(cardOpts(kind, date, slots, kp, settings));
+  var cap = kind === "tom" ? T.captionTomorrow(settings.queue, settings.place) : T.captionToday(settings.queue, settings.place);
+  await ctx.tg.sendPhoto({ chat: chatId, png: png, caption: T.withSite(cap) });
+}
+async function replyNow(ctx, chatId, settings){
+  var json = await scheduleOf(ctx);
+  var kp = T.kyivParts(ctx.now || new Date());
+  var days = T.daysForQueue(json, settings.queue);
+  return T.nowText(settings.queue, days[kp.date] || null, days[T.shiftDate(kp.date, 1)] || null, kp, settings.place);
+}
+async function replyQueues(ctx){
+  var json = await scheduleOf(ctx);
+  return T.allQueuesText(json, T.kyivParts(ctx.now || new Date()));
+}
+async function replySummary(ctx, chatId, settings){
+  var json = await scheduleOf(ctx);
+  var kp = T.kyivParts(ctx.now || new Date());
+  var slots = T.daysForQueue(json, settings.queue)[kp.date] || null;
+  var hist = {};
+  if(ctx.env.CHATS){
+    for(var i = 6; i >= 0; i--){
+      var iso = T.shiftDate(kp.date, -i);
+      var raw = await ctx.env.CHATS.get("hist:" + chatId + ":" + iso);
+      if(raw){ try { hist[iso] = JSON.parse(raw); } catch(e){} }
+    }
+  }
+  return {
+    text: T.summaryText(settings.queue, T.hoursOf(slots), settings.place),
+    png: await renderWeekChartPng({ days: T.weekDays(hist, T.hoursOf(slots), kp.date), queue: settings.queue }),
+    caption: T.withSite(T.captionWeek(settings.queue, settings.place))
+  };
+}
+function startReply(row, env, chatId){
+  var text = T.startText(row);
+  if(isOwner(env, chatId)) text += "\n/users — список\n/broadcast текст — розсилка";
+  return text;
+}
+
+export async function handleUpdate(update, ctx){
+  if(update.my_chat_member && ctx.env.CHATS){
+    var st = update.my_chat_member.new_chat_member && update.my_chat_member.new_chat_member.status;
+    if(st === "left" || st === "kicked") await ctx.env.CHATS.delete("chat:" + update.my_chat_member.chat.id);
+    return;
+  }
+  if(update.callback_query){
+    var cq = update.callback_query;
+    var data = cq.data || "";
+    var cid = cq.message && cq.message.chat && cq.message.chat.id;
+    var access = data.match(/^access:(ok|no):(-?\d+)$/);
+    if(access){
+      if(!isOwner(ctx.env, cid, cq.from && cq.from.id)){
+        await ctx.tg.answerCallback({ id: cq.id, text: "Лише власник" });
+        return;
+      }
+      await ctx.tg.answerCallback({ id: cq.id });
+      var target = access[2];
+      var row = await loadChat(ctx.env, target);
+      if(!row) return;
+      var ok = access[1] === "ok";
+      row.status = ok ? "active" : "denied";
+      row.approved = ok;
+      await saveChat(ctx.env, target, row);
+      await ctx.tg.sendMessage({
+        chat: target,
+        text: ok ? startReply(row, ctx.env, target) : "❗️ Доступ не підтверджено."
+      });
+      await ctx.tg.sendMessage({ chat: cid, text: (ok ? "🟢 " : "🔴 ") + "Чат " + target, markup: false });
+      return;
+    }
+    await ctx.tg.answerCallback({ id: cq.id });
+    if(cid == null) return;
+    var settings = await gate(ctx, cq.message.chat, cq.from);
+    if(!settings) return;
+    if(data === "queues"){
+      await ctx.tg.sendMessage({ chat: cid, text: await replyQueues(ctx) });
+      return;
+    }
+    var kind = data === "day:tom" ? "tom" : "today";
+    var kp = T.kyivParts(ctx.now || new Date());
+    var date = kind === "tom" ? T.shiftDate(kp.date, 1) : kp.date;
+    var slots = T.daysForQueue(await scheduleOf(ctx), settings.queue)[date] || null;
+    await sendDayPhoto(ctx, cid, settings, kind, date, slots, kp);
+    return;
+  }
+  var msg = update.message;
+  if(!msg || !msg.text || !msg.chat) return;
+  var parsed = T.parseCommand(msg.text);
+  if(!parsed) return;
+  if(T.mentionedOther(parsed.at, ctx.env.BOT_USERNAME)) return;
+  var chat = msg.chat;
+  var from = msg.from || {};
+  if(!parsed.cmd){
+    await ctx.tg.sendMessage({ chat: chat.id, text: "Команда невідома. Надішліть /start." });
+    return;
+  }
+  var setting = parsed.cmd === "queue" || parsed.cmd === "quiet" || parsed.cmd === "place" || parsed.cmd === "start" || parsed.cmd === "stop";
+  if(setting && !(await isGroupAdmin(ctx, chat, from))){
+    await ctx.tg.sendMessage({ chat: chat.id, text: deny() });
+    return;
+  }
+  if(parsed.cmd === "users" || parsed.cmd === "broadcast"){
+    if(!isOwner(ctx.env, chat.id, from.id)){
+      await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ Лише власник." });
+      return;
+    }
+    if(parsed.cmd === "users"){
+      var ids = await listChatIds(ctx.env);
+      var rows = [];
+      for(var i = 0; i < ids.length; i++){
+        var item = await loadChat(ctx.env, ids[i]);
+        if(item) rows.push(Object.assign({ id: ids[i] }, item));
+      }
+      await ctx.tg.sendMessage({ chat: chat.id, text: T.usersText(rows) });
+      return;
+    }
+    if(!parsed.arg){
+      await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ /broadcast текст" });
+      return;
+    }
+    await enqueueBroadcast(ctx, T.broadcastText(parsed.arg), chat.id);
+    return;
+  }
+  if(parsed.cmd === "stop"){
+    var stopped = await loadChat(ctx.env, chat.id);
+    if(!stopped){
+      await ctx.tg.sendMessage({ chat: chat.id, text: "Ви ще не підписані." });
+      return;
+    }
+    stopped.status = "stopped";
+    await saveChat(ctx.env, chat.id, stopped);
+    await ctx.tg.sendMessage({ chat: chat.id, text: "Нагадування вимкнено. /start увімкне їх знову." });
+    return;
+  }
+  if(parsed.cmd === "start"){
+    var cur = (await loadChat(ctx.env, chat.id)) || defaults(ctx.env);
+    cur.type = chat.type;
+    cur.title = chat.title || "";
+    if(from.first_name) cur.name = from.first_name;
+    if(isOwner(ctx.env, chat.id, from.id) || accessMode(ctx.env) === "open" || cur.approved){
+      cur.status = "active";
+      cur.approved = true;
+      if(isOwner(ctx.env, chat.id, from.id)) cur.owner = true;
+      await saveChat(ctx.env, chat.id, cur);
+      await ctx.tg.sendMessage({ chat: chat.id, text: startReply(cur, ctx.env, chat.id) });
+      return;
+    }
+    await requestAccess(ctx, chat, from);
+    return;
+  }
+  if(!isOwner(ctx.env, chat.id, from.id) && accessMode(ctx.env) === "allowlist"){
+    var known = await loadChat(ctx.env, chat.id);
+    if(!known || !known.approved || !subscribed(known)){
+      if(setting || parsed.cmd === "queue") await requestAccess(ctx, chat, from);
+      else await ctx.tg.sendMessage({ chat: chat.id, text: known && known.status === "pending" ? T.accessAskText() : "Надішліть /start, щоб отримувати графік." });
+      return;
+    }
+  }
+  if(parsed.cmd === "queue" || parsed.cmd === "quiet" || parsed.cmd === "place"){
+    var row = await loadChat(ctx.env, chat.id);
+    if(!row && (isOwner(ctx.env, chat.id, from.id) || accessMode(ctx.env) === "open")) row = defaults(ctx.env);
+    if(!row || !subscribed(row) && !isOwner(ctx.env, chat.id, from.id)){
+      await requestAccess(ctx, chat, from);
+      return;
+    }
+    if(isOwner(ctx.env, chat.id, from.id) || accessMode(ctx.env) === "open"){
+      row.status = "active";
+      row.approved = true;
+    }
+    if(parsed.cmd === "queue"){
+      if(!parsed.arg){
+        await ctx.tg.sendMessage({ chat: chat.id, text: T.placeText(row.place, row.queue) });
+        return;
+      }
+      var q = T.oneQueue(parsed.arg);
+      if(!q){
+        await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ Оберіть одну чергу, наприклад /cherha 6.2\n" + T.QUEUES.join(" ") });
+        return;
+      }
+      row.queue = q;
+    } else if(parsed.cmd === "quiet"){
+      var spec = T.parseQuietSpec(parsed.arg);
+      if(spec == null){
+        await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ Надішліть /tykho 23-07 або /tykho вимк." });
+        return;
+      }
+      row.quiet = spec;
+      row.type = chat.type;
+      await saveChat(ctx.env, chat.id, row);
+      await ctx.tg.sendMessage({ chat: chat.id, text: T.quietText(spec) });
+      return;
+    } else {
+      var place = T.parsePlace(parsed.arg);
+      if(place == null){
+        await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ /misce dim — 🏠 дім, /misce robota — 🏢 робота." });
+        return;
+      }
+      row.place = place;
+    }
+    row.type = chat.type;
+    await saveChat(ctx.env, chat.id, row);
+    await ctx.tg.sendMessage({ chat: chat.id, text: T.placeText(row.place, row.queue) });
+    return;
+  }
+  var settings = await gate(ctx, chat, from);
+  if(!settings) return;
+  if(parsed.cmd === "now"){
+    await ctx.tg.sendMessage({ chat: chat.id, text: await replyNow(ctx, chat.id, settings) });
+    return;
+  }
+  if(parsed.cmd === "today" || parsed.cmd === "tom"){
+    var kpDay = T.kyivParts(ctx.now || new Date());
+    var dayKind = parsed.cmd === "tom" ? "tom" : "today";
+    var dayDate = dayKind === "tom" ? T.shiftDate(kpDay.date, 1) : kpDay.date;
+    var daySlots = T.daysForQueue(await scheduleOf(ctx), settings.queue)[dayDate] || null;
+    await sendDayPhoto(ctx, chat.id, settings, dayKind, dayDate, daySlots, kpDay);
+    return;
+  }
+  if(parsed.cmd === "summary"){
+    var pack = await replySummary(ctx, chat.id, settings);
+    await ctx.tg.sendMessage({ chat: chat.id, text: pack.text });
+    await ctx.tg.sendPhoto({ chat: chat.id, png: pack.png, caption: pack.caption, silent: false });
+  }
+}
+
+async function enqueueBroadcast(ctx, text, ownerChat){
+  var ids = await listChatIds(ctx.env);
+  var active = [];
+  for(var i = 0; i < ids.length; i++){
+    var row = await loadChat(ctx.env, ids[i]);
+    if(subscribed(row)) active.push(ids[i]);
+  }
+  var batch = batchSize(ctx.env);
+  var now = active.slice(0, batch);
+  var rest = active.slice(batch);
+  for(var n = 0; n < now.length; n++){
+    try { await ctx.tg.sendMessage({ chat: now[n], text: text, markup: false }); }
+    catch(e){ console.log(now[n] + " " + (e.message || e)); }
+  }
+  if(rest.length) await ctx.env.CHATS.put("job:broadcast", JSON.stringify({ text: text, ids: rest }));
+  else await ctx.env.CHATS.delete("job:broadcast");
+  await ctx.tg.sendMessage({
+    chat: ownerChat,
+    text: "🟢 Надіслано " + now.length + (rest.length ? " · ще " + rest.length + " у черзі" : ""),
+    markup: false
+  });
+}
+function batchSize(env){
+  var n = parseInt(env.BROADCAST_BATCH || env.IMAGE_BATCH || "20", 10);
+  if(!n || n < 1) return 20;
+  return Math.min(n, 25);
+}
+async function drainBroadcast(ctx){
+  var raw = await ctx.env.CHATS.get("job:broadcast");
+  if(!raw) return;
+  var job = JSON.parse(raw);
+  var ids = job.ids || [];
+  var take = ids.slice(0, batchSize(ctx.env));
+  var rest = ids.slice(take.length);
+  for(var i = 0; i < take.length; i++){
+    var row = await loadChat(ctx.env, take[i]);
+    if(!subscribed(row)) continue;
+    try { await ctx.tg.sendMessage({ chat: take[i], text: job.text, markup: false, silent: true }); }
+    catch(e){ console.log(take[i] + " " + (e.message || e)); }
+  }
+  if(rest.length) await ctx.env.CHATS.put("job:broadcast", JSON.stringify({ text: job.text, ids: rest }));
+  else await ctx.env.CHATS.delete("job:broadcast");
+}
+
+async function seen(env, key){ return !!(await env.CHATS.get(key)); }
+async function mark(env, key){ await env.CHATS.put(key, "1", { expirationTtl: 4 * 86400 }); }
+
+async function syncPhoto(ctx, chatId, settings, kind, date, slots, kp){
+  var env = ctx.env;
+  var snapKey = "snap:" + chatId + ":" + date + ":" + kind;
+  var pendKey = "pend:" + chatId + ":" + date + ":" + kind;
+  var raw = await env.CHATS.get(snapKey);
+  var snap = raw ? JSON.parse(raw) : null;
+  var hash = JSON.stringify(slots);
+  var nowMs = (ctx.now || new Date()).getTime();
+  var png = function(){ return renderScheduleCardPng(cardOpts(kind, date, slots, kp, settings)); };
+  if(!snap){
+    var nowMin = kp.h * 60 + kp.m;
+    var dailyAt = T.dailyAtMinutes(env.SEND_DAILY_AT || "07:00");
+    if(kind === "today" && nowMin < dailyAt) return 0;
+    var cap0 = kind === "tom" ? T.captionTomorrow(settings.queue, settings.place) : T.captionToday(settings.queue, settings.place);
+    var id = await ctx.tg.sendPhoto({ chat: chatId, png: await png(), caption: T.withSite(cap0) });
+    await env.CHATS.put(snapKey, JSON.stringify({ message_id: id, hash: hash, slots: slots }), { expirationTtl: 4 * 86400 });
+    settings.messages[kind + ":" + date] = id;
+    await saveChat(env, chatId, settings);
+    return 1;
+  }
+  if(snap.hash === hash){
+    if(await env.CHATS.get(pendKey)) await env.CHATS.delete(pendKey);
+    return 0;
+  }
+  var pendRaw = await env.CHATS.get(pendKey);
+  var pend = pendRaw ? JSON.parse(pendRaw) : null;
+  if(!pend || nowMs - pend.since < T.DEBOUNCE_MS){
+    if(!pend) await env.CHATS.put(pendKey, JSON.stringify({ since: nowMs }), { expirationTtl: 86400 });
+    return 0;
+  }
+  var notes = T.diffSlots(snap.slots, slots);
+  var caption = T.withSite(T.changeText(settings.queue, notes, slots, kp, settings.place, date));
+  var mid = await ctx.tg.editPhoto({ chat: chatId, message_id: snap.message_id, png: await png(), caption: caption });
+  if(mid == null) mid = await ctx.tg.sendPhoto({ chat: chatId, png: await png(), caption: caption, silent: true });
+  await env.CHATS.put(snapKey, JSON.stringify({ message_id: mid, hash: hash, slots: slots }), { expirationTtl: 4 * 86400 });
+  await env.CHATS.delete(pendKey);
+  settings.messages[kind + ":" + date] = mid;
+  await saveChat(env, chatId, settings);
+  if(T.changeAffectsSoon(snap.slots, slots, date, kp)){
+    await ctx.tg.sendMessage({
+      chat: chatId,
+      text: T.changeText(settings.queue, notes, slots, kp, settings.place, date),
+      silent: true
+    });
+  }
+  return 1;
+}
+
+export async function runCron(ctx){
+  var env = ctx.env;
+  if(!env.CHATS) return;
+  await ensureOwner(env);
+  await drainBroadcast(ctx);
+  var now = ctx.now || new Date();
+  var kp = T.kyivParts(now);
+  var json = ctx.schedule || await T.loadSchedule();
+  var lead = T.leadMinutes(env.LEAD_MINUTES);
+  var summaryAt = T.dailyAtMinutes(env.SUMMARY_AT || "23:30");
+  var weeklyAt = T.dailyAtMinutes(env.WEEKLY_AT || "18:30");
+  var urgentOk = env.QUIET_URGENT !== "0";
+  var ids = await listChatIds(env);
+  var start = await env.CHATS.get("cron:image-cursor") || "";
+  var startIdx = 0;
+  for(var s = 0; s < ids.length; s++) if(ids[s] > start){ startIdx = s; break; }
+  var order = ids.slice(startIdx).concat(ids.slice(0, startIdx));
+  var budget = parseInt(env.IMAGE_BATCH || "2", 10);
+  if(!budget || budget < 1) budget = 8;
+  var left = budget;
+  var cursorAt = start;
+  for(var n = 0; n < order.length; n++){
+    var offer = left;
+    try {
+      var used = await cronChat(ctx, order[n], json, kp, now, lead, summaryAt, weeklyAt, urgentOk, offer);
+      left -= used;
+      if(offer > 0) cursorAt = order[n];
+    } catch(e){ console.log(order[n] + " " + (e.message || e)); }
+    if(left <= 0){
+      for(var m = n + 1; m < order.length; m++){
+        try { await cronChat(ctx, order[m], json, kp, now, lead, summaryAt, weeklyAt, urgentOk, 0); }
+        catch(err){ console.log(order[m] + " " + (err.message || err)); }
+      }
+      break;
+    }
+  }
+  if(order.length) await env.CHATS.put("cron:image-cursor", cursorAt);
+}
+
+async function cronChat(ctx, id, json, kp, now, lead, summaryAt, weeklyAt, urgentOk, imageBudget){
+  var settings = await loadChat(ctx.env, id);
+  if(!settings || !settings.queue || !subscribed(settings)) return 0;
+  settings.messages = settings.messages || {};
+  var days = T.daysForQueue(json, settings.queue);
+  var today = days[kp.date] || null;
+  var tomDate = T.shiftDate(kp.date, 1);
+  var tom = days[tomDate] || null;
+  var used = 0;
+  if(today){
+    var hours = T.hoursOf(today);
+    var hk = "hist:" + id + ":" + kp.date;
+    var prev = await ctx.env.CHATS.get(hk);
+    var cur = JSON.stringify(hours);
+    if(prev !== cur) await ctx.env.CHATS.put(hk, cur, { expirationTtl: 21 * 86400 });
+    if(imageBudget > used) used += await syncPhoto(ctx, id, settings, "today", kp.date, today, kp);
+  }
+  if(tom && imageBudget > used) used += await syncPhoto(ctx, id, settings, "tom", tomDate, tom, kp);
+  if(today){
+    var evs = T.eventsFor(today, tom, kp.date);
+    var seq = today.concat(tom || []);
+    for(var i = 0; i < evs.length; i++){
+      var ev = evs[i];
+      var ms = T.eventMs(ev.date, ev.slot, kp, now.getTime());
+      var sid = "sent:" + id + ":" + ev.kind + "|" + ev.date + "|" + T.hhmm(ev.slot);
+      if(await seen(ctx.env, sid)) continue;
+      var hit = ev.kind === "out" ? T.inWarnWindow(now.getTime(), ms, lead) : T.inBackWindow(now.getTime(), ms);
+      if(!hit) continue;
+      var quiet = T.inQuiet(kp, settings.quiet || "23:00-07:00");
+      var soon = ev.kind === "out" && (ms - now.getTime()) <= 30 * 60 * 1000;
+      var silent = quiet && !(soon && urgentOk);
+      var mins = Math.max(1, Math.round((ms - now.getTime()) / 60000));
+      var text = T.reminderText(ev, seq, mins, settings.queue, settings.place);
+      if(silent) text += "\n🌙 без звуку";
+      await ctx.tg.sendMessage({ chat: id, text: text, silent: silent });
+      await mark(ctx.env, sid);
+    }
+  }
+  if(today && T.inClockWindow(kp, summaryAt, 40)){
+    var sumId = "sent:" + id + ":sum|" + kp.date;
+    if(!(await seen(ctx.env, sumId))){
+      await ctx.tg.sendMessage({
+        chat: id,
+        text: T.summaryText(settings.queue, T.hoursOf(today), settings.place),
+        silent: T.inQuiet(kp, settings.quiet || "23:00-07:00")
+      });
+      await mark(ctx.env, sumId);
+    }
+  }
+  if(today && imageBudget > used && T.weekdayKyiv(now) === "Sun" && T.inClockWindow(kp, weeklyAt, 40)){
+    var wid = "sent:" + id + ":week|" + kp.date;
+    if(!(await seen(ctx.env, wid))){
+      var hist = {};
+      for(var d = 6; d >= 0; d--){
+        var iso = T.shiftDate(kp.date, -d);
+        var raw = await ctx.env.CHATS.get("hist:" + id + ":" + iso);
+        if(raw){ try { hist[iso] = JSON.parse(raw); } catch(e){} }
+      }
+      var png = await renderWeekChartPng({ days: T.weekDays(hist, T.hoursOf(today), kp.date), queue: settings.queue });
+      var mid = await ctx.tg.sendPhoto({
+        chat: id,
+        png: png,
+        caption: T.withSite(T.captionWeek(settings.queue, settings.place)),
+        silent: T.inQuiet(kp, settings.quiet || "23:00-07:00")
+      });
+      settings.messages["week:" + kp.date] = mid;
+      await saveChat(ctx.env, id, settings);
+      await mark(ctx.env, wid);
+      used++;
+    }
+  }
+  return used;
+}
+
+export async function handleRequest(req, env, deps){
+  var url = new URL(req.url);
+  if(req.method === "GET" && (url.pathname === "/" || url.pathname === "/health")){
+    return new Response("ok");
+  }
+  if(req.method !== "POST") return new Response("method", { status: 405 });
+  var secret = env.WEBHOOK_SECRET || "";
+  if(!secret || req.headers.get("X-Telegram-Bot-Api-Secret-Token") !== secret){
+    return new Response("unauthorized", { status: 401 });
+  }
+  var update;
+  try { update = await req.json(); }
+  catch(e){ return new Response("bad json", { status: 400 }); }
+  var ctx = {
+    env: env,
+    tg: (deps && deps.tg) || telegramApi(env.TELEGRAM_BOT_TOKEN || "", createPacer(20)),
+    now: deps && deps.now,
+    schedule: deps && deps.schedule
+  };
+  await handleUpdate(update, ctx);
+  return new Response("ok");
+}
+
+export default {
+  fetch: function(req, env){ return handleRequest(req, env); },
+  scheduled: function(event, env, ctx){
+    var run = runCron({ env: env, tg: telegramApi(env.TELEGRAM_BOT_TOKEN || "", createPacer(20)) });
+    if(ctx && ctx.waitUntil) ctx.waitUntil(run);
+    return run;
+  }
+};
