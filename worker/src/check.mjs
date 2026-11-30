@@ -40,7 +40,7 @@ function schedule(){
   var ts2 = String(Math.floor(Date.parse("2026-12-01T10:00:00Z") / 1000));
   data[ts] = {}; data[ts2] = {};
   T.QUEUES.forEach(function(q){ data[ts]["GPV"+q] = g; data[ts2]["GPV"+q] = g; });
-  return { lastUpdated: "2026-11-30T12:00:00Z", fact: { data: data } };
+  return { lastUpdated: "2026-11-30T12:00:00Z", _source: "yaroslav2901", fact: { data: data } };
 }
 
 var now = new Date("2026-11-30T17:35:00Z");
@@ -154,11 +154,12 @@ assert.ok(edit, "edit after 10 minutes");
 assert.ok(edit[1].caption.indexOf("⚡️") === 0, edit[1].caption);
 assert.ok(edit[1].caption.indexOf("❗️") >= 0);
 assert.ok(edit[1].caption.indexOf("bezeza.github.io/svitlo") > 0);
-var extra = cronTg.calls.find(function(c){ return c[0]==="send" && c[1].silent; });
-assert.ok(extra, "silent message when the next 3 hours change");
-assert.ok(extra[1].text.indexOf("⚡️") === 0);
+var extra = cronTg.calls.find(function(c){ return c[0]==="send" && c[1].text && c[1].text.indexOf("⚡️") === 0; });
+assert.ok(extra, "a change sends a new message after the debounce");
+assert.strictEqual(extra[1].silent, false);
 assert.ok(extra[1].text.indexOf("bezeza.github.io") < 0);
-assert.ok(!cronTg.calls.some(function(c){ return c[0]==="send" && !c[1].silent && c[1].text.indexOf("⚡️") === 0; }));
+var meta = JSON.parse(cronKv.dump.get("meta:cron"));
+assert.ok(meta.at && meta.phase === "ok" && meta.source);
 
 tg.calls.length = 0;
 await handleUpdate({
@@ -194,5 +195,16 @@ await handleUpdate({
 }, ctx);
 assert.strictEqual(JSON.parse(kv.dump.get("chat:11")).status, "active");
 assert.strictEqual(JSON.parse(kv.dump.get("chat:11")).approved, true);
+tg.calls.length = 0;
+await handleUpdate({
+  message: { text: "/debug", chat: { id: 9, type: "private" }, from: { id: 9 } }
+}, ctx);
+assert.ok(tg.calls[0][1].text.indexOf("❗️ Лише власник") === 0);
+tg.calls.length = 0;
+await handleUpdate({
+  message: { text: "/debug", chat: { id: 5, type: "private" }, from: { id: 5 } }
+}, ctx);
+assert.ok(tg.calls[0][1].text.indexOf("Перевірка бота") > 0);
+assert.ok(tg.calls[0][1].text.indexOf("Черга:") > 0);
 
 console.log("worker ok");

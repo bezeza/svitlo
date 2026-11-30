@@ -28,7 +28,8 @@ var COMMANDS = {
   misce:"place", "місце":"place",
   stop:"stop", "стоп":"stop",
   users:"users", "користувачі":"users",
-  broadcast:"broadcast", "розсилка":"broadcast"
+  broadcast:"broadcast", "розсилка":"broadcast",
+  debug:"debug"
 };
 
 function kyivParts(d){
@@ -139,6 +140,9 @@ async function loadSchedule(){
     return fetch(u + "?t=" + Date.now(), { cache:"no-store" }).then(function(r){
       if(!r.ok) throw new Error("HTTP "+r.status);
       return r.json();
+    }).then(function(j){
+      if(j) j._source = u.split("/")[3] || u;
+      return j;
     }).catch(function(){ return null; });
   }));
   var best = pickFreshest(list);
@@ -396,6 +400,31 @@ function usersText(rows){
 function broadcastText(body){
   return "⚡️ <b>Повідомлення</b>\n"+html(body);
 }
+function shortHash(s){
+  var h = 0;
+  s = String(s||"");
+  for(var i=0;i<s.length;i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) >>> 0;
+  return h.toString(16);
+}
+function kyivStamp(ms){
+  if(!ms) return "ще не було";
+  var p = kyivParts(new Date(ms));
+  return shortDate(p.date)+" "+pad(p.h)+":"+pad(p.m);
+}
+function debugText(info){
+  var lines = [
+    "❗️ <b>Перевірка бота</b>",
+    "Остання перевірка: "+kyivStamp(info.at),
+    "Джерело: "+html(info.source||"—"),
+    "Дані оновлено: "+html(info.lastUpdated||"—"),
+    "Черга: "+html(info.queue||"—")+" · "+(info.subscribed ? "підписаний" : "не підписаний"),
+    "Хеш графіка: "+html(info.hash||"—"),
+    "Останнє сповіщення: "+html(info.notified||"—")
+  ];
+  if(info.pendingSince) lines.push("Зміну побачено о "+kyivStamp(info.pendingSince)+", сповіщення після "+kyivStamp(info.pendingSince + DEBOUNCE_MS));
+  if(info.error) lines.push("Помилка: "+html(info.error));
+  return lines.join("\n");
+}
 function captionToday(q, place){ return "📅 <b>Графік на сьогодні · "+queueMark(q, place)+"</b>"; }
 function captionTomorrow(q, place){ return "🆕 <b>Графік на завтра · "+queueMark(q, place)+"</b>"; }
 function captionWeek(q, place){ return "📈 <b>Підсумок тижня · "+queueMark(q, place)+"</b>\n🔴 години без світла"; }
@@ -501,6 +530,7 @@ module.exports = {
   scheduleMessage: scheduleMessage, nowText: nowText, allQueuesText: allQueuesText,
   quietText: quietText, placeText: placeText, startText: startText,
   accessAskText: accessAskText, accessOwnerText: accessOwnerText, usersText: usersText, broadcastText: broadcastText,
+  shortHash: shortHash, debugText: debugText,
   captionToday: captionToday, captionTomorrow: captionTomorrow, captionWeek: captionWeek, captionTest: captionTest,
   keyboard: keyboard, inQuiet: inQuiet, inClockWindow: inClockWindow,
   parseQuietSpec: parseQuietSpec, parsePlace: parsePlace, parseCommand: parseCommand, mentionedOther: mentionedOther,
