@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0f14">
+<meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f6f8" media="(prefers-color-scheme: light)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Світло">
 <link rel="manifest" href="manifest.webmanifest">
@@ -11,61 +12,75 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <title>Світло</title>
 <style>
-:root{--bg:#0b0f14;--card:#141b24;--tx:#e8eef5;--mut:#8896a7;--on:#3ddc84;--off:#ff5a5f;--maybe:#f5b83d;--line:#223041}
-*{box-sizing:border-box;margin:0}
-body{background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;min-height:100vh;padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));max-width:520px;margin:0 auto}
-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
-h1{font-size:18px;font-weight:600}
-select{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:15px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px}
-.hero{text-align:center;padding:26px 18px}
-.hero .dot{width:14px;height:14px;border-radius:50%;display:inline-block;margin-right:8px;background:var(--mut)}
-.hero .st{font-size:30px;font-weight:700}
-.hero .cd{font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;margin:10px 0 2px}
-.hero .sub{color:var(--mut);font-size:14px}
-.on .dot{background:var(--on)}.on .st{color:var(--on)}
-.off .dot{background:var(--off)}.off .st{color:var(--off)}
-.maybe .dot{background:var(--maybe)}.maybe .st{color:var(--maybe)}
-h2{font-size:14px;color:var(--mut);font-weight:600;margin-bottom:10px;text-transform:uppercase;letter-spacing:.04em}
-.bar{position:relative;display:grid;grid-template-columns:repeat(48,1fr);height:26px;border-radius:8px;overflow:hidden;gap:1px;background:var(--bg)}
-.bar i{display:block}
-.bar .s-on{background:var(--on)}.bar .s-off{background:var(--off)}
-.bar .s-maybe{background:repeating-linear-gradient(45deg,var(--maybe) 0 4px,#7a5d1c 4px 8px)}
-.bar .s-none{background:#2a3644}
-.now{position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff;border-radius:1px}
-.ticks{display:flex;justify-content:space-between;color:var(--mut);font-size:11px;margin-top:4px}
-ul{list-style:none;padding:0}
-li{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
-li:first-child{border-top:0}
-li b{font-weight:600}.mut{color:var(--mut)}
-.foot{color:var(--mut);font-size:12px;text-align:center;margin-top:6px}
-.err{color:var(--maybe);font-size:13px;margin-top:8px;text-align:center}
+:root{
+  --bg:#f4f6f8;--card:#ffffff;--tx:#111827;--mut:#6b7280;--line:#e5e7eb;--track:#e5e7eb;
+  --on:#22b573;--off:#ef4444;--maybe:#f59e0b;--seg:#e9edf1;
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#0d1117;--card:#161b22;--tx:#f0f3f6;--mut:#8b949e;--line:#232a33;--track:#232a33;--seg:#1c232c;
+        --on:#2fd18a;--off:#ff6b6b;--maybe:#fbbf24}
+}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;
+  min-height:100vh;max-width:460px;margin:0 auto;
+  padding:max(18px,env(safe-area-inset-top)) 18px max(28px,env(safe-area-inset-bottom))}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+h1{font-size:20px;font-weight:700;letter-spacing:-.01em}
+.q{position:relative}
+.q select{appearance:none;-webkit-appearance:none;background:var(--card);color:var(--tx);border:1px solid var(--line);
+  border-radius:999px;padding:7px 30px 7px 14px;font-weight:600;font-size:15px;font-family:inherit;cursor:pointer}
+.q:after{content:"";position:absolute;right:13px;top:50%;width:6px;height:6px;border-right:2px solid var(--mut);
+  border-bottom:2px solid var(--mut);transform:translateY(-70%) rotate(45deg);pointer-events:none}
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--seg);border-radius:12px;padding:3px;margin-bottom:6px}
+.tabs button{border:0;background:none;color:var(--mut);font-weight:600;font-size:14px;font-family:inherit;padding:10px 0;border-radius:9px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--card);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.dial{position:relative;width:min(320px,86vw);aspect-ratio:1;margin:14px auto 6px}
+.dial svg{width:100%;height:100%;display:block}
+.center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 22%}
+.center .lab{font-size:14px;font-weight:600;color:var(--mut)}
+.center .big{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin:2px 0}
+.center .sub{font-size:13px;color:var(--mut)}
+.s-on .lab{color:var(--on)}.s-off .lab{color:var(--off)}.s-maybe .lab{color:var(--maybe)}
+.legend{display:flex;justify-content:center;gap:16px;color:var(--mut);font-size:12px;margin:2px 0 18px}
+.legend span:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--c)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:6px 16px}
+.sum{display:flex;justify-content:space-between;color:var(--mut);font-size:13px;padding:12px 0 10px}
+.sum b{color:var(--tx);font-weight:600}
+.row{display:flex;align-items:center;gap:12px;padding:13px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.row i{width:10px;height:10px;border-radius:50%;flex:none;background:var(--c)}
+.row .t{font-weight:600;font-size:17px;flex:1}
+.row .d{color:var(--mut);font-size:14px}
+.row .tag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--c);margin-left:2px}
+.row.past{opacity:.4}
+.empty{padding:16px 0 14px;color:var(--mut);text-align:center;font-size:15px;border-top:1px solid var(--line)}
+.foot{color:var(--mut);font-size:12px;text-align:center;margin-top:16px;line-height:1.5}
+.err{color:var(--maybe);font-size:13px;text-align:center;margin-top:10px}
 </style>
 </head>
 <body>
 <header>
-  <h1>⚡ Світло</h1>
-  <select id="q" aria-label="Черга"></select>
+  <h1>Світло</h1>
+  <label class="q"><select id="q" aria-label="Черга"></select></label>
 </header>
 
-<div id="hero" class="card hero">
-  <div><span class="dot"></span><span class="st" id="st">Завантаження…</span></div>
-  <div class="cd" id="cd">--:--:--</div>
-  <div class="sub" id="sub"></div>
+<div class="tabs" role="tablist">
+  <button role="tab" id="tab0" aria-selected="true">Сьогодні</button>
+  <button role="tab" id="tab1" aria-selected="false">Завтра</button>
+</div>
+
+<div class="dial" id="dial">
+  <svg viewBox="0 0 240 240" id="svg" role="img" aria-label="Графік доби"></svg>
+  <div class="center" id="center"></div>
+</div>
+<div class="legend">
+  <span style="--c:var(--on)">Світло є</span>
+  <span style="--c:var(--off)">Немає</span>
+  <span style="--c:var(--maybe)">Можливо</span>
 </div>
 
 <div class="card">
-  <h2>Сьогодні</h2>
-  <div class="bar" id="bar0"></div>
-  <div class="ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
-  <ul id="list0" style="margin-top:12px"></ul>
-</div>
-
-<div class="card" id="card1">
-  <h2>Завтра</h2>
-  <div class="bar" id="bar1"></div>
-  <div class="ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
-  <ul id="list1" style="margin-top:12px"></ul>
+  <div class="sum" id="sum"></div>
+  <div id="list"></div>
 </div>
 
 <p class="foot" id="foot"></p>
@@ -73,193 +88,215 @@ li b{font-weight:600}.mut{color:var(--mut)}
 
 <script>
 "use strict";
-// ---- налаштування ----
 var DATA_URL = "https://raw.githubusercontent.com/findme88/poltava-outage-data/main/data/Poltavaoblenergo.json";
 var QUEUES = ["1.1","1.2","2.1","2.2","3.1","3.2","4.1","4.2","5.1","5.2","6.1","6.2"];
 var DEFAULT_Q = "6.2";
 var REFRESH_MS = 3 * 60 * 1000;
 var CACHE_KEY = "svitlo-poe-cache-v1";
 
-// код -> два півгодинні стани (on / off / maybe)
+// код -> стан двох півгодин (on / off / maybe)
 var CODES = {
   yes:["on","on"], no:["off","off"], first:["off","on"], second:["on","off"],
   mfirst:["maybe","on"], msecond:["off","maybe"], mfirst_no:["maybe","off"],
   yes_msecond:["on","maybe"], maybe:["maybe","maybe"]
 };
+var state = { data:null, queue:DEFAULT_Q, tab:0 };
 
-var state = { data: null, queue: DEFAULT_Q, fetchedAt: null, stale: false };
-
-// ---- час за Києвом ----
+// ---------- час за Києвом ----------
 var kyivFmt = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Europe/Kyiv", year:"numeric", month:"2-digit", day:"2-digit",
+  timeZone:"Europe/Kyiv", year:"numeric", month:"2-digit", day:"2-digit",
   hour:"2-digit", minute:"2-digit", second:"2-digit", hourCycle:"h23"
 });
 function kyivParts(d){
-  var o = {};
-  kyivFmt.formatToParts(d).forEach(function(p){ o[p.type] = p.value; });
+  var o = {}; kyivFmt.formatToParts(d).forEach(function(p){ o[p.type] = p.value; });
   return { date:o.year+"-"+o.month+"-"+o.day, h:+o.hour, m:+o.minute, s:+o.second };
 }
-function kyivDateOfTs(tsSec){ return kyivParts(new Date(tsSec*1000)).date; }
-function shiftDate(iso, days){
-  var d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate()+days);
-  return d.toISOString().slice(0,10);
-}
+function shiftDate(iso, n){ var d = new Date(iso+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
 function pad(n){ return (n<10?"0":"")+n; }
-function hhmm(slot){ var mins = slot*30; return pad(Math.floor(mins/60)%24)+":"+pad(mins%60); }
+function hhmm(slot){ var m = slot*30; return pad(Math.floor(m/60)%24)+":"+pad(m%60); }
+function dur(slots){
+  var m = slots*30, h = Math.floor(m/60), r = m%60;
+  return (h ? h+" год" : "") + (h && r ? " " : "") + (r ? r+" хв" : "");
+}
 
-// ---- розбір даних ----
-// повертає { "2026-11-30": [48 станів] } для обраної черги
+// ---------- дані ----------
 function daysForQueue(json, q){
-  var out = {};
-  var data = (json && json.fact && json.fact.data) || {};
+  var out = {}, data = (json && json.fact && json.fact.data) || {};
   Object.keys(data).forEach(function(ts){
-    var g = data[ts]["GPV"+q];
-    if(!g) return;
+    var g = data[ts]["GPV"+q]; if(!g) return;
     var arr = [];
     for(var h=1; h<=24; h++){
       var pair = CODES[g[String(h)]];
-      if(!pair){ arr.push("none","none"); } else { arr.push(pair[0], pair[1]); }
+      if(pair) arr.push(pair[0], pair[1]); else arr.push("none","none");
     }
-    out[kyivDateOfTs(+ts)] = arr;
+    out[kyivParts(new Date(+ts*1000)).date] = arr;
   });
   return out;
 }
 function windows(arr, kind){
   var res = [], i = 0;
   while(i < 48){
-    if(arr[i] === kind){
-      var j = i; while(j < 48 && arr[j] === kind) j++;
-      res.push([i, j]); i = j;
-    } else i++;
+    if(arr[i] === kind){ var j = i; while(j < 48 && arr[j] === kind) j++; res.push([i,j,kind]); i = j; }
+    else i++;
   }
   return res;
 }
 
-// ---- відмальовка ----
+// ---------- відмальовка ----------
 function $(id){ return document.getElementById(id); }
-function renderBar(el, arr){
-  el.innerHTML = "";
-  for(var i=0;i<48;i++){
-    var c = document.createElement("i");
-    c.className = "s-" + (arr ? arr[i] : "none");
-    el.appendChild(c);
+var R = 82, C = 240/2, W = 22;
+
+function arcCircle(color, start, len){
+  // pathLength=48: одна півгодина = 1 одиниця; старт зверху (rotate -90)
+  return '<circle cx="'+C+'" cy="'+C+'" r="'+R+'" fill="none" stroke="'+color+'" stroke-width="'+W+'" pathLength="48" '+
+         'stroke-dasharray="'+len+' '+(48-len)+'" stroke-dashoffset="'+(-start)+'" transform="rotate(-90 '+C+' '+C+')"/>';
+}
+function polar(slot, radius){
+  var a = (slot/48)*2*Math.PI - Math.PI/2;
+  return [C + radius*Math.cos(a), C + radius*Math.sin(a)];
+}
+
+function drawDial(arr, nowSlotFloat){
+  var s = '';
+  if(!arr){
+    s += '<circle cx="'+C+'" cy="'+C+'" r="'+R+'" fill="none" stroke="var(--track)" stroke-width="'+W+'"/>';
+  } else {
+    // основа «світло є», поверх — червоні й жовті дуги
+    s += '<circle cx="'+C+'" cy="'+C+'" r="'+R+'" fill="none" stroke="var(--on)" stroke-width="'+W+'"/>';
+    windows(arr,"maybe").forEach(function(w){ s += arcCircle("var(--maybe)", w[0], w[1]-w[0]); });
+    windows(arr,"off").forEach(function(w){ s += arcCircle("var(--off)", w[0], w[1]-w[0]); });
+    // відсутні дані
+    windows(arr,"none").forEach(function(w){ s += arcCircle("var(--track)", w[0], w[1]-w[0]); });
   }
-}
-function renderList(el, arr){
-  el.innerHTML = "";
-  if(!arr){ el.innerHTML = '<li><span class="mut">Графік ще не опублікований</span></li>'; return; }
-  var off = windows(arr,"off"), maybe = windows(arr,"maybe");
-  if(!off.length && !maybe.length){ el.innerHTML = '<li><span class="mut">Відключень не заплановано</span></li>'; return; }
-  var rows = off.map(function(w){return {w:w,k:"off"};}).concat(maybe.map(function(w){return {w:w,k:"maybe"};}));
-  rows.sort(function(a,b){return a.w[0]-b.w[0];});
-  rows.forEach(function(r){
-    var li = document.createElement("li");
-    var color = r.k==="off" ? "var(--off)" : "var(--maybe)";
-    li.innerHTML = '<b style="color:'+color+'">'+hhmm(r.w[0])+" – "+hhmm(r.w[1])+'</b><span class="mut">'+(r.k==="off"?"немає світла":"можливе перемикання")+'</span>';
-    el.appendChild(li);
+  // риски годин 0/6/12/18
+  [0,12,24,36].forEach(function(sl){
+    var a = polar(sl, R+W/2+6), lbl = polar(sl, R+W/2+17);
+    s += '<text x="'+lbl[0]+'" y="'+(lbl[1]+3.5)+'" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--mut)">'+(sl/2)+'</text>';
   });
+  // маркер «зараз»
+  if(nowSlotFloat != null){
+    var p = polar(nowSlotFloat, R);
+    s += '<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+(W/2+3)+'" fill="var(--card)"/>';
+    s += '<circle cx="'+p[0]+'" cy="'+p[1]+'" r="5" fill="var(--tx)"/>';
+  }
+  $("svg").innerHTML = s;
 }
 
-function currentSnapshot(){
-  var now = new Date(), kp = kyivParts(now);
+function snapshot(){
+  var kp = kyivParts(new Date());
   var days = state.data ? daysForQueue(state.data, state.queue) : {};
-  var today = days[kp.date] || null;
-  var tomorrow = days[shiftDate(kp.date,1)] || null;
-  var slot = kp.h*2 + (kp.m>=30?1:0);
-  return { kp:kp, today:today, tomorrow:tomorrow, slot:slot };
+  return { kp:kp, today:days[kp.date]||null, tomorrow:days[shiftDate(kp.date,1)]||null,
+           slot:kp.h*2 + (kp.m>=30?1:0) };
 }
 
-function tick(){
-  var s = currentSnapshot(), kp = s.kp;
-  var hero = $("hero");
-  hero.className = "card hero";
-  if(!s.today){
-    $("st").textContent = state.data ? "Немає даних на сьогодні" : "Завантаження…";
-    $("cd").textContent = "--:--:--"; $("sub").textContent = "";
-    renderBar($("bar0"), null); renderBar($("bar1"), null);
-    renderList($("list0"), null); renderList($("list1"), null);
+function renderCenter(cls, lab, big, sub){
+  var c = $("center");
+  c.className = "center " + cls;
+  c.innerHTML = '<div class="lab">'+lab+'</div><div class="big">'+big+'</div><div class="sub">'+sub+'</div>';
+}
+
+function renderList(arr, slotNow){
+  var el = $("list"), sum = $("sum");
+  if(!arr){
+    sum.innerHTML = ""; el.innerHTML = '<div class="empty">Графік ще не опублікований</div>'; return;
+  }
+  var off = windows(arr,"off"), maybe = windows(arr,"maybe");
+  var offSlots = off.reduce(function(a,w){return a+w[1]-w[0];},0);
+  sum.innerHTML = '<span>Без світла</span><b>'+(offSlots ? dur(offSlots) : "—")+'</b>';
+  var rows = off.concat(maybe).sort(function(a,b){return a[0]-b[0];});
+  if(!rows.length){ el.innerHTML = '<div class="empty">Відключень не заплановано</div>'; return; }
+  el.innerHTML = rows.map(function(w){
+    var c = w[2]==="off" ? "var(--off)" : "var(--maybe)";
+    var past = slotNow != null && w[1] <= slotNow;
+    var cur = slotNow != null && w[0] <= slotNow && slotNow < w[1];
+    return '<div class="row'+(past?" past":"")+'" style="--c:'+c+'"><i></i>'+
+      '<span class="t">'+hhmm(w[0])+' – '+(w[1]===48?"24:00":hhmm(w[1]))+'</span>'+
+      (cur?'<span class="tag">зараз</span>':"")+
+      '<span class="d">'+(w[2]==="maybe"?"можливо · ":"")+dur(w[1]-w[0])+'</span></div>';
+  }).join("");
+}
+
+function render(){
+  var s = snapshot(), kp = s.kp;
+  $("tab0").setAttribute("aria-selected", state.tab===0);
+  $("tab1").setAttribute("aria-selected", state.tab===1);
+
+  if(!s.today && !state.data){
+    drawDial(null, null); renderCenter("", "Завантаження…", "", ""); renderList(null, null); $("sum").innerHTML=""; return;
+  }
+
+  if(state.tab === 1){
+    drawDial(s.tomorrow, null);
+    if(s.tomorrow){
+      var offs = s.tomorrow.filter(function(x){return x==="off";}).length;
+      renderCenter("", "Завтра", offs ? dur(offs) : "Без відключень", offs ? "без світла" : "за графіком");
+    } else renderCenter("", "Завтра", "—", "графік ще не опублікований");
+    renderList(s.tomorrow, null);
     return;
   }
-  var cur = s.today[s.slot];
-  var up = cur !== "off"; // «світло є» (в т.ч. можливе перемикання)
-  hero.classList.add(cur === "off" ? "off" : cur === "maybe" ? "maybe" : "on");
-  $("st").textContent = cur === "off" ? "Світла немає" : cur === "maybe" ? "Світло є, можливе перемикання" : "Світло є";
 
-  // наступна зміна «є/нема»
-  var seq = s.today.concat(s.tomorrow || []);
-  var idx = -1;
+  // ----- сьогодні -----
+  if(!s.today){
+    drawDial(null, null); renderCenter("", "Немає даних", "—", "на сьогодні"); renderList(null, null); return;
+  }
+  var cur = s.today[s.slot], up = cur !== "off";
+  var nowF = (kp.h*3600 + kp.m*60 + kp.s)/1800;
+  drawDial(s.today, nowF);
+
+  var seq = s.today.concat(s.tomorrow || []), idx = -1;
   for(var i=s.slot+1; i<seq.length; i++){
     if(seq[i] !== "none" && (seq[i] !== "off") !== up){ idx = i; break; }
   }
+  var cls = cur==="off" ? "s-off" : cur==="maybe" ? "s-maybe" : "s-on";
+  var lab = cur==="off" ? "Світла немає" : cur==="maybe" ? "Світло є · можливе перемикання" : "Світло є";
   if(idx >= 0){
-    var secsNow = kp.h*3600 + kp.m*60 + kp.s;
-    var diff = idx*1800 - secsNow;
-    var hh = Math.floor(diff/3600), mm = Math.floor((diff%3600)/60), ss = diff%60;
-    $("cd").textContent = pad(hh)+":"+pad(mm)+":"+pad(ss);
-    var when = hhmm(idx%48) + (idx>=48 ? " (завтра)" : "");
-    $("sub").textContent = (up ? "до відключення о " : "до увімкнення о ") + when;
+    var diff = idx*1800 - (kp.h*3600 + kp.m*60 + kp.s);
+    var t = Math.floor(diff/3600)+":"+pad(Math.floor((diff%3600)/60))+":"+pad(diff%60);
+    renderCenter(cls, lab, t, (up ? "до відключення о " : "до увімкнення о ") + hhmm(idx%48) + (idx>=48 ? " завтра" : ""));
   } else {
-    $("cd").textContent = "—";
-    $("sub").textContent = up ? "Відключень до кінця доступного графіка немає" : "Увімкнення в доступному графіку не знайдено";
+    renderCenter(cls, lab, "—", up ? "відключень більше немає" : "увімкнення не знайдено");
   }
-
-  renderBar($("bar0"), s.today);
-  var nowEl = document.createElement("div");
-  nowEl.className = "now";
-  nowEl.style.left = ((kp.h*3600+kp.m*60+kp.s)/86400*100)+"%";
-  $("bar0").appendChild(nowEl);
-  renderList($("list0"), s.today);
-  renderBar($("bar1"), s.tomorrow);
-  renderList($("list1"), s.tomorrow);
+  renderList(s.today, s.slot);
 }
 
 function renderFoot(){
   var f = $("foot");
   if(!state.data){ f.textContent = ""; return; }
   var upd = state.data.fact && state.data.fact.update;
-  f.textContent = "Черга " + state.queue + " · дані перевірено " + (upd || "—") + " (Київ) · неофіційна копія poe.pl.ua";
+  f.innerHTML = "Черга "+state.queue+" · перевірено "+(upd||"—")+"<br>Неофіційна копія даних poe.pl.ua";
 }
 
-// ---- завантаження ----
 function load(){
-  var url = DATA_URL + "?t=" + Date.now();
-  fetch(url, {cache:"no-store"}).then(function(r){
-    if(!r.ok) throw new Error("HTTP "+r.status);
-    return r.json();
+  fetch(DATA_URL + "?t=" + Date.now(), {cache:"no-store"}).then(function(r){
+    if(!r.ok) throw new Error("HTTP "+r.status); return r.json();
   }).then(function(j){
-    state.data = j; state.fetchedAt = Date.now(); state.stale = false;
+    state.data = j;
     try{ localStorage.setItem(CACHE_KEY, JSON.stringify(j)); }catch(e){}
-    $("err").hidden = true; renderFoot(); tick();
-  }).catch(function(e){
-    if(!state.data){
-      try{ var c = localStorage.getItem(CACHE_KEY); if(c) state.data = JSON.parse(c); }catch(x){}
-    }
-    state.stale = true;
+    $("err").hidden = true; renderFoot(); render();
+  }).catch(function(){
+    if(!state.data){ try{ var c = localStorage.getItem(CACHE_KEY); if(c) state.data = JSON.parse(c); }catch(x){} }
     $("err").hidden = false;
     $("err").textContent = state.data ? "Немає зв'язку — показано останні збережені дані" : "Не вдалося завантажити графік";
-    renderFoot(); tick();
+    renderFoot(); render();
   });
 }
 
-// ---- старт ----
 (function init(){
   var sel = $("q");
-  QUEUES.forEach(function(q){
-    var o = document.createElement("option"); o.value = q; o.textContent = q; sel.appendChild(o);
-  });
+  QUEUES.forEach(function(q){ var o = document.createElement("option"); o.value = q; o.textContent = "Черга " + q; sel.appendChild(o); });
   try{ state.queue = localStorage.getItem("svitlo-queue") || DEFAULT_Q; }catch(e){}
   if(QUEUES.indexOf(state.queue) < 0) state.queue = DEFAULT_Q;
   sel.value = state.queue;
-  document.title = "Світло " + state.queue;
   sel.addEventListener("change", function(){
     state.queue = sel.value;
     try{ localStorage.setItem("svitlo-queue", state.queue); }catch(e){}
-    document.title = "Світло " + state.queue;
-    renderFoot(); tick();
+    renderFoot(); render();
   });
+  $("tab0").addEventListener("click", function(){ state.tab = 0; render(); });
+  $("tab1").addEventListener("click", function(){ state.tab = 1; render(); });
   try{ var c = localStorage.getItem(CACHE_KEY); if(c) state.data = JSON.parse(c); }catch(e){}
-  renderFoot(); tick(); load();
-  setInterval(tick, 1000);
+  renderFoot(); render(); load();
+  setInterval(render, 1000);
   setInterval(load, REFRESH_MS);
   document.addEventListener("visibilitychange", function(){ if(!document.hidden) load(); });
 })();
