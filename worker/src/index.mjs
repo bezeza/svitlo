@@ -436,7 +436,7 @@ export async function handleUpdate(update, ctx){
       await handleQuietPick(ctx, cq, qpick[1]);
       return;
     }
-    var spick = data.match(/^style:(strip|ring|bars)$/);
+    var spick = data.match(/^style:(strip|ring|bars|matrix)$/);
     if(spick){
       await handleStylePick(ctx, cq, spick[1]);
       return;
