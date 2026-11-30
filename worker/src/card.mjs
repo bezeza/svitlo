@@ -41,10 +41,10 @@ async function renderRing(opts){
   var slots = opts.slots || [];
   var rows = mergeRows(slots);
   var rowH = 26;
-  var W = 760, H = Math.max(380, 40 + rows.length * rowH + 20);
+  var W = 760, H = Math.max(392, 40 + rows.length * rowH + 20);
   var cv = createCanvas(W, H);
   cv.fill(0, 0, W, H, BG);
-  var cx = 200, cy = 190, R = 150, r = 94;
+  var cx = 200, cy = 196, R = 146, r = 92;
   var TAU = Math.PI * 2;
   var n = Math.max(slots.length, 1);
   for(var y = cy - R; y <= cy + R; y++){
@@ -61,10 +61,17 @@ async function renderRing(opts){
       cv.fill(x, y, 1, 1, paint(slots[idx]));
     }
   }
-  for(var h = 0; h < 24; h += 3){
+  // риски: година — довша, півгодини — коротка; підписані всі 24 години
+  for(var q = 0; q < 48; q++){
+    var qa = q / 48 * TAU, whole = q % 2 === 0, len = whole ? 7 : 3;
+    for(var tt = 0; tt < len; tt++){
+      cv.fill(Math.round(cx + Math.sin(qa) * (R + 2 + tt)), Math.round(cy - Math.cos(qa) * (R + 2 + tt)), 1, 1, whole ? INK : MUTED);
+    }
+  }
+  for(var h = 0; h < 24; h++){
     var ang = h / 24 * TAU;
     var lab = (h < 10 ? "0" : "") + h;
-    var lr = R + 18;
+    var lr = R + 22;
     var lx = cx + Math.sin(ang) * lr - textWidth(lab, 2) / 2;
     var ly = cy - Math.cos(ang) * lr - 7;
     drawText(cv, lab, Math.round(lx), Math.round(ly), 2, h % 6 === 0 ? INK : MUTED);
