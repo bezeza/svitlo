@@ -36,7 +36,7 @@ var COMMANDS = {
   vidkliuchyty:"revoke", revoke:"revoke", "відключити":"revoke",
   vidnovyty:"unrevoke", unrevoke:"unrevoke", "відновити":"unrevoke",
   broadcast:"broadcast", "розсилка":"broadcast",
-  debug:"debug", poe:"poe"
+  debug:"debug"
 };
 
 function kyivParts(d){

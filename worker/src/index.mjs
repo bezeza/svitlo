@@ -464,17 +464,13 @@ export async function handleUpdate(update, ctx){
     await ctx.tg.sendMessage({ chat: chat.id, text: deny() });
     return;
   }
-  if(parsed.cmd === "users" || parsed.cmd === "broadcast" || parsed.cmd === "debug" || parsed.cmd === "revoke" || parsed.cmd === "unrevoke" || parsed.cmd === "poe"){
+  if(parsed.cmd === "users" || parsed.cmd === "broadcast" || parsed.cmd === "debug" || parsed.cmd === "revoke" || parsed.cmd === "unrevoke"){
     if(!isOwner(ctx.env, chat.id, from.id)){
       await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ Лише власник." });
       return;
     }
     if(parsed.cmd === "debug"){
       await ctx.tg.sendMessage({ chat: chat.id, text: await debugReport(ctx, chat.id), markup: false });
-      return;
-    }
-    if(parsed.cmd === "poe"){
-      await ctx.tg.sendMessage({ chat: chat.id, text: await poeProbe(ctx), markup: false });
       return;
     }
     if(parsed.cmd === "revoke" || parsed.cmd === "unrevoke"){
@@ -782,54 +778,6 @@ async function syncPhoto(ctx, chatId, settings, kind, date, slots, kp){
   return 1;
 }
 
-async function poeFetch(ctx, signalMs){
-  var kp = T.kyivParts(ctx.now || new Date());
-  var d = kp.date.split("-");
-  var dateIn = d[2] + "-" + d[1] + "-" + d[0];
-  var ac = new AbortController();
-  var timer = setTimeout(function(){ ac.abort(); }, signalMs || 15000);
-  try {
-    var res = await fetch("https://www.poe.pl.ua/customs/newgpv-info.php", {
-      method: "POST",
-      signal: ac.signal,
-      headers: {
-        "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
-        "x-requested-with": "XMLHttpRequest",
-        "referer": "https://www.poe.pl.ua/disconnection/power-outages/",
-        "user-agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
-      },
-      body: "seldate=" + encodeURIComponent(JSON.stringify({ date_in: dateIn }))
-    });
-    return { status: res.status, body: await res.text(), dateIn: dateIn };
-  } finally { clearTimeout(timer); }
-}
-async function poeProbe(ctx){
-  var kp = T.kyivParts(ctx.now || new Date());
-  var d = kp.date.split("-");
-  var dateIn = d[2] + "-" + d[1] + "-" + d[0];
-  var started = Date.now();
-  try {
-    var ac = new AbortController();
-    var timer = setTimeout(function(){ ac.abort(); }, 15000);
-    var res = await fetch("https://www.poe.pl.ua/customs/newgpv-info.php", {
-      method: "POST",
-      signal: ac.signal,
-      headers: {
-        "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
-        "x-requested-with": "XMLHttpRequest",
-        "referer": "https://www.poe.pl.ua/disconnection/power-outages/",
-        "user-agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
-      },
-      body: "seldate=" + encodeURIComponent(JSON.stringify({ date_in: dateIn }))
-    });
-    var body = await res.text();
-    clearTimeout(timer);
-    var head = body.replace(/\s+/g, " ").slice(0, 700);
-    return "🔎 poe.pl.ua " + dateIn + "\nHTTP " + res.status + " · " + body.length + " символів · " + (Date.now() - started) + " мс\nтаблиця: " + (body.indexOf("turnoff-scheduleui-table") >= 0 ? "є" : "немає") + "\n\n" + T.html(head);
-  } catch(e){
-    return "🔎 poe.pl.ua " + dateIn + "\n❌ " + T.html(String(e && e.message || e)) + " · " + (Date.now() - started) + " мс";
-  }
-}
 async function debugReport(ctx, chatId){
   var env = ctx.env;
   var meta = {};
@@ -1040,18 +988,6 @@ export async function handleRequest(req, env, deps){
   var url = new URL(req.url);
   if(req.method === "GET" && (url.pathname === "/" || url.pathname === "/health")){
     return new Response("ok");
-  }
-  if(req.method === "GET" && url.pathname === "/poe-probe"){
-    var t0 = Date.now();
-    var cf = req.cf || {};
-    var out = { colo: cf.colo || null, country: cf.country || null };
-    try {
-      var r = await poeFetch({ now: deps && deps.now }, 12000);
-      out.status = r.status; out.bytes = r.body.length; out.table = r.body.indexOf("turnoff-scheduleui-table") >= 0;
-      out.head = r.body.replace(/\s+/g, " ").slice(0, 300);
-    } catch(e){ out.error = String(e && e.message || e); }
-    out.ms = Date.now() - t0;
-    return new Response(JSON.stringify(out, null, 1), { headers: { "content-type": "application/json; charset=utf-8" } });
   }
   if(req.method !== "POST") return new Response("method", { status: 405 });
   var secret = env.WEBHOOK_SECRET || "";

@@ -378,20 +378,4 @@ var aKv2 = memoryKv(), aTg2 = api();
 await runCron({ env: { CHATS: aKv2, ADMIN_CHAT_ID: "9" }, tg: aTg2, now: now, schedule: schedule() });
 assert.ok(!aTg2.calls.some(function(c){ return c[0]==="send" && String(c[1].text).indexOf("⚠️") === 0; }), "свіжі дані без тривоги");
 
-// ---- /poe: проба доступу до poe.pl.ua (лише власник) ----
-var realFetch = globalThis.fetch;
-globalThis.fetch = async function(url, opts){
-  assert.ok(String(url).indexOf("newgpv-info.php") > 0);
-  assert.ok(String(opts.body).indexOf("seldate=") === 0);
-  return { status: 200, text: async function(){ return "<table class='turnoff-scheduleui-table'><tr><td>x</td></tr></table>"; } };
-};
-tg.calls.length = 0;
-await handleUpdate({ message: { text: "/poe", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
-var poeMsg = tg.calls.find(function(c){ return c[0]==="send"; })[1].text;
-assert.ok(poeMsg.indexOf("HTTP 200") > 0 && poeMsg.indexOf("таблиця: є") > 0, poeMsg);
-tg.calls.length = 0;
-await handleUpdate({ message: { text: "/poe", chat: { id: 77, type: "private" }, from: { id: 3 } } }, ctx);
-assert.ok(!tg.calls.some(function(c){ return c[0]==="send" && /poe\.pl\.ua/.test(c[1].text||""); }), "не власник не бачить");
-globalThis.fetch = realFetch;
-
 console.log("worker ok");
