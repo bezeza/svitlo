@@ -345,6 +345,28 @@ async function handleQuietPick(ctx, cq, raw){
     });
   }
 }
+async function handleLeadPick(ctx, cq, n){
+  var chat = cq.message && cq.message.chat;
+  var from = cq.from || {};
+  if(!chat || [15, 30, 60].indexOf(n) < 0){ await ctx.tg.answerCallback({ id: cq.id }); return; }
+  if(!(await isGroupAdmin(ctx, chat, from))){
+    await ctx.tg.answerCallback({ id: cq.id, text: "Змінює лише адмін чату" });
+    return;
+  }
+  var row = await gate(ctx, chat, from);
+  if(!row){ await ctx.tg.answerCallback({ id: cq.id }); return; }
+  row.lead = n;
+  await saveChat(ctx.env, chat.id, row);
+  await ctx.tg.answerCallback({ id: cq.id, text: "За " + n + " хв" });
+  if(cq.message.message_id != null){
+    await ctx.tg.editMessage({
+      chat: chat.id,
+      message_id: cq.message.message_id,
+      text: T.leadPickText(n, true),
+      markup: T.leadKeyboard(n)
+    });
+  }
+}
 async function sendPreview(ctx, chatId, row){
   var kp = T.kyivParts(ctx.now || new Date());
   var slots = T.daysForQueue(await scheduleOf(ctx), row.queue)[kp.date] || null;
@@ -391,6 +413,11 @@ export async function handleUpdate(update, ctx){
       await ctx.tg.sendMessage({ chat: cid, text: (ok ? "🟢 " : "🔴 ") + "Чат " + target, markup: false });
       return;
     }
+    var lpick = data.match(/^lead:(\d{2})$/);
+    if(lpick){
+      await handleLeadPick(ctx, cq, parseInt(lpick[1], 10));
+      return;
+    }
     var qpick = data.match(/^quiet:(off|\d{4}-\d{4})$/);
     if(qpick){
       await handleQuietPick(ctx, cq, qpick[1]);
@@ -432,7 +459,7 @@ export async function handleUpdate(update, ctx){
     await ctx.tg.sendMessage({ chat: chat.id, text: "Команда невідома. Надішліть /start." });
     return;
   }
-  var setting = parsed.cmd === "queue" || parsed.cmd === "quiet" || parsed.cmd === "place" || parsed.cmd === "style" || parsed.cmd === "start" || parsed.cmd === "stop";
+  var setting = parsed.cmd === "queue" || parsed.cmd === "quiet" || parsed.cmd === "place" || parsed.cmd === "style" || parsed.cmd === "lead" || parsed.cmd === "start" || parsed.cmd === "stop";
   if(setting && !(await isGroupAdmin(ctx, chat, from))){
     await ctx.tg.sendMessage({ chat: chat.id, text: deny() });
     return;
@@ -519,6 +546,33 @@ export async function handleUpdate(update, ctx){
       else await ctx.tg.sendMessage({ chat: chat.id, text: known && known.status === "pending" ? T.accessAskText() : "Надішліть /start, щоб отримувати графік." });
       return;
     }
+  }
+  if(parsed.cmd === "lead"){
+    var lrow = await loadChat(ctx.env, chat.id);
+    if(lrow && lrow.blocked && !isOwner(ctx.env, chat.id, from.id)){
+      await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ Доступ вимкнено власником.", markup: false });
+      return;
+    }
+    if(!lrow && (isOwner(ctx.env, chat.id, from.id) || accessMode(ctx.env) === "open")) lrow = defaults(ctx.env);
+    if(!lrow || !subscribed(lrow) && !isOwner(ctx.env, chat.id, from.id)){
+      await requestAccess(ctx, chat, from);
+      return;
+    }
+    if(isOwner(ctx.env, chat.id, from.id) || accessMode(ctx.env) === "open"){
+      lrow.status = "active";
+      lrow.approved = true;
+    }
+    var ln = parsed.arg ? parseInt(parsed.arg, 10) : 0;
+    if(ln >= 5 && ln <= 180){
+      lrow.lead = ln;
+      await saveChat(ctx.env, chat.id, lrow);
+      await ctx.tg.sendMessage({ chat: chat.id, text: T.leadPickText(ln, true), markup: T.leadKeyboard(ln) });
+    } else {
+      await saveChat(ctx.env, chat.id, lrow);
+      var curLead = T.leadOf(lrow, T.leadMinutes(ctx.env.LEAD_MINUTES));
+      await ctx.tg.sendMessage({ chat: chat.id, text: T.leadPickText(curLead), markup: T.leadKeyboard(curLead) });
+    }
+    return;
   }
   if(parsed.cmd === "style"){
     var srow = await loadChat(ctx.env, chat.id);
@@ -749,7 +803,35 @@ async function debugReport(ctx, chatId){
     error: err || meta.error
   });
 }
-export async function runCron(ctx){
+function budgeted(ctx, max){
+  var b = { n: 0, max: max };
+  var kv = ctx.env.CHATS;
+  var wrapped = {
+    get: function(k, o){ b.n++; return kv.get(k, o); },
+    put: function(k, v, o){ b.n++; return kv.put(k, v, o); },
+    delete: function(k){ b.n++; return kv.delete(k); },
+    list: function(o){ b.n++; return kv.list(o); }
+  };
+  var tg = {};
+  Object.keys(ctx.tg).forEach(function(k){
+    var f = ctx.tg[k];
+    tg[k] = typeof f === "function" ? function(){ b.n++; return f.apply(ctx.tg, arguments); } : f;
+  });
+  return { b: b, ctx: Object.assign({}, ctx, { env: Object.assign({}, ctx.env, { CHATS: wrapped }), tg: tg }) };
+}
+async function alertOwner(ctx, key, ttl, text){
+  var owner = adminId(ctx.env);
+  if(!owner || !ctx.env.CHATS) return;
+  try {
+    if(await ctx.env.CHATS.get(key)) return;
+    await ctx.env.CHATS.put(key, "1", { expirationTtl: ttl });
+    await ctx.tg.sendMessage({ chat: owner, text: text, markup: false });
+  } catch(e){}
+}
+export async function runCron(ctx0){
+  var max = parseInt((ctx0.env && ctx0.env.SUBREQ_BUDGET) || "38", 10) || 38;
+  var bg = ctx0.env && ctx0.env.CHATS ? budgeted(ctx0, max) : { b: { n: 0, max: max }, ctx: ctx0 };
+  var ctx = bg.ctx;
   var env = ctx.env;
   if(!env.CHATS) return;
   var meta = { at: Date.now(), phase: "start" };
@@ -759,9 +841,16 @@ export async function runCron(ctx){
   await drainBroadcast(ctx);
   var now = ctx.now || new Date();
   var kp = T.kyivParts(now);
-  var json = ctx.schedule || await T.loadSchedule();
+  var json = ctx.schedule;
+  if(!json){ json = await T.loadSchedule(); bg.b.n += 2; }
   meta.source = json && json._source;
   meta.lastUpdated = json && json.lastUpdated;
+  var updMs = json && json.lastUpdated ? Date.parse(json.lastUpdated) : NaN;
+  var staleH = parseFloat(env.STALE_HOURS || "18") || 18;
+  if(isFinite(updMs) && (now.getTime() - updMs) / 3600000 > staleH){
+    var ageH = Math.round((now.getTime() - updMs) / 3600000);
+    await alertOwner(ctx, "alert:stale", 12 * 3600, "⚠️ Дані графіка не оновлювались " + ageH + " год (джерело " + (json._source || "—") + ", оновлено " + json.lastUpdated + "). Бот працює з останніми відомими даними.");
+  }
   var lead = T.leadMinutes(env.LEAD_MINUTES);
   var summaryAt = T.dailyAtMinutes(env.SUMMARY_AT || "23:30");
   var weeklyAt = T.dailyAtMinutes(env.WEEKLY_AT || "18:30");
@@ -775,7 +864,13 @@ export async function runCron(ctx){
   if(!budget || budget < 1) budget = 8;
   var left = budget;
   var cursorAt = start;
+  var skipped = 0;
   for(var n = 0; n < order.length; n++){
+    if(bg.b.n >= bg.b.max){
+      cursorAt = n > 0 ? order[n - 1] : start;
+      skipped = order.length - n;
+      break;
+    }
     var offer = left;
     try {
       var used = await cronChat(ctx, order[n], json, kp, now, lead, summaryAt, weeklyAt, urgentOk, offer);
@@ -784,6 +879,11 @@ export async function runCron(ctx){
     } catch(e){ console.log(order[n] + " " + (e.message || e)); }
     if(left <= 0){
       for(var m = n + 1; m < order.length; m++){
+        if(bg.b.n >= bg.b.max){
+          cursorAt = order[m - 1];
+          skipped = order.length - m;
+          break;
+        }
         try { await cronChat(ctx, order[m], json, kp, now, lead, summaryAt, weeklyAt, urgentOk, 0); }
         catch(err){ console.log(order[m] + " " + (err.message || err)); }
       }
@@ -799,9 +899,12 @@ export async function runCron(ctx){
     meta.queue = ownerRow.queue;
   }
   meta.phase = "ok";
+  meta.requests = bg.b.n;
+  if(skipped) meta.skipped = skipped;
   } catch(err){
     meta.phase = "error";
     meta.error = String(err && err.message || err).slice(0, 180);
+    await alertOwner(ctx, "alert:error", 3600, "⚠️ Помилка перевірки графіка: " + meta.error);
   }
   meta.finished = Date.now();
   try { await env.CHATS.put("meta:cron", JSON.stringify(meta)); } catch(e){}
@@ -833,7 +936,7 @@ async function cronChat(ctx, id, json, kp, now, lead, summaryAt, weeklyAt, urgen
       var ms = T.eventMs(ev.date, ev.slot, kp, now.getTime());
       var sid = "sent:" + id + ":" + ev.kind + "|" + ev.date + "|" + T.hhmm(ev.slot);
       if(await seen(ctx.env, sid)) continue;
-      var hit = ev.kind === "out" ? T.inWarnWindow(now.getTime(), ms, lead) : T.inBackWindow(now.getTime(), ms);
+      var hit = ev.kind === "out" ? T.inWarnWindow(now.getTime(), ms, T.leadOf(settings, lead)) : T.inBackWindow(now.getTime(), ms);
       if(!hit) continue;
       var quiet = T.inQuiet(kp, T.quietOf(settings));
       var soon = ev.kind === "out" && (ms - now.getTime()) <= 30 * 60 * 1000;

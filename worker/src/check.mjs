@@ -335,4 +335,47 @@ tg.calls.length = 0;
 await handleUpdate({ callback_query: { id: "q3", data: "quiet:2300-0700", from: { id: 3 }, message: { message_id: 97, chat: { id: -100, type: "supergroup" } } } }, ctx);
 assert.ok(tg.calls.some(function(c){ return c[0]==="ack" && /адмін/.test(c[1].text||""); }));
 
+// ---- свій час попередження ----
+tg.calls.length = 0;
+await handleUpdate({ message: { text: "/zavchasno", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
+var lp = tg.calls.find(function(c){ return c[0]==="send" && c[1].markup; });
+assert.ok(lp, "lead picker");
+assert.strictEqual(lp[1].markup.inline_keyboard[0].length, 3);
+assert.ok(lp[1].markup.inline_keyboard[0][1].text.indexOf("✅ 30") === 0);
+await handleUpdate({ callback_query: { id: "l1", data: "lead:60", from: { id: 1 }, message: { message_id: 98, chat: { id: 5, type: "private" } } } }, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:5")).lead, 60);
+await handleUpdate({ message: { text: "/zavchasno 45", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:5")).lead, 45);
+
+var leadKv = memoryKv(), leadTg = api();
+await leadKv.put("chat:6", JSON.stringify({ queue:"6.2", quiet:"", status:"active", approved:true, lead:15, messages:{} }));
+await leadKv.put("chat:7", JSON.stringify({ queue:"6.2", quiet:"", status:"active", approved:true, messages:{} }));
+await runCron({ env: { CHATS: leadKv, LEAD_MINUTES: "30", SEND_DAILY_AT: "07:00" }, tg: leadTg, now: now, schedule: schedule() });
+var sentTo = function(id){ return leadTg.calls.filter(function(c){ return c[0]==="send" && String(c[1].chat)===String(id); }).length; };
+assert.strictEqual(sentTo(6), 0, "за 15 хв ще рано");
+assert.ok(sentTo(7) > 0, "за 30 хв попередження є");
+
+// ---- бюджет запитів: усі чати обробляються за кілька запусків ----
+var bKv = memoryKv(), bTg = api();
+for(var bi = 0; bi < 8; bi++) await bKv.put("chat:" + (100 + bi), JSON.stringify({ queue:"6.2", quiet:"", status:"active", approved:true, messages:{} }));
+var bEnv = { CHATS: bKv, SUBREQ_BUDGET: "12", LEAD_MINUTES: "30", SEND_DAILY_AT: "07:00" };
+await runCron({ env: bEnv, tg: bTg, now: now, schedule: schedule() });
+var meta1 = JSON.parse(bKv.dump.get("meta:cron"));
+assert.ok(meta1.skipped > 0, "частину чатів відкладено: " + JSON.stringify(meta1));
+for(var br = 0; br < 8; br++) await runCron({ env: bEnv, tg: bTg, now: now, schedule: schedule() });
+for(var bj = 0; bj < 8; bj++) assert.ok(bKv.dump.has("hist:" + (100 + bj) + ":2026-11-30"), "чат " + (100 + bj) + " оброблено");
+
+// ---- сповіщення власника про застарілі дані ----
+var aKv = memoryKv(), aTg = api();
+var aEnv = { CHATS: aKv, ADMIN_CHAT_ID: "9", LEAD_MINUTES: "30" };
+var old = Object.assign(schedule(), { lastUpdated: "2026-11-28T10:00:00Z" });
+await runCron({ env: aEnv, tg: aTg, now: now, schedule: old });
+var alerts = aTg.calls.filter(function(c){ return c[0]==="send" && String(c[1].chat)==="9" && c[1].text.indexOf("⚠️") === 0; });
+assert.strictEqual(alerts.length, 1, "одне сповіщення про застарілі дані");
+await runCron({ env: aEnv, tg: aTg, now: now, schedule: old });
+assert.strictEqual(aTg.calls.filter(function(c){ return c[0]==="send" && c[1].text.indexOf("⚠️") === 0; }).length, 1, "без повтору");
+var aKv2 = memoryKv(), aTg2 = api();
+await runCron({ env: { CHATS: aKv2, ADMIN_CHAT_ID: "9" }, tg: aTg2, now: now, schedule: schedule() });
+assert.ok(!aTg2.calls.some(function(c){ return c[0]==="send" && String(c[1].text).indexOf("⚠️") === 0; }), "свіжі дані без тривоги");
+
 console.log("worker ok");

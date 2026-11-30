@@ -26,6 +26,7 @@ var COMMANDS = {
   tykho:"quiet", "тихо":"quiet",
   pidsumok:"summary", "підсумок":"summary",
   misce:"place", "місце":"place",
+  zavchasno:"lead", "завчасно":"lead",
   vyhlyad:"style", "вигляд":"style", style:"style",
   stop:"stop", "стоп":"stop",
   users:"users", "користувачі":"users",
@@ -374,6 +375,20 @@ function quietPickText(current, saved){
   if(saved) return "✅ "+quietText(current).replace(/^🌙 /, "<b>Тихі години</b>: ").replace(/\n/, "\n")+"\nЗмінити можна кнопками нижче.";
   return "🌙 <b>Оберіть тихі години</b>\nУ цей час нагадування без звуку.\nПоточні: "+(current ? html(quietLabel(current)) : "вимкнено");
 }
+var LEAD_PRESETS = [15, 30, 60];
+function leadKeyboard(current){
+  return { inline_keyboard: [LEAD_PRESETS.map(function(n){
+    return { text:(n === current ? "✅ " : "") + n + " хв", callback_data:"lead:" + n };
+  })] };
+}
+function leadOf(row, fallback){
+  var n = row && row.lead ? parseInt(row.lead, 10) : 0;
+  return n >= 5 && n <= 180 ? n : (fallback || 30);
+}
+function leadPickText(current, saved){
+  if(saved) return "✅ <b>Попереджаю за "+current+" хв</b> до відключення.\nЗмінити можна кнопками нижче.";
+  return "⏰ <b>За скільки попереджати?</b>\nПоточно: за "+current+" хв до відключення.";
+}
 function placeText(place, q){
   if(place==="home") return "🏠 Дім · "+queueMark(q);
   if(place==="work") return "🏢 Робота · "+queueMark(q);
@@ -390,6 +405,7 @@ function startText(s){
     "/zavtra — графік на завтра",
     "/cherha — обрати чергу кнопками (або /cherha 6.2)",
     "/vyhlyad — вигляд графіка: смужки, кружок, стовпчики",
+    "/zavchasno — за скільки хвилин попереджати",
     "/tykho — вибрати тихі години кнопками (або /tykho 23-07)",
     "/pidsumok — підсумок дня і тиждень",
     "/misce dim — дім, /misce robota — робота",
@@ -598,7 +614,7 @@ module.exports = {
   accessAskText: accessAskText, accessOwnerText: accessOwnerText, usersText: usersText, broadcastText: broadcastText,
   shortHash: shortHash, debugText: debugText,
   captionToday: captionToday, captionTomorrow: captionTomorrow, captionWeek: captionWeek, captionTest: captionTest,
-  keyboard: keyboard, queueKeyboard: queueKeyboard, queuePickText: queuePickText, quietKeyboard: quietKeyboard, quietFromCallback: quietFromCallback, quietOf: quietOf, quietPickText: quietPickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
+  keyboard: keyboard, queueKeyboard: queueKeyboard, queuePickText: queuePickText, leadKeyboard: leadKeyboard, leadOf: leadOf, leadPickText: leadPickText, quietKeyboard: quietKeyboard, quietFromCallback: quietFromCallback, quietOf: quietOf, quietPickText: quietPickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
   parseQuietSpec: parseQuietSpec, parsePlace: parsePlace, parseCommand: parseCommand, mentionedOther: mentionedOther,
   changeAffectsSoon: changeAffectsSoon, weekdayKyiv: weekdayKyiv, weekDays: weekDays, weekdayName: weekdayName, stateEmoji: stateEmoji
 };
