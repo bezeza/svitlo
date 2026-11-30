@@ -55,6 +55,51 @@ if [ -z "${WEBHOOK_SECRET:-}" ]; then
 fi
 printf '%s' "$WEBHOOK_SECRET" | npx --yes wrangler@4 secret put WEBHOOK_SECRET
 
+# Акаунт ще без піддомену *.workers.dev — wrangler у CI відмовляється питати назву.
+node <<'JS'
+const crypto = require("crypto");
+const token = process.env.CLOUDFLARE_API_TOKEN;
+const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+const base = "https://api.cloudflare.com/client/v4/accounts/" + account + "/workers";
+function scrub(s){ return String(s || "").split(account).join("***"); }
+async function cf(path, opts){
+  const r = await fetch(base + path, Object.assign({
+    headers: { Authorization: "Bearer " + token, "content-type": "application/json" }
+  }, opts || {}));
+  return r.json();
+}
+(async function(){
+  const current = await cf("/subdomain");
+  if (current.success && current.result && current.result.subdomain) {
+    console.log("workers.dev subdomain already set");
+    return;
+  }
+  const suffix = crypto.createHash("sha256").update(account).digest("hex").slice(0, 6);
+  const names = ["bezeza-svitlo", "svitlo-" + suffix];
+  for (const name of names) {
+    const check = await cf("/subdomains/" + name);
+    const code = check.errors && check.errors[0] && check.errors[0].code;
+    if (!check.success && code === 10031) continue;
+    const put = await cf("/subdomain", { method: "PUT", body: JSON.stringify({ subdomain: name }) });
+    if (put.success) {
+      console.log("workers.dev subdomain registered");
+      return;
+    }
+    const pcode = put.errors && put.errors[0] && put.errors[0].code;
+    const pmsg = put.errors && put.errors[0] && put.errors[0].message;
+    if (pcode === 10031) continue;
+    console.error("Не вдалося створити піддомен workers.dev: " + scrub(pcode) + " " + scrub(pmsg));
+    console.error("Відкрийте Cloudflare → Workers & Pages і завершіть onboarding: оберіть піддомен *.workers.dev. Потім ще раз запустіть Deploy Cloudflare Worker.");
+    process.exit(2);
+  }
+  console.error("Вільну назву піддомену workers.dev не знайдено. Оберіть її в Cloudflare → Workers & Pages → onboarding, потім запустіть деплой ще раз.");
+  process.exit(2);
+})().catch(function(e){
+  console.error(scrub(e && e.message));
+  process.exit(2);
+});
+JS
+
 set +e
 OUT=$(npx --yes wrangler@4 deploy --config wrangler.deploy.toml 2>&1)
 CODE=$?
