@@ -170,6 +170,79 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 .theme button{border:0;background:none;color:var(--mut);font-weight:700;padding:8px 0;border-radius:8px;cursor:pointer}
 .theme button[aria-pressed=true]{background:var(--card);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .foot{color:var(--mut);font-size:12px;text-align:center;margin-top:14px;line-height:1.5}
+
+/* ===== адаптивність ===== */
+.walllink{display:block;text-align:center;margin:14px auto 0;color:var(--mut);font-size:13px;font-weight:650;text-decoration:underline}
+.banner[hidden],.stale[hidden],.err[hidden]{display:none}
+.walloff{display:none}
+.dmatrix:not(.v) table{width:100%;min-width:960px;table-layout:fixed}
+.dmatrix:not(.v) th:first-child{width:58px}
+.dmatrix:not(.v) .c{width:100%;min-width:0}
+.dmatrix:not(.v) thead th{font-size:11px;min-width:0}
+.dmatrix.v table{width:100%;table-layout:fixed}
+.dmatrix.v thead th{min-width:0;font-size:11px;padding:4px 0}
+.dmatrix.v thead th.qh.mine{background:var(--tx);color:var(--bg);border-radius:6px}
+.dmatrix.v th:first-child{min-width:0;width:30px;padding:2px 0 0;text-align:center}
+.dmatrix.v th.hl{font-size:11px;font-weight:700;vertical-align:top;color:var(--tx)}
+.dmatrix.v .c{width:100%;height:11px;border-radius:2px}
+.dmatrix.v td.mine{background:color-mix(in srgb,var(--tx) 10%,var(--card))}
+.dmatrix.v tr.now .c{outline:2px solid var(--tx);outline-offset:-1px}
+.dmatrix.v td.now .c{outline:0}
+
+@media (min-width:640px){
+  body{max-width:720px}
+  .hero-b{font-size:76px}
+}
+@media (min-width:900px){
+  body{max-width:1240px;padding:24px 28px 40px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch}
+  header{grid-column:1/-1;order:-3;margin:0}
+  .banner,.stale,.err{grid-column:1/-1;order:-2;margin:0}
+  .card,.hero,.allbtn{margin:0}
+  #hero{grid-column:1;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:22px}
+  #nextcard{grid-column:2/4}
+  #todaycard{grid-column:1}
+  #tomcard{grid-column:2}
+  #chg{grid-column:3}
+  .allbtn,#gridcard{grid-column:1/-1}
+  .notes{grid-column:1}
+  .theme,.pal,.palhint,.foot,.walllink{grid-column:1/-1}
+  .hero-b{font-size:84px}
+  .dot{width:34px;height:34px}
+  .hours{gap:8px}
+  h1{font-size:26px}
+}
+@media (orientation:landscape) and (max-height:520px){
+  body{max-width:none;display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:12px 16px;align-items:start;
+    padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+  header{grid-column:1/-1;order:-3;margin:0}
+  .banner,.stale,.err{grid-column:1/-1;order:-2;margin:0}
+  .card,.hero,.allbtn{margin:0}
+  #hero{grid-column:1;grid-row:span 4;background:none;border:0;padding:0}
+  #nextcard,#todaycard,#tomcard,#chg{grid-column:2}
+  .allbtn,#gridcard,.notes,.theme,.pal,.palhint,.foot,.walllink{grid-column:1/-1}
+  .hero-b{font-size:54px}
+}
+
+/* ===== режим на стіну (?v=wall) ===== */
+body.wall{max-width:none;min-height:100vh;display:flex;flex-direction:column;justify-content:center;gap:0;
+  padding:calc(max(14px,env(safe-area-inset-top)) + 58px) max(4vw,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(4vw,env(safe-area-inset-left))}
+body.wall>*:not(#hero):not(.banner):not(header):not(.walloff){display:none!important}
+body.wall header{position:absolute;top:max(14px,env(safe-area-inset-top));left:4vw;right:4vw;margin:0;opacity:.85}
+body.wall #hero{margin:0;background:none;border:0;padding:0}
+body.wall .hero-head{flex-direction:column;align-items:flex-start;gap:1.6vw}
+body.wall .hero-now{text-align:left;padding:0;display:flex;align-items:baseline;gap:2vw;flex-wrap:wrap}
+body.wall #clock{font-size:clamp(24px,min(5.5vw,9vh),90px)}
+body.wall #gdate{font-size:clamp(14px,2vw,30px);margin-top:0}
+body.wall #gdate b{display:inline;font-size:inherit;margin-right:.5em}
+body.wall .hero-k{font-size:clamp(18px,min(4.2vw,7vh),64px)}
+body.wall .hero-b{font-size:clamp(64px,min(22vw,36vh),380px);margin:.5vw 0 0}
+body.wall .hero-s{font-size:clamp(16px,2.6vw,38px);max-width:none}
+body.wall .banner{font-size:clamp(14px,2vw,28px);margin:2vw 0 0}
+html[data-now=on] body.wall{background:color-mix(in srgb,var(--on) 20%,var(--bg))}
+html[data-now=off] body.wall{background:color-mix(in srgb,var(--off) 22%,var(--bg))}
+html[data-now=maybe] body.wall{background:color-mix(in srgb,var(--maybe) 22%,var(--bg))}
+body.wall .walloff{display:block;position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));
+  font-size:13px;font-weight:650;color:var(--mut);text-decoration:underline;opacity:.8}
 </style>
 </head>
 <body>
@@ -201,14 +274,14 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 <div class="stale" id="stale" hidden></div>
 <p class="err" id="err" hidden></p>
 
-<section class="card" id="nextcard">
-  <h2>Найближчі години</h2>
+<section class="card" id="nextcard" aria-labelledby="nexth">
+  <h2 id="nexth">Найближчі години</h2>
   <p class="lead" id="lead"></p>
   <div class="hours" id="hours"></div>
   <p class="detail" id="detail" hidden></p>
 </section>
 
-<section class="card" id="todaycard">
+<section class="card" id="todaycard" aria-labelledby="todayh">
   <div class="dayh"><h2 id="todayh">Сьогодні</h2><span id="todaysum"></span></div>
   <ul class="legend" aria-label="Позначення">
     <li><i class="sw on"></i>Є світло</li>
@@ -219,7 +292,7 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
   </ul>
   <div id="todaylist"></div>
 </section>
-<section class="card" id="tomcard">
+<section class="card" id="tomcard" aria-labelledby="tomh">
   <div class="dayh"><h2 id="tomh">Завтра</h2><span id="tomsum"></span></div>
   <div id="tomlist"></div>
 </section>
@@ -262,7 +335,9 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 </div>
 <div class="pal" role="group" aria-label="Колірна схема" id="pal"></div>
 <p class="palhint" id="palhint"></p>
+<a class="walllink" id="wallLink" href="?v=wall">Режим на стіну</a>
 <p class="foot" id="foot"></p>
+<a class="walloff" href="./">Вийти з режиму на стіну</a>
 
 <script>
 "use strict";
@@ -595,11 +670,31 @@ function renderSlice(s){
   $("dtablebtn").textContent=dShowTable?"Сховати таблицю":"Показати таблицю";
   $("dmatrix").hidden=!dShowTable;
   if(!dShowTable) return;
-  var key=[s.kp.date,state.queue,idx,state.data&&state.data.lastUpdated].join("|");
-  if($("dmatrix").getAttribute("data-k")===key) return;
-  $("dmatrix").setAttribute("data-k", key);
+  var box=$("dmatrix");
+  var vertical=!!(window.matchMedia&&matchMedia("(max-width:899px) and (orientation:portrait)").matches);
+  var key=[s.kp.date,state.queue,idx,state.data&&state.data.lastUpdated,vertical?"v":"h"].join("|");
+  if(box.getAttribute("data-k")===key) return;
+  box.setAttribute("data-k", key);
+  box.classList.toggle("v", vertical);
+  if(vertical){
+    var vh="<tr><th></th>"+QUEUES.map(function(q){ return '<th class="qh'+(q===state.queue?" mine":"")+'">'+q+"</th>"; }).join("")+"</tr>";
+    var vb="";
+    for(var r=0;r<48;r++){
+      vb+='<tr class="'+(r===idx?"now":"")+'">'+(r%2===0?'<th class="hl" rowspan="2">'+pad(r/2)+"</th>":"");
+      QUEUES.forEach(function(q){
+        var st=byQ[q]?byQ[q][r]:"none";
+        vb+='<td class="'+(q===state.queue?"mine":"")+'"><i class="c '+st+'"></i></td>';
+      });
+      vb+="</tr>";
+    }
+    box.innerHTML="<table><thead>"+vh+"</thead><tbody>"+vb+"</tbody></table>";
+    var tr=box.querySelector("tbody tr.now");
+    if(tr) box.scrollTop+=tr.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientHeight/2;
+    return;
+  }
   var head="<tr><th></th>";
-  for(var i=0;i<48;i++) head+='<th class="'+(i===idx?"now":"")+'">'+hhmm(i)+"</th>";
+  for(var i=0;i<24;i++) head+='<th colspan="2" class="'+(Math.floor(idx/2)===i?"now":"")+'">'+pad(i)+"</th>";
+  head+="</tr>";
   var body=QUEUES.map(function(q){
     var arr=byQ[q], mine=q===state.queue;
     var row='<tr><td class="qn'+(mine?" mine":"")+'">'+q+(mine?" моя":"")+"</td>";
@@ -609,9 +704,9 @@ function renderSlice(s){
     }
     return row+"</tr>";
   }).join("");
-  $("dmatrix").innerHTML="<table><thead>"+head+"</thead><tbody>"+body+"</tbody></table>";
-  var sc=$("dmatrix"), col=sc.querySelector("thead th.now"), sticky=sc.querySelector("thead th");
-  if(col&&sticky) sc.scrollLeft += col.getBoundingClientRect().left - sticky.getBoundingClientRect().right;
+  box.innerHTML="<table><thead>"+head+"</thead><tbody>"+body+"</tbody></table>";
+  var col=box.querySelector("thead th.now"), sticky=box.querySelector("thead th");
+  if(col&&sticky) box.scrollLeft+=col.getBoundingClientRect().left-sticky.getBoundingClientRect().right;
 }
 
 var dateFmt=new Intl.DateTimeFormat("uk-UA",{timeZone:"Europe/Kyiv",day:"numeric",month:"long"});
@@ -630,6 +725,7 @@ function render(){
   var s=snapshot();
   renderMeta(s);
   renderHero(s);
+  document.documentElement.setAttribute("data-now", s.today?s.today[s.slot]:"none");
   updateBanner(s);
   renderHours(s);
   renderDays(s);
@@ -816,6 +912,16 @@ function syncNotifyUI(){
   $("tomh").addEventListener("click", function(){ setTomorrowHash(true); });
   $("todayh").style.cursor="pointer";
   $("todayh").addEventListener("click", function(){ setTomorrowHash(false); $("todaycard").scrollIntoView({block:"start"}); });
+  window.addEventListener("resize", function(){ $("dmatrix").removeAttribute("data-k"); });
+  if(/[?&]v=wall(&|$)/.test(location.search)){
+    document.body.classList.add("wall");
+    var lock=null;
+    var keepAwake=function(){
+      try{ if(navigator.wakeLock&&!document.hidden) navigator.wakeLock.request("screen").then(function(l){ lock=l; }).catch(function(){}); }catch(e){}
+    };
+    keepAwake();
+    document.addEventListener("visibilitychange", keepAwake);
+  }
   try{ var c=localStorage.getItem("svitlo-poe-cache-v1"); if(c) state.data=JSON.parse(c); }catch(e){}
   syncNotifyUI();
   fetch("telegram.json",{cache:"no-store"}).then(function(r){ return r.ok?r.json():null; }).then(function(j){
