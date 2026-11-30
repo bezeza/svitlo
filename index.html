@@ -34,9 +34,12 @@ body{background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSy
   padding:max(16px,env(safe-area-inset-top)) 16px max(28px,env(safe-area-inset-bottom))}
 button,select{font:inherit;color:inherit}
 button:focus-visible,select:focus-visible{outline:2px solid var(--tx);outline-offset:2px}
-header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px}
 h1{font-size:22px;font-weight:750;letter-spacing:-.02em;line-height:1}
 .loc{font-size:13px;color:var(--mut);margin-top:2px}
+.nowline{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 12px;font-size:14px;color:var(--mut)}
+#gdate b{color:var(--tx);font-weight:750}
+#clock{color:var(--tx);font-weight:760;font-size:18px;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
 .q{position:relative}
 .q select{appearance:none;-webkit-appearance:none;background:var(--card);border:1px solid var(--line);
   border-radius:999px;padding:8px 32px 8px 14px;font-weight:700;font-size:15px;cursor:pointer}
@@ -143,6 +146,10 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
   </div>
   <label class="q"><select id="q" aria-label="Черга"></select></label>
 </header>
+<div class="nowline">
+  <span id="gdate"></span>
+  <span id="clock"></span>
+</div>
 
 <section class="hero" id="hero" aria-live="polite">
   <div class="hero-k" id="hero-k"></div>
@@ -560,8 +567,11 @@ function renderSlice(s){
   if(col&&sticky) sc.scrollLeft += col.getBoundingClientRect().left - sticky.getBoundingClientRect().right;
 }
 
+var dateFmt=new Intl.DateTimeFormat("uk-UA",{timeZone:"Europe/Kyiv",day:"numeric",month:"long"});
+var wdayFmt=new Intl.DateTimeFormat("uk-UA",{timeZone:"Europe/Kyiv",weekday:"long"});
 function renderMeta(s){
-  $("clock") && ($("clock").textContent="");
+  $("gdate").innerHTML="<b>"+dateFmt.format(new Date())+"</b>, "+wdayFmt.format(new Date());
+  $("clock").textContent=pad(s.kp.h)+":"+pad(s.kp.m)+":"+pad(s.kp.s);
   var st=$("stale"), age=null;
   if(state.data&&state.data.lastUpdated) age=Date.now()-new Date(state.data.lastUpdated).getTime();
   if(age!=null && age>3*3600*1000){
