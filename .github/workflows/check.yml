@@ -1,0 +1,20 @@
+name: Перевірка текстів
+
+on:
+  push:
+    branches: ["cursor/**", "main"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  texts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node scripts/check-messages.js
+      - run: node worker/src/check.mjs
