@@ -82,10 +82,17 @@ h1{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .gr.sel .gc{box-shadow:0 0 0 2px var(--tx)}
 .gr.dim{opacity:.55}
 .gr.sel.dim{opacity:1}
-.gax{display:flex;gap:8px;margin-bottom:5px}
+.gax{display:flex;gap:8px;height:12px;margin-bottom:5px}
 .gax span.sp{width:26px;flex:none}
-.gax div{flex:1;display:flex;justify-content:space-between;font-size:10px;color:var(--mut);font-variant-numeric:tabular-nums}
-.gnow{position:absolute;top:14px;bottom:0;width:2px;margin-left:-1px;background:var(--tx);border-radius:1px;pointer-events:none;opacity:.85}
+.gax div{flex:1;position:relative}
+.gax em{position:absolute;top:0;font-style:normal;font-size:10px;line-height:12px;color:var(--mut);font-variant-numeric:tabular-nums;transform:translateX(-50%)}
+.gax em.k{color:var(--tx);font-weight:600}
+.gax em.f{transform:none}.gax em.l{transform:translateX(-100%)}
+.glines{position:absolute;top:17px;bottom:0;left:34px;right:0;pointer-events:none;
+  background-image:linear-gradient(to right,color-mix(in srgb,var(--tx) 22%,transparent) 1px,transparent 1px),
+                   linear-gradient(to right,color-mix(in srgb,var(--tx) 10%,transparent) 1px,transparent 1px);
+  background-size:25% 100%,calc(100%/24) 100%}
+.gnow{position:absolute;top:17px;bottom:0;width:2px;margin-left:-1px;background:var(--tx);border-radius:1px;pointer-events:none;opacity:.85}
 .gsep{height:6px}
 .row .n{display:block;font-weight:400;font-size:12px;color:var(--mut);margin-top:1px}
 .theme{display:grid;grid-template-columns:repeat(3,1fr);background:var(--seg);border-radius:10px;padding:3px;max-width:240px;margin:18px auto 0}
@@ -219,11 +226,15 @@ function drawDial(arr, nowSlotFloat){
     // відсутні дані
     windows(arr,"none").forEach(function(w){ s += arcCircle("var(--track)", w[0], w[1]-w[0]); });
   }
-  // риски годин 0/6/12/18
-  [0,12,24,36].forEach(function(sl){
-    var a = polar(sl, R+W/2+6), lbl = polar(sl, R+W/2+17);
-    s += '<text x="'+lbl[0]+'" y="'+(lbl[1]+3.5)+'" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--mut)">'+(sl/2)+'</text>';
-  });
+  // риски по кожній годині, підписи кожні 3 години
+  for(var k=0;k<48;k+=2){
+    var big = k%12===0, p1 = polar(k, R+W/2+1.5), p2 = polar(k, R+W/2+(big?6:4));
+    s += '<line x1="'+p1[0]+'" y1="'+p1[1]+'" x2="'+p2[0]+'" y2="'+p2[1]+'" stroke="var(--mut)" stroke-width="'+(big?1.4:0.8)+'" opacity="'+(big?0.9:0.55)+'"/>';
+  }
+  for(var h3=0; h3<24; h3+=3){
+    var lbl = polar(h3*2, R+W/2+15), key6 = h3%6===0;
+    s += '<text x="'+lbl[0]+'" y="'+(lbl[1]+3.5)+'" text-anchor="middle" font-size="9.5" font-weight="'+(key6?700:500)+'" fill="'+(key6?'var(--tx)':'var(--mut)')+'">'+h3+'</text>';
+  }
   // маркер «зараз»
   if(nowSlotFloat != null){
     var p = polar(nowSlotFloat, R);
@@ -294,7 +305,12 @@ function renderGrid(s){
   gridKey = key;
   var d = new Date(iso + "T12:00:00Z");
   $("gtitle").innerHTML = '<span>Усі черги</span><b>'+dateFmt.format(d)+'</b>';
-  var html = '<div class="gax"><span class="sp"></span><div><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>';
+  var ax = '';
+  for(var hr=0; hr<=24; hr+=2){
+    var cl = (hr%6===0 ? 'k' : '') + (hr===0 ? ' f' : hr===24 ? ' l' : '');
+    ax += '<em class="'+cl+'" style="left:'+(hr/24*100).toFixed(3)+'%">'+hr+'</em>';
+  }
+  var html = '<div class="gax"><span class="sp"></span><div>'+ax+'</div></div><div class="glines"></div>';
   var any = false;
   QUEUES.forEach(function(q, idx){
     var arr = daysForQueue(state.data, q)[iso];
