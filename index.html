@@ -67,33 +67,31 @@ h1{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .meta .clock{font-variant-numeric:tabular-nums;white-space:nowrap}
 .stale{margin:10px 0 0;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--maybe) 16%,transparent);color:var(--maybe);font-size:13px;text-align:center}
 
-.gridcard{margin-top:14px;padding:14px 14px 12px}
-.gtitle{display:flex;justify-content:space-between;color:var(--mut);font-size:13px;margin-bottom:10px}
+.gridcard{margin-top:14px;padding:14px 12px 12px}
+.gtitle{display:flex;justify-content:space-between;color:var(--mut);font-size:13px;margin:0 4px 10px}
 .gtitle b{color:var(--tx);font-weight:600}
-.gwrap{position:relative}
-.gr{display:flex;align-items:center;gap:8px;margin-bottom:3px;cursor:pointer}
-.gl{width:26px;flex:none;font-size:12px;font-weight:600;color:var(--mut);font-variant-numeric:tabular-nums}
-.gc{flex:1;display:grid;grid-template-columns:repeat(48,1fr);height:15px;border-radius:4px;overflow:hidden;background:var(--seg)}
-.gc i{display:block}
-.gc .o{background:var(--qc)}
-.gc .m{background:color-mix(in srgb,var(--qc) 38%,transparent)}
-.gc .n{background:repeating-linear-gradient(45deg,transparent 0 3px,var(--line) 3px 4px)}
-.gr.sel .gl{color:var(--tx)}
-.gr.sel .gc{box-shadow:0 0 0 2px var(--tx)}
-.gr.dim{opacity:.55}
-.gr.sel.dim{opacity:1}
-.gax{display:flex;gap:8px;height:12px;margin-bottom:5px}
-.gax span.sp{width:26px;flex:none}
-.gax div{flex:1;position:relative}
-.gax em{position:absolute;top:0;font-style:normal;font-size:10px;line-height:12px;color:var(--mut);font-variant-numeric:tabular-nums;transform:translateX(-50%)}
-.gax em.k{color:var(--tx);font-weight:600}
-.gax em.f{transform:none}.gax em.l{transform:translateX(-100%)}
-.glines{position:absolute;top:17px;bottom:0;left:34px;right:0;pointer-events:none;
-  background-image:linear-gradient(to right,color-mix(in srgb,var(--tx) 22%,transparent) 1px,transparent 1px),
-                   linear-gradient(to right,color-mix(in srgb,var(--tx) 10%,transparent) 1px,transparent 1px);
-  background-size:25% 100%,calc(100%/24) 100%}
-.gnow{position:absolute;top:17px;bottom:0;width:2px;margin-left:-1px;background:var(--tx);border-radius:1px;pointer-events:none;opacity:.85}
-.gsep{height:6px}
+.vt{position:relative}
+.vh,.vr{display:grid;gap:2px;align-items:stretch}
+.vh{margin-bottom:4px}
+.vh span{text-align:center;font-size:11px;font-weight:600;color:var(--mut);padding:4px 0;border-radius:7px;cursor:pointer;font-variant-numeric:tabular-nums}
+.vh span.sel{background:var(--tx);color:var(--bg)}
+.vbody{position:relative}
+.vr{height:24px;border-top:1px solid var(--line)}
+.vr.six{border-top-color:color-mix(in srgb,var(--tx) 35%,transparent)}
+.vr:first-child{border-top:0}
+.vl{font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums;line-height:1;padding-top:3px}
+.vr.six .vl{color:var(--tx);font-weight:700}
+.vr.cur .vl{color:var(--off);font-weight:700}
+.vc{display:flex;flex-direction:column;gap:0;border-radius:3px;overflow:hidden;cursor:pointer;margin:1px 0}
+.vc i{flex:1;display:block}
+.vc .o{background:var(--qc)}
+.vc .m{background:color-mix(in srgb,var(--qc) 38%,transparent)}
+.vc .n{background:repeating-linear-gradient(45deg,transparent 0 3px,var(--line) 3px 4px)}
+.vc.sel{background:color-mix(in srgb,var(--tx) 10%,transparent)}
+.vt.hascol .vc:not(.sel){opacity:.8}
+.vsp{pointer-events:none}
+.gnow{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:var(--tx);border-radius:1px;pointer-events:none;opacity:.9;z-index:2}
+.gnow:before{content:"";position:absolute;left:-1px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--tx)}
 .row .n{display:block;font-weight:400;font-size:12px;color:var(--mut);margin-top:1px}
 .theme{display:grid;grid-template-columns:repeat(3,1fr);background:var(--seg);border-radius:10px;padding:3px;max-width:240px;margin:18px auto 0}
 .theme button{border:0;background:none;color:var(--mut);font-weight:600;font-size:13px;font-family:inherit;padding:8px 0;border-radius:8px;cursor:pointer}
@@ -300,37 +298,53 @@ function renderGrid(s){
   var el = $("grid");
   if(!state.data){ el.innerHTML = ""; $("gtitle").innerHTML = ""; return; }
   var iso = state.tab === 0 ? s.kp.date : shiftDate(s.kp.date, 1);
-  var key = [state.queue, state.tab, iso, state.data.lastUpdated, state.tab===0 ? Math.floor((s.kp.h*60+s.kp.m)/5) : 0].join("|");
-  if(key === gridKey) return;
+  var key = [state.queue, state.tab, iso, state.data.lastUpdated, state.tab===0 ? s.kp.h : 0].join("|");
+  if(key === gridKey){
+    var ln = el.querySelector(".gnow");
+    if(ln) ln.style.top = (((s.kp.h*3600 + s.kp.m*60 + s.kp.s)/86400)*100).toFixed(3) + "%";
+    return;
+  }
   gridKey = key;
   var d = new Date(iso + "T12:00:00Z");
   $("gtitle").innerHTML = '<span>Усі черги</span><b>'+dateFmt.format(d)+'</b>';
-  var ax = '';
-  for(var hr=0; hr<=24; hr+=2){
-    var cl = (hr%6===0 ? 'k' : '') + (hr===0 ? ' f' : hr===24 ? ' l' : '');
-    ax += '<em class="'+cl+'" style="left:'+(hr/24*100).toFixed(3)+'%">'+hr+'</em>';
+
+  var cols = ["28px"];
+  for(var g=0; g<6; g++){ cols.push("1fr","1fr"); if(g<5) cols.push("5px"); }
+  var tpl = 'grid-template-columns:' + cols.join(" ");
+
+  var arrs = QUEUES.map(function(q){ return daysForQueue(state.data, q)[iso] || null; });
+  if(!arrs.some(function(a){ return a; })){
+    el.innerHTML = '<div class="empty" style="border:0">Графік ще не опублікований</div>'; return;
   }
-  var html = '<div class="gax"><span class="sp"></span><div>'+ax+'</div></div><div class="glines"></div>';
-  var any = false;
-  QUEUES.forEach(function(q, idx){
-    var arr = daysForQueue(state.data, q)[iso];
-    var g = Math.floor(idx/2);
-    var sel = q === state.queue;
-    var cells = "";
-    for(var i=0;i<48;i++){
-      var v = arr ? arr[i] : "none";
-      cells += '<i class="'+(v==="off"?"o":v==="maybe"?"m":v==="none"?"n":"")+'"></i>';
-    }
-    if(arr) any = true;
-    html += '<div class="gr'+(sel?" sel":"")+'" data-q="'+q+'" style="--qc:'+GROUP_COLORS[g]+'">'+
-      '<span class="gl">'+q+'</span><div class="gc">'+cells+'</div></div>';
-    if(idx%2===1 && idx<11) html += '<div class="gsep"></div>';
+
+  var head = '<div class="vh" style="'+tpl+'"><span></span>';
+  QUEUES.forEach(function(q, i){
+    head += '<span data-q="'+q+'" class="'+(q===state.queue?"sel":"")+'">'+q+'</span>';
+    if(i%2===1 && i<11) head += '<span class="vsp"></span>';
   });
+  head += '</div>';
+
+  var body = '<div class="vbody" id="vbody">';
+  for(var h=0; h<24; h++){
+    body += '<div class="vr'+(h%6===0&&h>0?" six":"")+(state.tab===0 && h===s.kp.h?" cur":"")+'" style="'+tpl+'">'+
+            '<span class="vl">'+pad(h)+'</span>';
+    QUEUES.forEach(function(q, i){
+      var arr = arrs[i], cells = "";
+      for(var k=0;k<2;k++){
+        var v = arr ? arr[h*2+k] : "none";
+        cells += '<i class="'+(v==="off"?"o":v==="maybe"?"m":v==="none"?"n":"")+'"></i>';
+      }
+      body += '<div class="vc'+(q===state.queue?" sel":"")+'" data-q="'+q+'" style="--qc:'+GROUP_COLORS[Math.floor(i/2)]+'">'+cells+'</div>';
+      if(i%2===1 && i<11) body += '<span class="vsp"></span>';
+    });
+    body += '</div>';
+  }
   if(state.tab === 0){
     var f = (s.kp.h*3600 + s.kp.m*60 + s.kp.s)/86400;
-    html += '<div class="gnow" style="left:calc(34px + (100% - 34px) * '+f.toFixed(4)+')"></div>';
+    body += '<div class="gnow" style="top:'+(f*100).toFixed(3)+'%"></div>';
   }
-  el.innerHTML = any ? html : '<div class="empty" style="border:0">Графік ще не опублікований</div>';
+  body += '</div>';
+  el.innerHTML = '<div class="vt">'+head+body+'</div>';
 }
 
 var dateFmt = new Intl.DateTimeFormat("uk-UA", {timeZone:"UTC", day:"numeric", month:"long"});
@@ -454,7 +468,7 @@ function initTheme(){
   });
   initTheme();
   $("grid").addEventListener("click", function(e){
-    var r = e.target.closest ? e.target.closest(".gr") : null;
+    var r = e.target.closest ? e.target.closest("[data-q]") : null;
     if(!r) return;
     state.queue = r.getAttribute("data-q"); sel.value = state.queue; gridKey = "";
     try{ localStorage.setItem("svitlo-queue", state.queue); }catch(x){}
