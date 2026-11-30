@@ -41,6 +41,9 @@ export async function renderScheduleCardPng(opts){
     cv.fill(Math.round(pad + opts.nowFrac * inner), stripY - 4, 3, 34, MARK);
   }
   // кожна година: риска і підпис; 0, 6, 12, 18, 24 виділені
+  for(var hh = 0; hh < 24; hh++){
+    cv.fill(Math.round(pad + ((hh + 0.5) / 24) * inner), stripY + 28, 1, 3, MUTED);
+  }
   for(var h = 0; h <= 24; h++){
     var big = h % 6 === 0;
     var tx = Math.round(pad + (h / 24) * inner);
