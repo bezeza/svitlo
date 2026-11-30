@@ -21,6 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - run: npm ci
       - uses: actions/cache@v4
         id: sentlog
         with:
@@ -35,5 +36,6 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           SVITLO_QUEUE: ${{ vars.SVITLO_QUEUE }}
           LEAD_MINUTES: ${{ vars.LEAD_MINUTES }}
+          SEND_DAILY_AT: ${{ vars.SEND_DAILY_AT }}
           SVITLO_TEST: ${{ inputs.test }}
           SVITLO_SENT_LOG: .svitlo-sent.json

@@ -1,0 +1,9 @@
+{
+  "name": "svitlo",
+  "private": true,
+  "description": "Графік відключень і нагадування в Telegram",
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@resvg/resvg-wasm": "^2.6.2"
+  }
+}
