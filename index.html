@@ -107,8 +107,14 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--tx);outline-of
 .seg.maybe span{color:var(--maybe-ink)}
 .seg.none{background:var(--pat-none)}
 .tl-ticks{position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:8px}
-.tl-ticks i{position:absolute;top:0;bottom:0;width:1px;background:color-mix(in srgb,var(--tx) 22%,transparent);transform:translateX(-0.5px)}
-.tl-ticks i.maj{background:color-mix(in srgb,var(--tx) 42%,transparent)}
+.tl-ticks i{position:absolute;top:0;bottom:0;width:1px;background:color-mix(in srgb,var(--tx) 28%,transparent);transform:translateX(-0.5px)}
+.tl-ticks i.maj{background:color-mix(in srgb,var(--tx) 50%,transparent)}
+.tl-ticks i.half{bottom:auto;height:100%;width:1px;
+  background:repeating-linear-gradient(to bottom, rgba(255,255,255,.92) 0 2px, rgba(0,0,0,.35) 2px 3px, transparent 3px 7px)}
+.seg{appearance:none;-webkit-appearance:none;border:0;padding:0;margin:0;font:inherit;cursor:pointer;color:inherit}
+.seg.picked{box-shadow:inset 0 0 0 2px var(--tx);z-index:1}
+.tltip{margin:7px 2px 2px;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--tx)}
+.tltip span{font-weight:600;color:var(--mut)}
 .tl-now{position:absolute;top:-1px;bottom:-1px;width:2px;margin-left:-1px;background:var(--tx);
   box-shadow:0 0 0 1.5px var(--card);z-index:4;pointer-events:none}
 .tl-now:before{content:"";position:absolute;top:-6px;left:50%;width:11px;height:11px;border-radius:50%;
@@ -120,7 +126,8 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--tx);outline-of
 .row{display:flex;align-items:center;gap:10px;padding:12px 4px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
 .row .t{font-weight:600;font-size:16px;flex:1;min-width:0}
 .row .d{color:var(--mut);font-size:14px;white-space:nowrap}
-.row .n{display:block;font-weight:500;font-size:12px;color:var(--mut);margin-top:1px}
+.row .n{display:flex;flex-wrap:wrap;gap:2px 8px;font-weight:500;font-size:12px;color:var(--mut);margin-top:2px}
+.row .bit{white-space:nowrap}
 .row .tag{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;background:var(--tx);color:var(--bg);
   border-radius:999px;padding:3px 7px;white-space:nowrap}
 .badge{font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--maybe-ink);
@@ -158,7 +165,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--tx);outline-of
 .vl{font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums;line-height:1;padding-top:3px}
 .vr.six .vl{color:var(--tx);font-weight:700}
 .vr.cur .vl{color:var(--off);font-weight:700}
-.vc{display:flex;flex-direction:column;gap:0;border-radius:3px;overflow:hidden;cursor:pointer;margin:1px 0}
+.vc{display:flex;flex-direction:column;gap:1px;border-radius:3px;overflow:hidden;cursor:pointer;margin:1px 0}
 .vc i{flex:1;display:block}
 .vc .o{background:var(--qc)}
 .vc .m{background:repeating-linear-gradient(45deg, rgba(255,255,255,.9) 0 1px, transparent 1px 3px), var(--qc)}
@@ -172,6 +179,58 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--tx);outline-of
 .theme{display:grid;grid-template-columns:repeat(3,1fr);background:var(--seg);border-radius:10px;padding:3px;max-width:240px;margin:18px auto 0}
 .theme button{border:0;background:none;color:var(--mut);font-weight:600;font-size:13px;font-family:inherit;padding:8px 0;border-radius:8px;cursor:pointer}
 .theme button[aria-pressed=true]{background:var(--card);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.views{margin:0 0 12px;padding:10px 12px;border:1px dashed var(--line);border-radius:14px;background:var(--card)}
+.views[hidden]{display:none}
+.views-k{display:block;font-size:12px;line-height:1.4;color:var(--mut);margin-bottom:8px}
+.views-links{display:flex;flex-wrap:wrap;gap:6px}
+.views a{font-size:12px;font-weight:700;color:var(--tx);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:4px 9px}
+.views a.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.seg.past{opacity:.42}
+.tl-now > span{position:absolute;top:-16px;left:7px;font-size:9px;font-weight:700;line-height:1.2;letter-spacing:.01em;
+  background:var(--tx);color:var(--bg);padding:1px 4px;border-radius:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tl-now.flip > span{left:auto;right:7px}
+.hrs{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;margin-bottom:8px}
+.hr b{display:block;text-align:center;font-size:9px;font-weight:700;color:var(--mut);font-variant-numeric:tabular-nums;line-height:1.2}
+.hr.curh b{color:var(--tx)}
+.hr-pair{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin-top:2px}
+.slot{height:22px;border:0;padding:0;border-radius:3px;cursor:pointer;background:var(--track)}
+.slot[data-state=on]{background:var(--on)}
+.slot[data-state=off]{background:repeating-linear-gradient(90deg, rgba(255,255,255,.5) 0 2px, transparent 2px 5px), var(--off)}
+.slot[data-state=maybe]{background:repeating-linear-gradient(45deg, rgba(0,0,0,.42) 0 2px, transparent 2px 5px), var(--maybe)}
+.slot.past{opacity:.4}
+.slot.cur,.slot.picked{outline:2px solid var(--tx);outline-offset:-2px;position:relative;z-index:1}
+.insp{display:flex;align-items:center;gap:10px;min-height:52px;margin:2px 0 6px;padding:8px 12px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+.insp .sw{width:22px;height:22px;border-radius:6px}
+.insp .when{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15}
+.insp .st{font-size:13px;font-weight:600;color:var(--mut)}
+.bars{margin:0 0 12px}
+.bars-labs{position:relative;height:14px;margin:0 0 4px}
+.bars-labs span{position:absolute;top:0;transform:translateX(-50%);font-size:9px;font-weight:600;color:var(--mut);font-variant-numeric:tabular-nums}
+.bars-labs span:first-child{transform:none}
+.bars-labs span:last-child{transform:translateX(-100%)}
+.bars-track{position:relative;height:68px;display:flex;align-items:flex-end;gap:1px;border-bottom:1px solid var(--line)}
+.bar{flex:1 1 0;min-width:0;border:0;padding:0;border-radius:2px 2px 0 0;cursor:pointer}
+.bar[data-state=on]{background:var(--on)}
+.bar[data-state=off]{background:repeating-linear-gradient(90deg, rgba(255,255,255,.5) 0 2px, transparent 2px 4px), var(--off)}
+.bar[data-state=maybe]{background:repeating-linear-gradient(45deg, rgba(0,0,0,.42) 0 2px, transparent 2px 5px), var(--maybe)}
+.bar.past{opacity:.4}
+.bar.cur,.bar.picked{outline:2px solid var(--tx);outline-offset:-1px;z-index:1}
+.ov{position:relative;display:flex;height:16px;border-radius:8px;margin:6px 0 8px;background:var(--track)}
+.ov i{flex:1}
+.ov i[data-state=on]{background:var(--on)}
+.ov i[data-state=off]{background:repeating-linear-gradient(90deg, rgba(255,255,255,.5) 0 1px, transparent 1px 3px), var(--off)}
+.ov i[data-state=maybe]{background:repeating-linear-gradient(45deg, rgba(0,0,0,.45) 0 1px, transparent 1px 3px), var(--maybe)}
+.ov i.past{opacity:.4}
+.ov i:first-child{border-radius:8px 0 0 8px}
+.ov i:last-of-type{border-radius:0 8px 8px 0}
+.ch{list-style:none;padding:0}
+.ch li{display:flex;gap:10px;align-items:baseline;padding:9px 2px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.ch li b{font-size:15px;min-width:52px}
+.ch li span{font-size:14px;font-weight:600;color:var(--mut)}
+.ch li.past{opacity:.42}
+.ch li.cur span,.ch li.cur b{color:var(--tx)}
+.gstat{margin:0 4px 8px;font-size:13px;font-weight:700}
+.gmore{width:100%;margin-top:10px;border:1px solid var(--line);background:var(--bg);color:var(--tx);border-radius:10px;padding:8px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
 .foot{color:var(--mut);font-size:12px;text-align:center;margin-top:16px;line-height:1.5}
 </style>
 </head>
@@ -194,6 +253,15 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--tx);outline-of
   <span><i class="sw off" aria-hidden="true"></i>Немає</span>
   <span><i class="sw maybe" aria-hidden="true"></i>Можливо</span>
 </div>
+<nav class="views" id="views" hidden aria-label="Варіанти вигляду">
+  <span class="views-k" id="views-k"></span>
+  <div class="views-links">
+    <a href="./" data-v="">Шкала</a>
+    <a href="?v=a" data-v="a">Блоки</a>
+    <a href="?v=b" data-v="b">Сходинки</a>
+    <a href="?v=c" data-v="c">Зміни</a>
+  </div>
+</nav>
 
 <section class="day" aria-labelledby="gdate">
   <div class="card daycard">
@@ -201,7 +269,8 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--tx);outline-of
       <h2 id="gdate"></h2>
       <span class="clock" id="clock"></span>
     </div>
-    <div class="tl" id="tl0"></div>
+    <div class="tl" id="tl0" data-day="today"></div>
+    <p class="tltip" id="tip0" hidden></p>
     <div class="sum" id="sum0"></div>
     <div id="list0"></div>
   </div>
@@ -211,7 +280,8 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--tx);outline-of
   <div class="card daycard" id="tomcard">
     <div class="meta"><h2 id="gdate1"></h2></div>
     <p class="soon" id="tomsoon" hidden></p>
-    <div class="tl" id="tl1"></div>
+    <div class="tl" id="tl1" data-day="tom"></div>
+    <p class="tltip" id="tip1" hidden></p>
     <div class="sum" id="sum1"></div>
     <div id="list1"></div>
   </div>
@@ -223,8 +293,10 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--tx);outline-of
 </button>
 <div class="card gridcard" id="gridcard" hidden>
   <div class="gtitle" id="gtitle"></div>
-  <p class="gnote"><i class="mini solid" aria-hidden="true"></i>немає<i class="mini hatch" aria-hidden="true"></i>можливо<i class="mini empty" aria-hidden="true"></i>є світло</p>
+  <p class="gstat" id="gstat"></p>
+  <p class="gnote"><i class="mini solid" aria-hidden="true"></i>немає<i class="mini hatch" aria-hidden="true"></i>можливо<i class="mini empty" aria-hidden="true"></i>є світло · розрив у стовпчику — :30</p>
   <div class="gwrap" id="grid"></div>
+  <button type="button" class="gmore" id="gmore">Уся доба</button>
 </div>
 
 <div class="theme" role="group" aria-label="Тема">
@@ -251,6 +323,12 @@ var CODES = {
 };
 var STATE_NAME = {on:"світло є", off:"немає світла", maybe:"можливо", none:"немає даних"};
 var state = { data:null, queue:DEFAULT_Q };
+var VIEW = (function(){
+  var v = "";
+  try{ v = new URLSearchParams(location.search).get("v") || ""; }catch(e){}
+  return v === "a" || v === "b" || v === "c" ? v : "";
+})();
+var pick = { today:null, tom:null };
 
 // ---------- час за Києвом ----------
 var kyivFmt = new Intl.DateTimeFormat("en-CA", {
@@ -373,8 +451,10 @@ function renderHero(s){
 }
 
 function segTitle(st, a, b){
-  return hhmm(a)+"–"+endLabel(b)+" · "+(STATE_NAME[st] || "");
+  return slotRange(a, b)+" · "+(STATE_NAME[st] || "");
 }
+function slotRange(a, b){ return hhmm(a)+"–"+endLabel(b); }
+function shortState(st){ return st==="on"?"є":st==="off"?"немає":st==="maybe"?"можливо":"—"; }
 function rowHTML(arr, half){
   var start = half*24, end = start+24, html = "";
   html += '<div class="tl-row"><div class="tl-labs">';
@@ -389,46 +469,183 @@ function rowHTML(arr, half){
     var st = arr[i], j = i+1;
     while(j < end && arr[j] === st) j++;
     var slots = j-i, pct = slots/24*100, label = "";
-    if(st==="on" && pct>=14) label = "є";
-    else if(st==="off" && pct>=22) label = "немає";
-    else if(st==="maybe" && pct>=28) label = "можливо";
-    else if(st==="maybe" && pct>=16) label = "можл.";
-    html += '<div class="seg '+st+'" style="flex:'+slots+' 0 0" title="'+segTitle(st,i,j)+'">'+
-      (label ? "<span>"+label+"</span>" : "")+"</div>";
+    if(pct >= 26) label = slotRange(i, j);
+    else if(pct >= 13) label = hhmm(i);
+    html += '<button type="button" class="seg '+st+'" style="flex:'+slots+' 0 0" data-slot data-a="'+i+'" data-b="'+j+'" data-st="'+st+'" title="'+segTitle(st,i,j)+'">'+
+      (label ? "<span>"+label+"</span>" : "")+"</button>";
     i = j;
   }
   html += '</div><div class="tl-ticks" aria-hidden="true">';
   for(var t=0; t<=12; t++){
     html += '<i style="left:'+(t/12*100)+'%"'+(t%6===0?' class="maj"':"")+"></i>";
   }
+  for(var hf=0; hf<12; hf++){
+    html += '<i class="half" style="left:'+((hf+0.5)/12*100)+'%"></i>';
+  }
   html += "</div></div></div>";
   return html;
+}
+function floatClock(nowF){
+  var sec = Math.max(0, Math.min(86399, Math.floor(nowF*1800 + 1e-6)));
+  return pad(Math.floor(sec/3600))+":"+pad(Math.floor((sec%3600)/60));
+}
+function stateWord(st){
+  return st==="off"?"вимкнено":st==="on"?"світло є":st==="maybe"?"можливе вимкнення":"немає даних";
 }
 function placeNow(root, nowF){
   var tracks = root.querySelectorAll(".tl-track");
   if(!tracks.length || nowF == null || nowF < 0 || nowF >= 48){
-    var old = root.querySelector(".tl-now"); if(old) old.remove();
+    var old = root.querySelector(":scope > .tl-row .tl-now, :scope > .bars .tl-now");
+    if(!old) old = root.querySelector(".tl-track .tl-now");
+    if(old) old.remove();
     return;
   }
   var half = nowF >= 24 ? 1 : 0;
   var pct = (nowF - half*24) / 24 * 100;
-  var line = root.querySelector(".tl-now");
+  var line = root.querySelector(".tl-track .tl-now");
   if(!line){
     line = document.createElement("div");
     line.className = "tl-now";
     line.setAttribute("aria-hidden", "true");
-    line.title = "зараз";
+    line.innerHTML = "<span></span>";
   }
   if(line.parentNode !== tracks[half]) tracks[half].appendChild(line);
   line.style.left = pct + "%";
+  line.classList.toggle("flip", pct > 78);
+  line.querySelector("span").textContent = floatClock(nowF);
 }
-function renderTimeline(el, arr, nowF){
+function markPast(el, nowF){
+  if(nowF == null) return;
+  var floor = Math.floor(nowF);
+  el.querySelectorAll(".seg").forEach(function(seg){
+    seg.classList.toggle("past", +seg.getAttribute("data-b") <= floor);
+  });
+}
+function renderTimeline(el, arr, nowF, which){
   var key = arr ? arr.join("") : "-";
   if(el.getAttribute("data-k") !== key){
     el.setAttribute("data-k", key);
     el.innerHTML = arr ? rowHTML(arr,0)+rowHTML(arr,1) : "";
   }
+  markPast(el, nowF);
   placeNow(el, arr ? nowF : null);
+  restorePick(el, which, arr, nowF);
+}
+function showTip(which, a, b, st){
+  var root = $(which==="today" ? "tl0" : "tl1");
+  var insp = root.querySelector(".insp");
+  var tip = $(which==="today" ? "tip0" : "tip1");
+  if(insp){
+    var sw = (st==="on"||st==="off"||st==="maybe") ? st : "on";
+    var html = hhmm(a)+" – "+endLabel(b)+"|"+stateWord(st)+"|"+sw;
+    insp.hidden = false;
+    if(insp.getAttribute("data-k") !== html){
+      insp.setAttribute("data-k", html);
+      insp.innerHTML = '<i class="sw '+sw+'" aria-hidden="true"></i><div><div class="when">'+hhmm(a)+" – "+endLabel(b)+'</div><div class="st">'+stateWord(st)+"</div></div>";
+    }
+    tip.hidden = true;
+    return;
+  }
+  var text = slotRange(a, b)+' · <span>'+(STATE_NAME[st] || "")+"</span>";
+  tip.hidden = false;
+  if(tip.getAttribute("data-k") === text) return;
+  tip.setAttribute("data-k", text);
+  tip.innerHTML = text;
+}
+function hideTip(which){
+  var tip = $(which==="today" ? "tip0" : "tip1");
+  tip.hidden = true;
+  tip.removeAttribute("data-k");
+}
+function defaultPick(arr, nowF){
+  if(nowF != null) return Math.min(47, Math.floor(nowF));
+  for(var k=0; k<arr.length; k++) if(arr[k]==="off" || arr[k]==="maybe") return k;
+  return 0;
+}
+function restorePick(el, which, arr, nowF){
+  if(!arr){ hideTip(which); return; }
+  if(pick[which] == null) pick[which] = defaultPick(arr, nowF);
+  var a = pick[which], found = null, cells = el.querySelectorAll("[data-slot]");
+  for(var i=0; i<cells.length; i++){
+    var ba = +cells[i].getAttribute("data-a"), bb = +cells[i].getAttribute("data-b");
+    cells[i].classList.toggle("picked", a >= ba && a < bb);
+    if(a >= ba && a < bb) found = cells[i];
+  }
+  if(found) showTip(which, +found.getAttribute("data-a"), +found.getAttribute("data-b"), found.getAttribute("data-st"));
+  else hideTip(which);
+}
+function ariaSlot(i, st){ return hhmm(i)+"–"+endLabel(i+1)+", "+stateWord(st); }
+function blocksHTML(arr, nowSlot){
+  var floor = nowSlot == null ? -1 : Math.floor(nowSlot), html = "";
+  for(var row=0; row<2; row++){
+    html += '<div class="hrs">';
+    for(var h=0; h<12; h++){
+      var hour = row*12+h;
+      html += '<div class="hr'+(floor>=0 && Math.floor(floor/2)===hour?" curh":"")+'"><b>'+pad(hour)+'</b><div class="hr-pair">';
+      for(var k=0; k<2; k++){
+        var i = hour*2+k, st = arr[i] || "none";
+        html += '<button type="button" class="slot'+(floor>=0 && i<floor?" past":"")+(i===floor?" cur":"")+'" data-slot data-state="'+st+'" data-a="'+i+'" data-b="'+(i+1)+'" data-st="'+st+'" aria-label="'+ariaSlot(i, st)+'"></button>';
+      }
+      html += "</div></div>";
+    }
+    html += "</div>";
+  }
+  return html+'<div class="insp" hidden></div>';
+}
+function barsHTML(arr, nowSlot){
+  var floor = nowSlot == null ? -1 : Math.floor(nowSlot), html = "";
+  for(var half=0; half<2; half++){
+    html += '<div class="bars"><div class="bars-labs">';
+    for(var h=0; h<=12; h++){
+      html += '<span style="left:'+(h/12*100)+'%">'+pad(half*12+h)+"</span>";
+    }
+    html += '</div><div class="bars-track tl-track">';
+    for(var k=0; k<24; k++){
+      var i = half*24+k, st = arr[i] || "none";
+      var hgt = st==="on"?100:st==="maybe"?58:st==="off"?26:14;
+      html += '<button type="button" class="bar'+(floor>=0 && i<floor?" past":"")+(i===floor?" cur":"")+'" data-slot data-state="'+st+'" data-a="'+i+'" data-b="'+(i+1)+'" data-st="'+st+'" aria-label="'+ariaSlot(i, st)+'" style="height:'+hgt+'%"></button>';
+    }
+    html += "</div></div>";
+  }
+  return html;
+}
+function changesHTML(arr, nowSlot){
+  var floor = nowSlot == null ? -1 : Math.floor(nowSlot);
+  var html = '<div class="ov">';
+  for(var i=0; i<48; i++){
+    html += '<i data-state="'+(arr[i]||"none")+'" class="'+(floor>=0 && i<floor?"past":"")+(i===floor?"cur":"")+'"></i>';
+  }
+  if(floor >= 0) html += '<div class="tl-now" style="left:'+(nowSlot/48*100).toFixed(3)+'%"><span>'+floatClock(nowSlot)+"</span></div>";
+  html += '</div><ol class="ch">';
+  var curAt = -1;
+  for(var j=0; j<48; j++) if(j<=floor && (j===0 || arr[j]!==arr[j-1])) curAt = j;
+  for(var n=0; n<48; n++){
+    if(n && arr[n]===arr[n-1]) continue;
+    var end = n+1;
+    while(end<48 && arr[end]===arr[n]) end++;
+    var past = floor>=0 && end<=floor;
+    html += '<li class="'+(past?"past":"")+(n===curAt?" cur":"")+'"><b>'+hhmm(n)+"</b><span>— "+stateWord(arr[n])+"</span></li>";
+  }
+  return html+"</ol>";
+}
+function renderAlt(el, arr, nowF, which, build){
+  var key = (arr ? arr.join("") : "-")+"|"+(nowF == null ? "" : Math.floor(nowF));
+  if(el.getAttribute("data-k") !== key){
+    el.setAttribute("data-k", key);
+    el.innerHTML = arr ? build(arr, nowF) : "";
+  }
+  if(VIEW === "b") placeNow(el, arr ? nowF : null);
+  if(VIEW === "c" && nowF != null){
+    var line = el.querySelector(".ov .tl-now");
+    if(line){
+      var pct = nowF/48*100;
+      line.style.left = pct + "%";
+      line.classList.toggle("flip", pct > 82);
+      var sp = line.querySelector("span");
+      if(sp) sp.textContent = floatClock(nowF);
+    }
+  }
+  restorePick(el, which, arr, nowF);
 }
 
 function renderList(arr, slotNow, sumEl, listEl){
@@ -447,7 +664,17 @@ function renderList(arr, slotNow, sumEl, listEl){
     var pureMaybe = !w.off && w.maybe;
     var past = slotNow != null && w.b <= slotNow;
     var cur = slotNow != null && w.a <= slotNow && slotNow < w.b;
-    var note = (!pureMaybe && w.maybe) ? '<span class="n">з них можливо '+dur(w.maybe)+"</span>" : "";
+    var note = "";
+    if(w.off && w.maybe){
+      var bits = [], p = w.a;
+      while(p < w.b){
+        var st = arr[p], q = p+1;
+        while(q < w.b && arr[q] === st) q++;
+        bits.push((st==="maybe"?"можливо ":"немає ")+hhmm(p)+"–"+endLabel(q));
+        p = q;
+      }
+      note = '<span class="n">'+bits.map(function(t){ return '<span class="bit">'+t+"</span>"; }).join("")+"</span>";
+    }
     var badge = pureMaybe ? '<span class="badge">можливо</span>' : "";
     return '<div class="row'+(past?" past":"")+'"><i class="sw '+(pureMaybe?"maybe":"off")+'" aria-hidden="true"></i>'+
       '<span class="t">'+hhmm(w.a)+" – "+endLabel(w.b)+note+"</span>"+
@@ -464,12 +691,20 @@ function renderDayBlock(which, arr, slotNow, nowF){
   if(which === "tom" && !arr){
     tl.innerHTML = ""; tl.removeAttribute("data-k");
     sum.innerHTML = ""; list.innerHTML = "";
+    hideTip("tom");
     soon.hidden = false;
-    soon.textContent = state.data ? "Графік на завтра ще не опублікований" : "Завантаження…";
+    soon.textContent = state.data ? "Графік на завтра ще не опубліковано" : "Завантаження…";
     return;
   }
   if(which === "tom") soon.hidden = true;
-  renderTimeline(tl, arr, nowF);
+  if(VIEW === "a") renderAlt(tl, arr, nowF, which, blocksHTML);
+  else if(VIEW === "b") renderAlt(tl, arr, nowF, which, barsHTML);
+  else if(VIEW === "c"){
+    renderAlt(tl, arr, nowF, which, changesHTML);
+    sum.innerHTML = ""; list.innerHTML = ""; list.removeAttribute("data-k");
+    return;
+  }
+  else renderTimeline(tl, arr, nowF, which);
   if(!arr){ sum.innerHTML = ""; list.innerHTML = '<div class="empty">'+(state.data ? "Графік ще не опублікований" : "Завантаження…")+"</div>"; return; }
   var key = arr.join("")+"|"+(slotNow==null?"":slotNow);
   if(list.getAttribute("data-k") !== key){
@@ -481,19 +716,51 @@ function renderDayBlock(which, arr, slotNow, nowF){
 // ---------- таблиця «Усі черги» ----------
 var GROUP_COLORS = ["#facc15","#4ade80","#fb923c","#60a5fa","#f87171","#c084fc"];
 var gridKey = "";
+var gridFull = false;
+try{ gridFull = localStorage.getItem("svitlo-grid-full") === "1"; }catch(e){}
+function gridWindow(h){
+  if(gridFull) return [0, 24];
+  var a = Math.max(0, h-1), b = Math.min(24, h+4);
+  if(b-a < 2) b = Math.min(24, a+2);
+  return [a, b];
+}
+function shortStatus(arr, slot){
+  if(!arr || slot == null) return "";
+  var cur = arr[slot];
+  var nowWord = cur==="off"?"зараз немає":cur==="maybe"?"зараз можливо":cur==="on"?"зараз є":"немає даних";
+  var pred = cur==="on"?function(st){return st!=="on";}:cur==="off"?function(st){return st!=="off";}:function(st){return st!=="maybe";};
+  var nxt = null;
+  for(var i=slot+1;i<arr.length;i++) if(arr[i]!=="none" && pred(arr[i])){ nxt = {i:i, st:arr[i]}; break; }
+  if(!nxt) return nowWord;
+  var t = hhmm(nxt.i);
+  if(cur==="on" && nxt.st==="off") return nowWord+" · вимк. о "+t;
+  if(cur==="on") return nowWord+" · можливо о "+t;
+  if(cur==="off" && nxt.st==="on") return nowWord+" · дадуть о "+t;
+  if(cur==="off") return nowWord+" · можливо о "+t;
+  if(nxt.st==="on") return nowWord+" · світло о "+t;
+  return nowWord+" · вимк. о "+t;
+}
 function renderGrid(s){
   var el = $("grid");
-  if(!state.data){ el.innerHTML = ""; $("gtitle").innerHTML = ""; return; }
+  var more = $("gmore");
+  if(more) more.textContent = gridFull ? "Лише −1…+3 год" : "Уся доба";
+  if(!state.data){ el.innerHTML = ""; $("gtitle").innerHTML = ""; $("gstat").textContent = ""; return; }
   var iso = s.kp.date;
-  var key = [state.queue, iso, state.data.lastUpdated, s.kp.h].join("|");
+  var win = gridWindow(s.kp.h);
+  var key = [state.queue, iso, state.data.lastUpdated, s.kp.h, gridFull?1:0].join("|");
+  var sec = s.kp.h*3600 + s.kp.m*60 + s.kp.s;
+  var span = (win[1]-win[0])*3600 || 1;
+  var frac = Math.max(0, Math.min(1, (sec - win[0]*3600)/span));
   if(key === gridKey){
     var ln = el.querySelector(".gnow");
-    if(ln) ln.style.top = (((s.kp.h*3600 + s.kp.m*60 + s.kp.s)/86400)*100).toFixed(3) + "%";
+    if(ln) ln.style.top = (frac*100).toFixed(3) + "%";
     return;
   }
   gridKey = key;
   var d = new Date(iso + "T12:00:00Z");
-  $("gtitle").innerHTML = "<span>Сьогодні</span><b>"+dateFmt.format(d)+"</b>";
+  var mine = daysForQueue(state.data, state.queue)[iso] || null;
+  $("gtitle").innerHTML = "<span>"+(gridFull?"Сьогодні":"Зараз −1…+3 год")+"</span><b>"+dateFmt.format(d)+"</b>";
+  $("gstat").textContent = shortStatus(mine, s.slot);
 
   var cols = ["28px"];
   for(var g=0; g<6; g++){ cols.push("1fr","1fr"); if(g<5) cols.push("5px"); }
@@ -512,7 +779,7 @@ function renderGrid(s){
   head += "</div>";
 
   var body = '<div class="vbody" id="vbody">';
-  for(var h=0; h<24; h++){
+  for(var h=win[0]; h<win[1]; h++){
     body += '<div class="vr'+(h%6===0&&h>0?" six":"")+(h===s.kp.h?" cur":"")+'" style="'+tpl+'">'+
             '<span class="vl">'+pad(h)+"</span>";
     QUEUES.forEach(function(q, i){
@@ -529,8 +796,7 @@ function renderGrid(s){
     });
     body += "</div>";
   }
-  var f = (s.kp.h*3600 + s.kp.m*60 + s.kp.s)/86400;
-  body += '<div class="gnow" style="top:'+(f*100).toFixed(3)+'%"></div></div>';
+  body += '<div class="gnow" style="top:'+(frac*100).toFixed(3)+'%"></div></div>';
   el.innerHTML = '<div class="vt">'+head+body+"</div>";
 }
 
@@ -628,6 +894,7 @@ function applyGrid(on){
   sel.value = state.queue;
   sel.addEventListener("change", function(){
     state.queue = sel.value; gridKey = "";
+    pick.today = null; pick.tom = null;
     $("tl0").removeAttribute("data-k"); $("tl1").removeAttribute("data-k");
     $("list0").removeAttribute("data-k"); $("list1").removeAttribute("data-k");
     try{ localStorage.setItem("svitlo-queue", state.queue); }catch(e){}
@@ -635,6 +902,11 @@ function applyGrid(on){
   });
   initTheme();
   applyGrid(gridIsOpen());
+  $("gmore").addEventListener("click", function(){
+    gridFull = !gridFull; gridKey = "";
+    try{ localStorage.setItem("svitlo-grid-full", gridFull ? "1" : "0"); }catch(e){}
+    render();
+  });
   $("allbtn").addEventListener("click", function(){
     var on = $("allbtn").getAttribute("aria-expanded") !== "true";
     try{ localStorage.setItem(GRID_OPEN_KEY, on ? "1" : "0"); }catch(e){}
@@ -645,16 +917,44 @@ function applyGrid(on){
     var r = e.target.closest ? e.target.closest("[data-q]") : null;
     if(!r) return;
     state.queue = r.getAttribute("data-q"); sel.value = state.queue; gridKey = "";
+    pick.today = null; pick.tom = null;
     $("tl0").removeAttribute("data-k"); $("tl1").removeAttribute("data-k");
     $("list0").removeAttribute("data-k"); $("list1").removeAttribute("data-k");
     try{ localStorage.setItem("svitlo-queue", state.queue); }catch(x){}
     renderFoot(); render();
   });
+  if(VIEW){
+    var caps = {
+      a:"Варіант «Блоки». Плюс: :00 і :30 окремо, точний час у картці. Мінус: клітинки дрібні.",
+      b:"Варіант «Сходинки». Плюс: висота одразу показує стан. Мінус: пів години вузькі.",
+      c:"Варіант «Зміни». Плюс: лише переходи з точним часом. Мінус: тривалість не видна з першого погляду."
+    };
+    $("views").hidden = false;
+    $("views-k").textContent = caps[VIEW];
+    document.querySelectorAll(".views a").forEach(function(a){
+      var u = new URL(location.href);
+      var id = a.getAttribute("data-v");
+      if(id) u.searchParams.set("v", id); else u.searchParams.delete("v");
+      a.setAttribute("href", u.pathname + u.search);
+      if(id === VIEW) a.className = "on";
+    });
+  }
+  document.body.addEventListener("click", function(e){
+    var slot = e.target.closest ? e.target.closest("[data-slot]") : null;
+    if(!slot) return;
+    var day = slot.closest("[data-day]");
+    if(!day) return;
+    var which = day.getAttribute("data-day");
+    pick[which] = +slot.getAttribute("data-a");
+    day.querySelectorAll("[data-slot]").forEach(function(n){ n.classList.remove("picked"); });
+    slot.classList.add("picked");
+    showTip(which, +slot.getAttribute("data-a"), +slot.getAttribute("data-b"), slot.getAttribute("data-st"));
+  });
   try{ var c = localStorage.getItem(CACHE_KEY); if(c) state.data = JSON.parse(c); }catch(e){}
   renderFoot(); render(); load();
   setInterval(render, 1000);
   setInterval(load, REFRESH_MS);
-  document.addEventListener("visibilitychange", function(){ if(!document.hidden) load(); });
+  document.addEventListener("visibilitychange", function(){ if(!document.hidden){ render(); load(); } });
 })();
 </script>
 </body>
