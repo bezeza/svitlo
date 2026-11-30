@@ -98,7 +98,7 @@ export function telegramApi(token, pace){
         text: String(p.text).slice(0, 4000),
         parse_mode: "HTML",
         disable_web_page_preview: true,
-        reply_markup: T.keyboard()
+        reply_markup: replyMarkup(p)
       });
       if(json.ok) return p.message_id;
       if((json.description || "").indexOf("not modified") >= 0) return p.message_id;
@@ -269,6 +269,33 @@ async function replySummary(ctx, chatId, settings){
     caption: T.withSite(T.captionWeek(settings.queue, settings.place))
   };
 }
+async function handleQueuePick(ctx, cq, q){
+  var chat = cq.message && cq.message.chat;
+  var from = cq.from || {};
+  if(!chat || !T.oneQueue(q)){ await ctx.tg.answerCallback({ id: cq.id }); return; }
+  if(!(await isGroupAdmin(ctx, chat, from))){
+    await ctx.tg.answerCallback({ id: cq.id, text: "Чергу змінює лише адмін чату" });
+    return;
+  }
+  var row = await gate(ctx, chat, from);
+  if(!row){ await ctx.tg.answerCallback({ id: cq.id }); return; }
+  row.queue = q;
+  row.queueSet = true;
+  row.type = chat.type || row.type;
+  await saveChat(ctx.env, chat.id, row);
+  await ctx.tg.answerCallback({ id: cq.id, text: "Черга " + q });
+  if(cq.message.message_id != null){
+    await ctx.tg.editMessage({
+      chat: chat.id,
+      message_id: cq.message.message_id,
+      text: T.queuePickText(q, true),
+      markup: T.queueKeyboard(q)
+    });
+  }
+}
+async function askQueue(ctx, chatId, row){
+  await ctx.tg.sendMessage({ chat: chatId, text: T.queuePickText(row.queue), markup: T.queueKeyboard(row.queue) });
+}
 function startReply(row, env, chatId){
   var text = T.startText(row);
   if(isOwner(env, chatId)) text += "\n/users — список\n/broadcast текст — розсилка\n/debug — остання перевірка";
@@ -303,7 +330,13 @@ export async function handleUpdate(update, ctx){
         chat: target,
         text: ok ? startReply(row, ctx.env, target) : "❗️ Доступ не підтверджено."
       });
+      if(ok && !row.queueSet) await askQueue(ctx, target, row);
       await ctx.tg.sendMessage({ chat: cid, text: (ok ? "🟢 " : "🔴 ") + "Чат " + target, markup: false });
+      return;
+    }
+    var pick = data.match(/^queue:(\d\.\d)$/);
+    if(pick){
+      await handleQueuePick(ctx, cq, pick[1]);
       return;
     }
     await ctx.tg.answerCallback({ id: cq.id });
@@ -385,6 +418,7 @@ export async function handleUpdate(update, ctx){
       if(isOwner(ctx.env, chat.id, from.id)) cur.owner = true;
       await saveChat(ctx.env, chat.id, cur);
       await ctx.tg.sendMessage({ chat: chat.id, text: startReply(cur, ctx.env, chat.id) });
+      if(!cur.queueSet) await askQueue(ctx, chat.id, cur);
       return;
     }
     await requestAccess(ctx, chat, from);
@@ -411,7 +445,8 @@ export async function handleUpdate(update, ctx){
     }
     if(parsed.cmd === "queue"){
       if(!parsed.arg){
-        await ctx.tg.sendMessage({ chat: chat.id, text: T.placeText(row.place, row.queue) });
+        await saveChat(ctx.env, chat.id, row);
+        await askQueue(ctx, chat.id, row);
         return;
       }
       var q = T.oneQueue(parsed.arg);
@@ -420,6 +455,7 @@ export async function handleUpdate(update, ctx){
         return;
       }
       row.queue = q;
+      row.queueSet = true;
     } else if(parsed.cmd === "quiet"){
       var spec = T.parseQuietSpec(parsed.arg);
       if(spec == null){

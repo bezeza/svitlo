@@ -243,6 +243,18 @@ html[data-now=off] body.wall{background:color-mix(in srgb,var(--off) 22%,var(--b
 html[data-now=maybe] body.wall{background:color-mix(in srgb,var(--maybe) 22%,var(--bg))}
 body.wall .walloff{display:block;position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));
   font-size:13px;font-weight:650;color:var(--mut);text-decoration:underline;opacity:.8}
+.onb{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.onb[hidden]{display:none}
+.onb-box{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:22px;padding:22px;width:100%;max-width:400px;max-height:100%;overflow:auto}
+.onb-box h2{font-size:22px;font-weight:760;letter-spacing:-.01em;margin-bottom:6px}
+.onb-box p{font-size:14px;color:var(--mut);margin-bottom:16px}
+.onb-box p a{color:var(--tx);font-weight:650}
+.onb-row{display:grid;grid-template-columns:72px 1fr 1fr;gap:8px;align-items:center;margin-bottom:8px}
+.onb-row span{font-size:13px;font-weight:700;color:var(--mut)}
+.onb-row button{border:1px solid var(--line);background:var(--bg);color:var(--tx);border-radius:14px;padding:13px 0;font-size:18px;font-weight:760;cursor:pointer;font-variant-numeric:tabular-nums}
+.onb-row button:hover,.onb-row button:focus-visible{border-color:var(--tx)}
+.onb-skip{display:block;margin:10px auto 0;border:0;background:none;color:var(--mut);font-weight:650;text-decoration:underline;cursor:pointer}
+body.onb-open{overflow:hidden}
 </style>
 </head>
 <body>
@@ -338,6 +350,15 @@ body.wall .walloff{display:block;position:fixed;right:max(14px,env(safe-area-ins
 <a class="walllink" id="wallLink" href="?v=wall">Режим на стіну</a>
 <p class="foot" id="foot"></p>
 <a class="walloff" href="./">Вийти з режиму на стіну</a>
+
+<div class="onb" id="onb" role="dialog" aria-modal="true" aria-labelledby="onbh" hidden>
+  <div class="onb-box">
+    <h2 id="onbh">Яка у вас черга?</h2>
+    <p>Оберіть свою підчергу — сайт запам'ятає її на цьому пристрої, а змінити можна будь-коли вгорі сторінки. Не знаєте свою? Її показує пошук за адресою на <a href="https://www.poe.pl.ua/" target="_blank" rel="noopener">сайті Полтаваобленерго</a>.</p>
+    <div id="onbgrid"></div>
+    <button type="button" class="onb-skip" id="onbskip">Пропустити</button>
+  </div>
+</div>
 
 <script>
 "use strict";
@@ -823,12 +844,38 @@ function syncNotifyUI(){
   });
 }
 
+function openOnboard(sel){
+  var box=$("onb"), grid=$("onbgrid");
+  grid.innerHTML="";
+  for(var g=1; g<=6; g++){
+    var row=document.createElement("div"); row.className="onb-row";
+    var lab=document.createElement("span"); lab.textContent="Черга "+g; row.appendChild(lab);
+    for(var n=1; n<=2; n++){
+      var b=document.createElement("button"); b.type="button"; b.textContent=g+"."+n; b.setAttribute("data-q", g+"."+n);
+      row.appendChild(b);
+    }
+    grid.appendChild(row);
+  }
+  function done(q){
+    state.queue=q; sel.value=q; seenSnap=""; $("dmatrix").removeAttribute("data-k");
+    try{ localStorage.setItem("svitlo-queue", q); }catch(e){}
+    box.hidden=true; document.body.classList.remove("onb-open");
+    renderFoot(); render();
+  }
+  grid.onclick=function(e){ var b=e.target.closest&&e.target.closest("button[data-q]"); if(b) done(b.getAttribute("data-q")); };
+  $("onbskip").onclick=function(){ done(state.queue); };
+  box.hidden=false; document.body.classList.add("onb-open");
+  var first=grid.querySelector("button"); if(first) first.focus();
+}
+
 (function init(){
   var sel=$("q");
   QUEUES.forEach(function(q){ var o=document.createElement("option"); o.value=q; o.textContent="Черга "+q; sel.appendChild(o); });
   try{ state.queue=localStorage.getItem("svitlo-queue")||DEFAULT_Q; }catch(e){}
   if(QUEUES.indexOf(state.queue)<0) state.queue=DEFAULT_Q;
   sel.value=state.queue;
+  var savedQ=null; try{ savedQ=localStorage.getItem("svitlo-queue"); }catch(e){}
+  if((!savedQ || QUEUES.indexOf(savedQ)<0) && !/[?&]v=wall(&|$)/.test(location.search)) openOnboard(sel);
   sel.addEventListener("change", function(){
     state.queue=sel.value; seenSnap=""; $("dmatrix").removeAttribute("data-k");
     try{ localStorage.setItem("svitlo-queue", state.queue); }catch(e){}

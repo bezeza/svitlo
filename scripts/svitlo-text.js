@@ -364,7 +364,7 @@ function startText(s){
     "/zaraz — що зараз",
     "/sohodni — графік на сьогодні",
     "/zavtra — графік на завтра",
-    "/cherha 6.2 — черга",
+    "/cherha — обрати чергу кнопками (або /cherha 6.2)",
     "/tykho 23-07 — тихі години",
     "/pidsumok — підсумок дня і тиждень",
     "/misce dim — дім, /misce robota — робота",
@@ -430,6 +430,19 @@ function captionTomorrow(q, place){ return "🆕 <b>Графік на завтр
 function captionWeek(q, place){ return "📈 <b>Підсумок тижня · "+queueMark(q, place)+"</b>\n🔴 години без світла"; }
 function captionTest(q, place, tom){
   return (tom?"🆕":"📅")+" <b>Тест"+(tom?", завтра":"")+" · "+queueMark(q, place)+"</b>";
+}
+function queueKeyboard(current){
+  var rows = [];
+  for(var i = 0; i < QUEUES.length; i += 4){
+    rows.push(QUEUES.slice(i, i + 4).map(function(q){
+      return { text:(q === current ? "✅ " : "") + q, callback_data:"queue:" + q };
+    }));
+  }
+  return { inline_keyboard: rows };
+}
+function queuePickText(current, saved){
+  if(saved) return "✅ <b>Черга "+html(current)+" збережена</b>\nЗмінити можна кнопками нижче.";
+  return "📍 <b>Оберіть свою чергу</b>\nПоточна: "+html(current)+"\nНатисніть кнопку нижче.";
 }
 function keyboard(){
   return {
@@ -532,7 +545,7 @@ module.exports = {
   accessAskText: accessAskText, accessOwnerText: accessOwnerText, usersText: usersText, broadcastText: broadcastText,
   shortHash: shortHash, debugText: debugText,
   captionToday: captionToday, captionTomorrow: captionTomorrow, captionWeek: captionWeek, captionTest: captionTest,
-  keyboard: keyboard, inQuiet: inQuiet, inClockWindow: inClockWindow,
+  keyboard: keyboard, queueKeyboard: queueKeyboard, queuePickText: queuePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
   parseQuietSpec: parseQuietSpec, parsePlace: parsePlace, parseCommand: parseCommand, mentionedOther: mentionedOther,
   changeAffectsSoon: changeAffectsSoon, weekdayKyiv: weekdayKyiv, weekDays: weekDays, stateEmoji: stateEmoji
 };

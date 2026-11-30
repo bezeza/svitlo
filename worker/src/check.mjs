@@ -207,4 +207,74 @@ await handleUpdate({
 assert.ok(tg.calls[0][1].text.indexOf("Перевірка бота") > 0);
 assert.ok(tg.calls[0][1].text.indexOf("Черга:") > 0);
 
+
+// ---- кнопки вибору черги ----
+var kv2 = memoryKv();
+var tg2 = api();
+var env2 = { CHATS: kv2, WEBHOOK_SECRET: "s", DEFAULT_QUEUE: "6.2", BOT_USERNAME: "SvitloBot", ADMIN_CHAT_ID: "5" };
+var ctx2 = { env: env2, tg: tg2, now: now, schedule: schedule() };
+
+// /start у власника: картка старту і одразу вибір черги
+await handleUpdate({ message: { text: "/start", chat: { id: 5, type: "private" }, from: { id: 5 } } }, ctx2);
+var sends = tg2.calls.filter(function(c){ return c[0] === "send"; });
+assert.strictEqual(sends.length, 2, "start + вибір черги");
+var picker = sends[1][1];
+assert.ok(picker.text.indexOf("Оберіть свою чергу") >= 0, picker.text);
+var kb = picker.markup.inline_keyboard;
+assert.strictEqual(kb.length, 3);
+assert.strictEqual(kb.reduce(function(n, r){ return n + r.length; }, 0), 12);
+assert.ok(kb.every(function(r){ return r.every(function(b){ return /^queue:\d\.\d$/.test(b.callback_data); }); }));
+assert.ok(kb[2].some(function(b){ return b.text === "✅ 6.2"; }), "поточна черга позначена");
+
+// натискання кнопки 3.2: чергу збережено, повідомлення оновлено на місці
+tg2.calls.length = 0;
+await handleUpdate({
+  callback_query: { id: "q1", data: "queue:3.2", from: { id: 5 }, message: { message_id: 77, chat: { id: 5, type: "private" } } }
+}, ctx2);
+var row5 = JSON.parse(kv2.dump.get("chat:5"));
+assert.strictEqual(row5.queue, "3.2");
+assert.strictEqual(row5.queueSet, true);
+var ack = tg2.calls.find(function(c){ return c[0] === "ack"; });
+assert.strictEqual(ack[1].text, "Черга 3.2");
+var edit = tg2.calls.find(function(c){ return c[0] === "edit"; });
+assert.strictEqual(edit[1].message_id, 77);
+assert.ok(edit[1].text.indexOf("3.2 збережена") >= 0, edit[1].text);
+assert.ok(edit[1].markup.inline_keyboard[0].some(function(b){ return b.text === "✅ 3.2"; }) ||
+          edit[1].markup.inline_keyboard.some(function(r){ return r.some(function(b){ return b.text === "✅ 3.2"; }); }));
+
+// друга /start вже не питає чергу
+tg2.calls.length = 0;
+await handleUpdate({ message: { text: "/start", chat: { id: 5, type: "private" }, from: { id: 5 } } }, ctx2);
+assert.strictEqual(tg2.calls.filter(function(c){ return c[0] === "send"; }).length, 1);
+
+// /cherha без аргументу показує кнопки, з аргументом зберігає
+tg2.calls.length = 0;
+await handleUpdate({ message: { text: "/cherha", chat: { id: 5, type: "private" }, from: { id: 5 } } }, ctx2);
+var pick2 = tg2.calls.find(function(c){ return c[0] === "send"; })[1];
+assert.ok(pick2.markup.inline_keyboard.some(function(r){ return r.some(function(b){ return b.text === "✅ 3.2"; }); }));
+await handleUpdate({ message: { text: "/cherha 4.1", chat: { id: 5, type: "private" }, from: { id: 5 } } }, ctx2);
+assert.strictEqual(JSON.parse(kv2.dump.get("chat:5")).queue, "4.1");
+assert.strictEqual(JSON.parse(kv2.dump.get("chat:5")).queueSet, true);
+
+// у групі чергу змінює лише адмін (id 7), звичайний учасник отримує відмову
+await kv2.put("chat:-300", JSON.stringify({ queue: "6.2", quiet: "", place: "", status: "active", approved: true, messages: {} }));
+tg2.calls.length = 0;
+await handleUpdate({
+  callback_query: { id: "q2", data: "queue:1.1", from: { id: 2 }, message: { message_id: 9, chat: { id: -300, type: "supergroup" } } }
+}, ctx2);
+assert.strictEqual(JSON.parse(kv2.dump.get("chat:-300")).queue, "6.2");
+assert.ok(tg2.calls.find(function(c){ return c[0] === "ack"; })[1].text.indexOf("адмін") >= 0);
+tg2.calls.length = 0;
+await handleUpdate({
+  callback_query: { id: "q3", data: "queue:1.1", from: { id: 7 }, message: { message_id: 9, chat: { id: -300, type: "supergroup" } } }
+}, ctx2);
+assert.strictEqual(JSON.parse(kv2.dump.get("chat:-300")).queue, "1.1");
+
+// некоректна кнопка не змінює нічого
+tg2.calls.length = 0;
+await handleUpdate({
+  callback_query: { id: "q4", data: "queue:9.9", from: { id: 5 }, message: { message_id: 1, chat: { id: 5, type: "private" } } }
+}, ctx2);
+assert.strictEqual(JSON.parse(kv2.dump.get("chat:5")).queue, "4.1");
+
 console.log("worker ok");
