@@ -20,7 +20,7 @@ function pad(n){ return (n < 10 ? "0" : "") + n; }
 
 /** Розбирає одну відповідь. Повертає { date, queues:{"1.1":[48 станів]} } або { error }. */
 function parsePoeHtml(html){
-  html = String(html || "");
+  html = String(html || "").replace(/&#(\d+);/g, function(_, n){ return String.fromCharCode(+n); });
   var m = html.match(/<b>\s*(\d{1,2})\s+([а-яіїєґ]+)\s+(\d{4})\s+року\s*<\/b>/i);
   if(!m || !MONTHS[m[2].toLowerCase()]) return { error: "не знайдено дату доби" };
   var date = m[3] + "-" + pad(MONTHS[m[2].toLowerCase()]) + "-" + pad(+m[1]);

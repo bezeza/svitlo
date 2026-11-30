@@ -26,6 +26,10 @@ assert.strictEqual(all.length, 48);
 // літній час: опівніч 2026-07-15 = 21:00Z попереднього дня
 assert.strictEqual(new Date(P.kyivMidnightTs("2026-07-15") * 1000).toISOString(), "2026-07-14T21:00:00.000Z");
 
+// телефон надсилає кирилицю як &#NNNN; — результат має збігатися
+var esc = html.replace(/[^\x00-\x7F]/g, function(c){ return "&#" + c.charCodeAt(0) + ";"; });
+assert.deepStrictEqual(P.parsePoeHtml(esc), r, "розбір після екранування");
+
 // збитий вхід відхиляється, а не дає хибні дані
 assert.ok(P.parsePoeHtml("<div>Ліміти не доведено</div>").error);
 assert.ok(P.parsePoeHtml(html.replace('class="gpv-c gpv-s2 gpv-h gpv-past"', 'class="gpv-c gpv-sX"')).error);
