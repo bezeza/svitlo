@@ -842,7 +842,7 @@ export async function runCron(ctx0){
   var now = ctx.now || new Date();
   var kp = T.kyivParts(now);
   var json = ctx.schedule;
-  if(!json){ json = await T.loadSchedule(); bg.b.n += 2; }
+  if(!json){ json = await T.loadSchedule(); bg.b.n += T.DATA_URLS.length; }
   meta.source = json && json._source;
   meta.lastUpdated = json && json.lastUpdated;
   var updMs = json && json.lastUpdated ? Date.parse(json.lastUpdated) : NaN;

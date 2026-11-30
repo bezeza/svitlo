@@ -9,7 +9,10 @@
  */
 var DATA_URLS = [
   "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Poltavaoblenergo.json",
-  "https://raw.githubusercontent.com/findme88/poltava-outage-data/main/data/Poltavaoblenergo.json"
+  "https://raw.githubusercontent.com/findme88/poltava-outage-data/main/data/Poltavaoblenergo.json",
+  "https://cdn.jsdelivr.net/gh/yaroslav2901/OE_OUTAGE_DATA@main/data/Poltavaoblenergo.json",
+  "https://rawcdn.githack.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Poltavaoblenergo.json",
+  "https://cdn.jsdelivr.net/gh/findme88/poltava-outage-data@main/data/Poltavaoblenergo.json"
 ];
 var QUEUES = ["1.1","1.2","2.1","2.2","3.1","3.2","4.1","4.2","5.1","5.2","6.1","6.2"];
 var CODES = {
