@@ -1,0 +1,39 @@
+name: Telegram нагадування
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Надіслати тестове повідомлення"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/cache@v4
+        id: sentlog
+        with:
+          path: .svitlo-sent.json
+          key: svitlo-sent-${{ github.run_id }}
+          restore-keys: |
+            svitlo-sent-
+      - name: Надіслати нагадування
+        run: node scripts/telegram-remind.js
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SVITLO_QUEUE: ${{ vars.SVITLO_QUEUE }}
+          LEAD_MINUTES: ${{ vars.LEAD_MINUTES }}
+          SVITLO_TEST: ${{ inputs.test }}
+          SVITLO_SENT_LOG: .svitlo-sent.json
