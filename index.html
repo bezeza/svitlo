@@ -489,8 +489,15 @@ function initTheme(){
     try{ localStorage.setItem("svitlo-queue", state.queue); }catch(x){}
     renderFoot(); render();
   });
-  $("tab0").addEventListener("click", function(){ state.tab = 0; render(); });
-  $("tab1").addEventListener("click", function(){ state.tab = 1; render(); });
+  // вибрана вкладка живе в адресі (#tomorrow), тож оновлення сторінки її не скидає
+  function setTab(t){
+    state.tab = t;
+    try{ history.replaceState(null, "", t ? "#tomorrow" : location.pathname + location.search); }catch(e){}
+    render();
+  }
+  state.tab = location.hash === "#tomorrow" ? 1 : 0;
+  $("tab0").addEventListener("click", function(){ setTab(0); });
+  $("tab1").addEventListener("click", function(){ setTab(1); });
   try{ var c = localStorage.getItem(CACHE_KEY); if(c) state.data = JSON.parse(c); }catch(e){}
   renderFoot(); render(); load();
   setInterval(render, 1000);
