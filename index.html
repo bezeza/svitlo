@@ -3,8 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f4f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" id="themeColor" content="#f4f6f8">
+<script>
+// тема до відмальовки, щоб не блимало: auto | light | dark
+(function(){
+  var pref = "auto";
+  try{ pref = localStorage.getItem("svitlo-theme") || "auto"; }catch(e){}
+  var dark = pref === "dark" || (pref === "auto" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+})();
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Світло">
 <link rel="manifest" href="manifest.webmanifest">
@@ -16,10 +24,9 @@
   --bg:#f4f6f8;--card:#ffffff;--tx:#111827;--mut:#6b7280;--line:#e5e7eb;--track:#e5e7eb;
   --on:#22b573;--off:#ef4444;--maybe:#f59e0b;--seg:#e9edf1;
 }
-@media (prefers-color-scheme: dark){
-  :root{--bg:#0d1117;--card:#161b22;--tx:#f0f3f6;--mut:#8b949e;--line:#232a33;--track:#232a33;--seg:#1c232c;
-        --on:#2fd18a;--off:#ff6b6b;--maybe:#fbbf24}
-}
+:root[data-theme=dark]{--bg:#0d1117;--card:#161b22;--tx:#f0f3f6;--mut:#8b949e;--line:#232a33;--track:#232a33;--seg:#1c232c;
+        --on:#2fd18a;--off:#ff6b6b;--maybe:#fbbf24;color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 body{background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;
   min-height:100vh;max-width:460px;margin:0 auto;
@@ -55,6 +62,13 @@ h1{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .empty{padding:16px 0 14px;color:var(--mut);text-align:center;font-size:15px;border-top:1px solid var(--line)}
 .foot{color:var(--mut);font-size:12px;text-align:center;margin-top:16px;line-height:1.5}
 .err{color:var(--maybe);font-size:13px;text-align:center;margin-top:10px}
+.meta{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:12px 2px 0;font-size:13px;color:var(--mut)}
+.meta b{color:var(--tx);font-weight:600}
+.meta .clock{font-variant-numeric:tabular-nums;white-space:nowrap}
+.stale{margin:10px 0 0;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--maybe) 16%,transparent);color:var(--maybe);font-size:13px;text-align:center}
+.theme{display:grid;grid-template-columns:repeat(3,1fr);background:var(--seg);border-radius:10px;padding:3px;max-width:240px;margin:18px auto 0}
+.theme button{border:0;background:none;color:var(--mut);font-weight:600;font-size:13px;font-family:inherit;padding:8px 0;border-radius:8px;cursor:pointer}
+.theme button[aria-pressed=true]{background:var(--card);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 </style>
 </head>
 <body>
@@ -67,6 +81,11 @@ h1{font-size:20px;font-weight:700;letter-spacing:-.01em}
   <button role="tab" id="tab0" aria-selected="true">Сьогодні</button>
   <button role="tab" id="tab1" aria-selected="false">Завтра</button>
 </div>
+<div class="meta">
+  <span id="gdate"></span>
+  <span class="clock" id="clock"></span>
+</div>
+<div class="stale" id="stale" hidden></div>
 
 <div class="dial" id="dial">
   <svg viewBox="0 0 240 240" id="svg" role="img" aria-label="Графік доби"></svg>
@@ -83,6 +102,11 @@ h1{font-size:20px;font-weight:700;letter-spacing:-.01em}
   <div id="list"></div>
 </div>
 
+<div class="theme" role="group" aria-label="Тема">
+  <button data-theme="auto" aria-pressed="false">Авто</button>
+  <button data-theme="light" aria-pressed="false">День</button>
+  <button data-theme="dark" aria-pressed="false">Ніч</button>
+</div>
 <p class="foot" id="foot"></p>
 <p class="err" id="err" hidden></p>
 
@@ -216,8 +240,28 @@ function renderList(arr, slotNow){
   }).join("");
 }
 
+var dateFmt = new Intl.DateTimeFormat("uk-UA", {timeZone:"UTC", day:"numeric", month:"long"});
+var wdayFmt = new Intl.DateTimeFormat("uk-UA", {timeZone:"UTC", weekday:"long"});
+
+function renderMeta(s){
+  var iso = state.tab === 0 ? s.kp.date : shiftDate(s.kp.date, 1);
+  var d = new Date(iso + "T12:00:00Z");
+  var txt = 'Графік на <b>' + dateFmt.format(d) + '</b>, ' + wdayFmt.format(d);
+  $("gdate").innerHTML = txt;
+  $("clock").textContent = "Київ " + pad(s.kp.h) + ":" + pad(s.kp.m) + ":" + pad(s.kp.s);
+
+  var st = $("stale"), age = null;
+  if(state.data && state.data.lastUpdated){ age = Date.now() - new Date(state.data.lastUpdated).getTime(); }
+  if(age != null && age > 3*3600*1000){
+    var h = Math.floor(age/3600000);
+    st.textContent = "Дані не оновлювались " + h + " год — можуть бути застарілими";
+    st.hidden = false;
+  } else st.hidden = true;
+}
+
 function render(){
   var s = snapshot(), kp = s.kp;
+  renderMeta(s);
   $("tab0").setAttribute("aria-selected", state.tab===0);
   $("tab1").setAttribute("aria-selected", state.tab===1);
 
@@ -281,6 +325,28 @@ function load(){
   });
 }
 
+// ---------- тема ----------
+function initTheme(){
+  var mq = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
+  function pref(){ try{ return localStorage.getItem("svitlo-theme") || "auto"; }catch(e){ return "auto"; } }
+  function apply(){
+    var p = pref(), dark = p === "dark" || (p === "auto" && mq && mq.matches);
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    $("themeColor").setAttribute("content", dark ? "#0d1117" : "#f4f6f8");
+    document.querySelectorAll(".theme button").forEach(function(b){
+      b.setAttribute("aria-pressed", b.getAttribute("data-theme") === p);
+    });
+  }
+  document.querySelectorAll(".theme button").forEach(function(b){
+    b.addEventListener("click", function(){
+      try{ localStorage.setItem("svitlo-theme", b.getAttribute("data-theme")); }catch(e){}
+      apply();
+    });
+  });
+  if(mq && mq.addEventListener) mq.addEventListener("change", apply);
+  apply();
+}
+
 (function init(){
   var sel = $("q");
   QUEUES.forEach(function(q){ var o = document.createElement("option"); o.value = q; o.textContent = "Черга " + q; sel.appendChild(o); });
@@ -292,6 +358,7 @@ function load(){
     try{ localStorage.setItem("svitlo-queue", state.queue); }catch(e){}
     renderFoot(); render();
   });
+  initTheme();
   $("tab0").addEventListener("click", function(){ state.tab = 0; render(); });
   $("tab1").addEventListener("click", function(){ state.tab = 1; render(); });
   try{ var c = localStorage.getItem(CACHE_KEY); if(c) state.data = JSON.parse(c); }catch(e){}
