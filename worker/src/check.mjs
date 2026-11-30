@@ -277,4 +277,26 @@ await handleUpdate({
 }, ctx2);
 assert.strictEqual(JSON.parse(kv2.dump.get("chat:5")).queue, "4.1");
 
+// ---- вигляд графіка ----
+tg.calls.length = 0;
+await handleUpdate({ message: { text: "/vyhlyad", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
+var sp = tg.calls.find(function(c){ return c[0]==="send" && c[1].markup; });
+assert.ok(sp, "picker");
+assert.strictEqual(sp[1].markup.inline_keyboard[0].length, 3);
+assert.ok(sp[1].markup.inline_keyboard[0][0].text.indexOf("✅") === 0);
+tg.calls.length = 0;
+await handleUpdate({ callback_query: { id: "s1", data: "style:ring", from: { id: 1 }, message: { message_id: 90, chat: { id: 5, type: "private" } } } }, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:5")).style, "ring");
+assert.ok(tg.calls.some(function(c){ return c[0]==="edit" && c[1].message_id===90; }));
+assert.ok(tg.calls.some(function(c){ return c[0]==="photo"; }), "preview photo");
+tg.calls.length = 0;
+await handleUpdate({ message: { text: "/vyhlyad стовпчики", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:5")).style, "bars");
+tg.calls.length = 0;
+await handleUpdate({ callback_query: { id: "s2", data: "style:bars", from: { id: 3 }, message: { message_id: 91, chat: { id: -100, type: "supergroup" } } } }, ctx);
+assert.ok(tg.calls.some(function(c){ return c[0]==="ack" && /адмін/.test(c[1].text||""); }));
+assert.notStrictEqual(JSON.parse(kv.dump.get("chat:-100")).style, "bars");
+await handleUpdate({ callback_query: { id: "s3", data: "style:zzz", from: { id: 1 }, message: { message_id: 92, chat: { id: 5, type: "private" } } } }, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:5")).style, "bars");
+
 console.log("worker ok");

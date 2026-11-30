@@ -26,6 +26,7 @@ var COMMANDS = {
   tykho:"quiet", "тихо":"quiet",
   pidsumok:"summary", "підсумок":"summary",
   misce:"place", "місце":"place",
+  vyhlyad:"style", "вигляд":"style", style:"style",
   stop:"stop", "стоп":"stop",
   users:"users", "користувачі":"users",
   broadcast:"broadcast", "розсилка":"broadcast",
@@ -365,6 +366,7 @@ function startText(s){
     "/sohodni — графік на сьогодні",
     "/zavtra — графік на завтра",
     "/cherha — обрати чергу кнопками (або /cherha 6.2)",
+    "/vyhlyad — вигляд графіка: смужки, кружок, стовпчики",
     "/tykho 23-07 — тихі години",
     "/pidsumok — підсумок дня і тиждень",
     "/misce dim — дім, /misce robota — робота",
@@ -443,6 +445,33 @@ function queueKeyboard(current){
 function queuePickText(current, saved){
   if(saved) return "✅ <b>Черга "+html(current)+" збережена</b>\nЗмінити можна кнопками нижче.";
   return "📍 <b>Оберіть свою чергу</b>\nПоточна: "+html(current)+"\nНатисніть кнопку нижче.";
+}
+var STYLES = [
+  { id:"strip", label:"▬ Смужки" },
+  { id:"ring", label:"◔ Кружок" },
+  { id:"bars", label:"▮ Стовпчики" }
+];
+var STYLE_ALIASES = {
+  strip:"strip", "смужки":"strip", "смужка":"strip",
+  ring:"ring", "кружок":"ring", "коло":"ring", "кільце":"ring",
+  bars:"bars", "стовпчики":"bars", "стовпці":"bars"
+};
+function oneStyle(raw){
+  var k = String(raw == null ? "" : raw).trim().toLowerCase();
+  return STYLE_ALIASES[k] || null;
+}
+function styleKeyboard(current){
+  return { inline_keyboard: [STYLES.map(function(st){
+    return { text:(st.id === current ? "✅ " : "") + st.label, callback_data:"style:" + st.id };
+  })] };
+}
+function styleLabel(id){
+  for(var i = 0; i < STYLES.length; i++) if(STYLES[i].id === id) return STYLES[i].label;
+  return STYLES[0].label;
+}
+function stylePickText(current, saved){
+  if(saved) return "✅ <b>Вигляд: "+html(styleLabel(current))+"</b>\nЗмінити можна кнопками нижче.";
+  return "🎨 <b>Оберіть вигляд графіка</b>\nПоточний: "+html(styleLabel(current))+"\nНатисніть кнопку нижче.";
 }
 function keyboard(){
   return {
@@ -545,7 +574,7 @@ module.exports = {
   accessAskText: accessAskText, accessOwnerText: accessOwnerText, usersText: usersText, broadcastText: broadcastText,
   shortHash: shortHash, debugText: debugText,
   captionToday: captionToday, captionTomorrow: captionTomorrow, captionWeek: captionWeek, captionTest: captionTest,
-  keyboard: keyboard, queueKeyboard: queueKeyboard, queuePickText: queuePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
+  keyboard: keyboard, queueKeyboard: queueKeyboard, queuePickText: queuePickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
   parseQuietSpec: parseQuietSpec, parsePlace: parsePlace, parseCommand: parseCommand, mentionedOther: mentionedOther,
   changeAffectsSoon: changeAffectsSoon, weekdayKyiv: weekdayKyiv, weekDays: weekDays, stateEmoji: stateEmoji
 };

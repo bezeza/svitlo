@@ -11,9 +11,7 @@ function paint(st){
   return st === "on" ? ON : st === "off" ? OFF : st === "maybe" ? MAYBE : NONE;
 }
 
-/** Картка доби для editMessageMedia. Підпис українською йде окремо в Telegram. */
-export async function renderScheduleCardPng(opts){
-  var slots = opts.slots || [];
+function mergeRows(slots){
   var rows = [];
   var i = 0;
   while(i < slots.length){
@@ -22,6 +20,109 @@ export async function renderScheduleCardPng(opts){
     rows.push({ a: i, b: j, st: st });
     i = j;
   }
+  return rows;
+}
+function drawRows(cv, rows, x, y0, rowH){
+  rows.forEach(function(r, idx){
+    var y = y0 + idx * rowH;
+    drawText(cv, T.hhmm(r.a) + "-" + T.hhmm(r.b), x, y, 2, INK);
+    cv.fill(x + 168, y, 72, 14, paint(r.st));
+  });
+}
+
+/** Картка доби для editMessageMedia. Підпис українською йде окремо в Telegram. */
+export async function renderScheduleCardPng(opts){
+  if(opts.style === "ring") return renderRing(opts);
+  if(opts.style === "bars") return renderBars(opts);
+  return renderStrip(opts);
+}
+
+async function renderRing(opts){
+  var slots = opts.slots || [];
+  var rows = mergeRows(slots);
+  var rowH = 26;
+  var W = 760, H = Math.max(380, 40 + rows.length * rowH + 20);
+  var cv = createCanvas(W, H);
+  cv.fill(0, 0, W, H, BG);
+  var cx = 200, cy = 190, R = 150, r = 94;
+  var TAU = Math.PI * 2;
+  var n = Math.max(slots.length, 1);
+  for(var y = cy - R; y <= cy + R; y++){
+    for(var x = cx - R; x <= cx + R; x++){
+      var dx = x - cx + 0.5, dy = y - cy + 0.5;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if(d > R || d < r) continue;
+      var a = Math.atan2(dx, -dy);
+      if(a < 0) a += TAU;
+      var pos = a / TAU * n;
+      var idx = Math.min(n - 1, Math.floor(pos));
+      var frac = pos - idx;
+      if(frac < 0.07 || frac > 0.93) continue;
+      cv.fill(x, y, 1, 1, paint(slots[idx]));
+    }
+  }
+  for(var h = 0; h < 24; h += 3){
+    var ang = h / 24 * TAU;
+    var lab = (h < 10 ? "0" : "") + h;
+    var lr = R + 18;
+    var lx = cx + Math.sin(ang) * lr - textWidth(lab, 2) / 2;
+    var ly = cy - Math.cos(ang) * lr - 7;
+    drawText(cv, lab, Math.round(lx), Math.round(ly), 2, h % 6 === 0 ? INK : MUTED);
+  }
+  if(opts.nowFrac != null){
+    var na = opts.nowFrac * TAU;
+    for(var t = r - 8; t <= R + 6; t += 0.5){
+      cv.fill(Math.round(cx + Math.sin(na) * t) - 1, Math.round(cy - Math.cos(na) * t) - 1, 3, 3, MARK);
+    }
+  }
+  var queue = String(opts.queue || "").replace(/[^\d.]/g, "");
+  var date = String(opts.date || "").replace(/[^\d.]/g, "");
+  if(queue) drawText(cv, queue, cx - Math.round(textWidth(queue, 4) / 2), cy - 24, 4, INK);
+  if(date) drawText(cv, date, cx - Math.round(textWidth(date, 2) / 2), cy + 18, 2, MUTED);
+  drawRows(cv, rows, 400, 40, rowH);
+  return encodePng(cv);
+}
+
+async function renderBars(opts){
+  var slots = opts.slots || [];
+  var rows = mergeRows(slots);
+  var rowH = 26;
+  var W = 760, pad = 28, inner = W - pad * 2;
+  var top = 96, chartH = 150, base = top + chartH;
+  var H = base + 60 + rows.length * rowH + 20;
+  var cv = createCanvas(W, H);
+  cv.fill(0, 0, W, H, BG);
+  var queue = String(opts.queue || "").replace(/[^\d.]/g, "");
+  if(queue) drawText(cv, queue, pad, 24, 4, INK);
+  var date = String(opts.date || "").replace(/[^\d.]/g, "");
+  if(date) drawText(cv, date, pad, 62, 2, MUTED);
+  var colW = inner / 24, barW = Math.floor(colW) - 6;
+  for(var h = 0; h < 24; h++){
+    var x = Math.round(pad + h * colW + 3);
+    cv.fill(x, top, barW, chartH, NONE);
+    var off = 0, may = 0, on = 0;
+    for(var k = 0; k < 2; k++){
+      var st = slots[h * 2 + k];
+      if(st === "off") off++; else if(st === "maybe") may++; else if(st === "on") on++;
+    }
+    var offH = Math.round(chartH * off / 2);
+    var mayH = Math.round(chartH * may / 2);
+    if(offH) cv.fill(x, base - offH, barW, offH, OFF);
+    if(mayH) cv.fill(x, base - offH - mayH, barW, mayH, MAYBE);
+    if(on === 2) cv.fill(x, base - 5, barW, 5, ON);
+    var lab = (h < 10 ? "0" : "") + h;
+    drawText(cv, lab, Math.round(pad + (h + 0.5) * colW - textWidth(lab, 2) / 2), base + 10, 2, h % 6 === 0 ? INK : MUTED);
+  }
+  if(opts.nowFrac != null){
+    cv.fill(Math.round(pad + opts.nowFrac * inner) - 1, top - 8, 3, chartH + 16, MARK);
+  }
+  drawRows(cv, rows, pad, base + 44, rowH);
+  return encodePng(cv);
+}
+
+async function renderStrip(opts){
+  var slots = opts.slots || [];
+  var rows = mergeRows(slots);
   var W = 760, pad = 28, rowH = 26;
   var H = 180 + rows.length * rowH;
   var cv = createCanvas(W, H);

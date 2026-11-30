@@ -229,6 +229,7 @@ function cardOpts(kind, date, slots, kp, settings){
     queue: settings.queue,
     date: T.shortDate(date),
     slots: slots,
+    style: settings.style || "strip",
     nowFrac: today ? (kp.h * 3600 + kp.m * 60 + kp.s) / 86400 : null
   };
 }
@@ -293,6 +294,34 @@ async function handleQueuePick(ctx, cq, q){
     });
   }
 }
+async function handleStylePick(ctx, cq, id){
+  var chat = cq.message && cq.message.chat;
+  var from = cq.from || {};
+  if(!chat || !T.oneStyle(id)){ await ctx.tg.answerCallback({ id: cq.id }); return; }
+  if(!(await isGroupAdmin(ctx, chat, from))){
+    await ctx.tg.answerCallback({ id: cq.id, text: "Вигляд змінює лише адмін чату" });
+    return;
+  }
+  var row = await gate(ctx, chat, from);
+  if(!row){ await ctx.tg.answerCallback({ id: cq.id }); return; }
+  row.style = T.oneStyle(id);
+  await saveChat(ctx.env, chat.id, row);
+  await ctx.tg.answerCallback({ id: cq.id, text: "Готово" });
+  if(cq.message.message_id != null){
+    await ctx.tg.editMessage({
+      chat: chat.id,
+      message_id: cq.message.message_id,
+      text: T.stylePickText(row.style, true),
+      markup: T.styleKeyboard(row.style)
+    });
+  }
+  await sendPreview(ctx, chat.id, row);
+}
+async function sendPreview(ctx, chatId, row){
+  var kp = T.kyivParts(ctx.now || new Date());
+  var slots = T.daysForQueue(await scheduleOf(ctx), row.queue)[kp.date] || null;
+  await sendDayPhoto(ctx, chatId, row, "today", kp.date, slots, kp);
+}
 async function askQueue(ctx, chatId, row){
   await ctx.tg.sendMessage({ chat: chatId, text: T.queuePickText(row.queue), markup: T.queueKeyboard(row.queue) });
 }
@@ -334,6 +363,11 @@ export async function handleUpdate(update, ctx){
       await ctx.tg.sendMessage({ chat: cid, text: (ok ? "🟢 " : "🔴 ") + "Чат " + target, markup: false });
       return;
     }
+    var spick = data.match(/^style:(strip|ring|bars)$/);
+    if(spick){
+      await handleStylePick(ctx, cq, spick[1]);
+      return;
+    }
     var pick = data.match(/^queue:(\d\.\d)$/);
     if(pick){
       await handleQueuePick(ctx, cq, pick[1]);
@@ -365,7 +399,7 @@ export async function handleUpdate(update, ctx){
     await ctx.tg.sendMessage({ chat: chat.id, text: "Команда невідома. Надішліть /start." });
     return;
   }
-  var setting = parsed.cmd === "queue" || parsed.cmd === "quiet" || parsed.cmd === "place" || parsed.cmd === "start" || parsed.cmd === "stop";
+  var setting = parsed.cmd === "queue" || parsed.cmd === "quiet" || parsed.cmd === "place" || parsed.cmd === "style" || parsed.cmd === "start" || parsed.cmd === "stop";
   if(setting && !(await isGroupAdmin(ctx, chat, from))){
     await ctx.tg.sendMessage({ chat: chat.id, text: deny() });
     return;
@@ -431,6 +465,29 @@ export async function handleUpdate(update, ctx){
       else await ctx.tg.sendMessage({ chat: chat.id, text: known && known.status === "pending" ? T.accessAskText() : "Надішліть /start, щоб отримувати графік." });
       return;
     }
+  }
+  if(parsed.cmd === "style"){
+    var srow = await loadChat(ctx.env, chat.id);
+    if(!srow && (isOwner(ctx.env, chat.id, from.id) || accessMode(ctx.env) === "open")) srow = defaults(ctx.env);
+    if(!srow || !subscribed(srow) && !isOwner(ctx.env, chat.id, from.id)){
+      await requestAccess(ctx, chat, from);
+      return;
+    }
+    if(isOwner(ctx.env, chat.id, from.id) || accessMode(ctx.env) === "open"){
+      srow.status = "active";
+      srow.approved = true;
+    }
+    var want = parsed.arg ? T.oneStyle(parsed.arg) : null;
+    if(want){
+      srow.style = want;
+      await saveChat(ctx.env, chat.id, srow);
+      await ctx.tg.sendMessage({ chat: chat.id, text: T.stylePickText(want, true), markup: T.styleKeyboard(want) });
+      await sendPreview(ctx, chat.id, srow);
+    } else {
+      await saveChat(ctx.env, chat.id, srow);
+      await ctx.tg.sendMessage({ chat: chat.id, text: T.stylePickText(srow.style || "strip"), markup: T.styleKeyboard(srow.style || "strip") });
+    }
+    return;
   }
   if(parsed.cmd === "queue" || parsed.cmd === "quiet" || parsed.cmd === "place"){
     var row = await loadChat(ctx.env, chat.id);
