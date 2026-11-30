@@ -464,13 +464,17 @@ export async function handleUpdate(update, ctx){
     await ctx.tg.sendMessage({ chat: chat.id, text: deny() });
     return;
   }
-  if(parsed.cmd === "users" || parsed.cmd === "broadcast" || parsed.cmd === "debug" || parsed.cmd === "revoke" || parsed.cmd === "unrevoke"){
+  if(parsed.cmd === "users" || parsed.cmd === "broadcast" || parsed.cmd === "debug" || parsed.cmd === "revoke" || parsed.cmd === "unrevoke" || parsed.cmd === "poe"){
     if(!isOwner(ctx.env, chat.id, from.id)){
       await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ Лише власник." });
       return;
     }
     if(parsed.cmd === "debug"){
       await ctx.tg.sendMessage({ chat: chat.id, text: await debugReport(ctx, chat.id), markup: false });
+      return;
+    }
+    if(parsed.cmd === "poe"){
+      await ctx.tg.sendMessage({ chat: chat.id, text: await poeProbe(ctx), markup: false });
       return;
     }
     if(parsed.cmd === "revoke" || parsed.cmd === "unrevoke"){
@@ -778,6 +782,33 @@ async function syncPhoto(ctx, chatId, settings, kind, date, slots, kp){
   return 1;
 }
 
+async function poeProbe(ctx){
+  var kp = T.kyivParts(ctx.now || new Date());
+  var d = kp.date.split("-");
+  var dateIn = d[2] + "-" + d[1] + "-" + d[0];
+  var started = Date.now();
+  try {
+    var ac = new AbortController();
+    var timer = setTimeout(function(){ ac.abort(); }, 15000);
+    var res = await fetch("https://www.poe.pl.ua/customs/newgpv-info.php", {
+      method: "POST",
+      signal: ac.signal,
+      headers: {
+        "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+        "x-requested-with": "XMLHttpRequest",
+        "referer": "https://www.poe.pl.ua/disconnection/power-outages/",
+        "user-agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
+      },
+      body: "seldate=" + encodeURIComponent(JSON.stringify({ date_in: dateIn }))
+    });
+    var body = await res.text();
+    clearTimeout(timer);
+    var head = body.replace(/\s+/g, " ").slice(0, 700);
+    return "🔎 poe.pl.ua " + dateIn + "\nHTTP " + res.status + " · " + body.length + " символів · " + (Date.now() - started) + " мс\nтаблиця: " + (body.indexOf("turnoff-scheduleui-table") >= 0 ? "є" : "немає") + "\n\n" + T.html(head);
+  } catch(e){
+    return "🔎 poe.pl.ua " + dateIn + "\n❌ " + T.html(String(e && e.message || e)) + " · " + (Date.now() - started) + " мс";
+  }
+}
 async function debugReport(ctx, chatId){
   var env = ctx.env;
   var meta = {};
