@@ -10,6 +10,9 @@
   try{ pref = localStorage.getItem("svitlo-theme") || "auto"; }catch(e){}
   var dark = pref === "dark" || (pref === "auto" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  var pal = "default";
+  try{ pal = localStorage.getItem("svitlo-palette") || "default"; }catch(e){}
+  document.documentElement.setAttribute("data-palette", pal);
 })();
 </script>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -28,6 +31,24 @@
   --on:#3ddc84;--off:#ff6b6b;--maybe:#fbbf24;--seg:#1c232c;color-scheme:dark;
 }
 :root[data-theme=light]{color-scheme:light}
+/* палітри: кольори поверх режиму день/ніч */
+:root[data-palette=ocean][data-theme=light]{--bg:#eef5fb;--card:#fff;--seg:#e1edf7;--line:#d5e3f0;--track:#d5e3f0;--on:#0f9f8f;--off:#dd4b5a;--maybe:#d98a1c}
+:root[data-palette=ocean][data-theme=dark]{--bg:#0a1622;--card:#0f2132;--seg:#132a3f;--line:#1e3a52;--track:#17304a;--on:#2dd4bf;--off:#ff7a85;--maybe:#fbbf24}
+:root[data-palette=forest][data-theme=light]{--bg:#f1f6f1;--card:#fff;--seg:#e3ede3;--line:#d6e4d6;--track:#d6e4d6;--on:#2e9d4f;--off:#d9534f;--maybe:#c98a12}
+:root[data-palette=forest][data-theme=dark]{--bg:#0c140f;--card:#121d15;--seg:#17261b;--line:#24382a;--track:#1b2c20;--on:#4ade80;--off:#f87171;--maybe:#facc15}
+:root[data-palette=sunset][data-theme=light]{--bg:#fbf4ee;--card:#fff;--seg:#f4e8dd;--line:#ead9ca;--track:#ead9ca;--on:#2f9e6b;--off:#d6454a;--maybe:#d97706}
+:root[data-palette=sunset][data-theme=dark]{--bg:#17110f;--card:#211815;--seg:#2a1f1b;--line:#3b2c26;--track:#2e231f;--on:#4ade80;--off:#ff6b6b;--maybe:#fbbf24}
+/* для дальтоніків: синій / оранжевий замість зеленого / червоного */
+:root[data-palette=access][data-theme=light]{--on:#0072b2;--off:#d55e00;--maybe:#a67c00}
+:root[data-palette=access][data-theme=dark]{--on:#56b4e9;--off:#ff8a3d;--maybe:#f0e442}
+:root[data-palette=amoled][data-theme=dark]{--bg:#000;--card:#0b0b0b;--seg:#151515;--line:#262626;--track:#1a1a1a}
+.pal{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 12px;margin:14px auto 0;max-width:340px}
+.pal button{display:flex;flex-direction:column;align-items:center;gap:5px;width:64px;border:0;background:none;color:var(--mut);font-weight:600;font-size:11px;line-height:1.15;font-family:inherit;cursor:pointer;padding:0}
+.pal i{display:block;width:38px;height:38px;border-radius:50%;border:2px solid var(--line);
+  background:conic-gradient(from 30deg,var(--s1) 0 33%,var(--s2) 0 66%,var(--s3) 0)}
+.pal button[aria-pressed=true]{color:var(--tx)}
+.pal button[aria-pressed=true] i{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--tx)}
+.palhint{text-align:center;color:var(--mut);font-size:12px;margin-top:8px;min-height:1em}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 body{background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;
   min-height:100vh;max-width:460px;margin:0 auto;
@@ -239,6 +260,8 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
   <button type="button" data-theme="light" aria-pressed="false">День</button>
   <button type="button" data-theme="dark" aria-pressed="false">Ніч</button>
 </div>
+<div class="pal" role="group" aria-label="Колірна схема" id="pal"></div>
+<p class="palhint" id="palhint"></p>
 <p class="foot" id="foot"></p>
 
 <script>
@@ -645,22 +668,45 @@ function load(){
     renderFoot(); render();
   });
 }
+var PALETTES=[
+  {id:"default",name:"Стандарт",c:["#1f9d63","#dc3b3b","#d97706"]},
+  {id:"ocean",name:"Океан",c:["#0f9f8f","#dd4b5a","#d98a1c"]},
+  {id:"forest",name:"Ліс",c:["#2e9d4f","#d9534f","#c98a12"]},
+  {id:"sunset",name:"Захід",c:["#2f9e6b","#d6454a","#d97706"]},
+  {id:"access",name:"Для дальтоніків",c:["#0072b2","#d55e00","#f0c000"]},
+  {id:"amoled",name:"AMOLED",c:["#3ddc84","#ff6b6b","#fbbf24"]}
+];
 function initTheme(){
   var mq=window.matchMedia?matchMedia("(prefers-color-scheme: dark)"):null;
-  function pref(){ try{ return localStorage.getItem("svitlo-theme")||"auto"; }catch(e){ return "auto"; } }
+  function get(k,d){ try{ return localStorage.getItem(k)||d; }catch(e){ return d; } }
+  function set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+  var palBox=$("pal");
+  PALETTES.forEach(function(p){
+    var b=document.createElement("button");
+    b.type="button"; b.setAttribute("data-palette",p.id); b.setAttribute("aria-pressed","false");
+    b.innerHTML='<i style="--s1:'+p.c[0]+';--s2:'+p.c[1]+';--s3:'+p.c[2]+'"></i><span>'+p.name+'</span>';
+    b.addEventListener("click", function(){ set("svitlo-palette",p.id); apply(); });
+    palBox.appendChild(b);
+  });
   function apply(){
-    var p=pref(), dark=p==="dark"||(p==="auto"&&mq&&mq.matches);
-    document.documentElement.setAttribute("data-theme", dark?"dark":"light");
-    $("themeColor").setAttribute("content", dark?"#0d1117":"#f4f6f8");
+    var p=get("svitlo-theme","auto"), dark=p==="dark"||(p==="auto"&&mq&&mq.matches);
+    var pal=get("svitlo-palette","default");
+    if(!PALETTES.some(function(x){return x.id===pal;})) pal="default";
+    var root=document.documentElement;
+    root.setAttribute("data-theme", dark?"dark":"light");
+    root.setAttribute("data-palette", pal);
+    var bg=getComputedStyle(root).getPropertyValue("--bg").trim();
+    if(bg) $("themeColor").setAttribute("content", bg);
     document.querySelectorAll(".theme button").forEach(function(b){
       b.setAttribute("aria-pressed", b.getAttribute("data-theme")===p);
     });
+    document.querySelectorAll(".pal button").forEach(function(b){
+      b.setAttribute("aria-pressed", b.getAttribute("data-palette")===pal);
+    });
+    $("palhint").textContent = (pal==="amoled"&&!dark) ? "AMOLED працює лише вночі: ввімкни режим «Ніч»" : "";
   }
   document.querySelectorAll(".theme button").forEach(function(b){
-    b.addEventListener("click", function(){
-      try{ localStorage.setItem("svitlo-theme", b.getAttribute("data-theme")); }catch(e){}
-      apply();
-    });
+    b.addEventListener("click", function(){ set("svitlo-theme", b.getAttribute("data-theme")); apply(); });
   });
   if(mq&&mq.addEventListener) mq.addEventListener("change", apply);
   apply();
