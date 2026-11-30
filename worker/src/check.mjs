@@ -299,4 +299,19 @@ assert.notStrictEqual(JSON.parse(kv.dump.get("chat:-100")).style, "bars");
 await handleUpdate({ callback_query: { id: "s3", data: "style:zzz", from: { id: 1 }, message: { message_id: 92, chat: { id: 5, type: "private" } } } }, ctx);
 assert.strictEqual(JSON.parse(kv.dump.get("chat:5")).style, "bars");
 
+// ---- відключення доступу ----
+kv.dump.set("chat:55", JSON.stringify({ queue:"6.2", quiet:"23:00-07:00", place:"", status:"active", approved:true, messages:{} }));
+tg.calls.length = 0;
+await handleUpdate({ message: { text: "/vidkliuchyty 55", chat: { id: 77, type: "private" }, from: { id: 3 } } }, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:55")).blocked, undefined, "не власник не може");
+await handleUpdate({ message: { text: "/vidkliuchyty 55", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
+var blk = JSON.parse(kv.dump.get("chat:55"));
+assert.strictEqual(blk.blocked, true); assert.strictEqual(blk.status, "denied");
+tg.calls.length = 0;
+await handleUpdate({ message: { text: "/start", chat: { id: 55, type: "private" }, from: { id: 55 } } }, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:55")).status, "denied", "/start не повертає доступ");
+assert.ok(tg.calls.some(function(c){ return c[0]==="send" && /вимкнено/.test(c[1].text); }));
+await handleUpdate({ message: { text: "/vidnovyty 55", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:55")).status, "active");
+
 console.log("worker ok");

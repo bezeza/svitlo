@@ -215,6 +215,10 @@ async function requestAccess(ctx, chat, from){
 async function gate(ctx, chat, from){
   if(isOwner(ctx.env, chat.id, from && from.id)) return touchOwner(ctx, chat, from);
   var row = await loadChat(ctx.env, chat.id);
+  if(row && row.blocked){
+    await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ Доступ вимкнено власником.", markup: false });
+    return null;
+  }
   if(subscribed(row) && (accessMode(ctx.env) === "open" || row.approved || row.approved == null && row.status !== "pending")) return row;
   if(row && row.status === "pending"){
     await ctx.tg.sendMessage({ chat: chat.id, text: T.accessAskText() });
@@ -327,7 +331,7 @@ async function askQueue(ctx, chatId, row){
 }
 function startReply(row, env, chatId){
   var text = T.startText(row);
-  if(isOwner(env, chatId)) text += "\n/users — список\n/broadcast текст — розсилка\n/debug — остання перевірка";
+  if(isOwner(env, chatId)) text += "\n/users — список\n/vidkliuchyty ID — вимкнути доступ\n/vidnovyty ID — повернути доступ\n/broadcast текст — розсилка\n/debug — остання перевірка";
   return text;
 }
 
@@ -404,13 +408,30 @@ export async function handleUpdate(update, ctx){
     await ctx.tg.sendMessage({ chat: chat.id, text: deny() });
     return;
   }
-  if(parsed.cmd === "users" || parsed.cmd === "broadcast" || parsed.cmd === "debug"){
+  if(parsed.cmd === "users" || parsed.cmd === "broadcast" || parsed.cmd === "debug" || parsed.cmd === "revoke" || parsed.cmd === "unrevoke"){
     if(!isOwner(ctx.env, chat.id, from.id)){
       await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ Лише власник." });
       return;
     }
     if(parsed.cmd === "debug"){
       await ctx.tg.sendMessage({ chat: chat.id, text: await debugReport(ctx, chat.id), markup: false });
+      return;
+    }
+    if(parsed.cmd === "revoke" || parsed.cmd === "unrevoke"){
+      var tid = String(parsed.arg || "").trim();
+      var trow = /^-?\d+$/.test(tid) ? await loadChat(ctx.env, tid) : null;
+      if(!trow){
+        await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ /" + (parsed.cmd === "revoke" ? "vidkliuchyty" : "vidnovyty") + " ID_чату (ID дивіться в /users)", markup: false });
+        return;
+      }
+      if(parsed.cmd === "revoke"){
+        trow.status = "denied"; trow.approved = false; trow.blocked = true;
+      } else {
+        trow.status = "active"; trow.approved = true; trow.blocked = false;
+      }
+      await saveChat(ctx.env, tid, trow);
+      await ctx.tg.sendMessage({ chat: tid, text: parsed.cmd === "revoke" ? "❗️ Доступ вимкнено власником." : "🟢 Доступ відновлено. Надішліть /start.", markup: false });
+      await ctx.tg.sendMessage({ chat: chat.id, text: (parsed.cmd === "revoke" ? "🔴 Вимкнено: " : "🟢 Відновлено: ") + tid, markup: false });
       return;
     }
     if(parsed.cmd === "users"){
@@ -445,6 +466,10 @@ export async function handleUpdate(update, ctx){
     var cur = (await loadChat(ctx.env, chat.id)) || defaults(ctx.env);
     cur.type = chat.type;
     cur.title = chat.title || "";
+    if(cur.blocked && !isOwner(ctx.env, chat.id, from.id)){
+      await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ Доступ вимкнено власником.", markup: false });
+      return;
+    }
     if(from.first_name) cur.name = from.first_name;
     if(isOwner(ctx.env, chat.id, from.id) || accessMode(ctx.env) === "open" || cur.approved){
       cur.status = "active";
@@ -468,6 +493,10 @@ export async function handleUpdate(update, ctx){
   }
   if(parsed.cmd === "style"){
     var srow = await loadChat(ctx.env, chat.id);
+    if(srow && srow.blocked && !isOwner(ctx.env, chat.id, from.id)){
+      await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ Доступ вимкнено власником.", markup: false });
+      return;
+    }
     if(!srow && (isOwner(ctx.env, chat.id, from.id) || accessMode(ctx.env) === "open")) srow = defaults(ctx.env);
     if(!srow || !subscribed(srow) && !isOwner(ctx.env, chat.id, from.id)){
       await requestAccess(ctx, chat, from);
@@ -491,6 +520,10 @@ export async function handleUpdate(update, ctx){
   }
   if(parsed.cmd === "queue" || parsed.cmd === "quiet" || parsed.cmd === "place"){
     var row = await loadChat(ctx.env, chat.id);
+    if(row && row.blocked && !isOwner(ctx.env, chat.id, from.id)){
+      await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ Доступ вимкнено власником.", markup: false });
+      return;
+    }
     if(!row && (isOwner(ctx.env, chat.id, from.id) || accessMode(ctx.env) === "open")) row = defaults(ctx.env);
     if(!row || !subscribed(row) && !isOwner(ctx.env, chat.id, from.id)){
       await requestAccess(ctx, chat, from);

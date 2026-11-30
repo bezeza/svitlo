@@ -29,6 +29,8 @@ var COMMANDS = {
   vyhlyad:"style", "вигляд":"style", style:"style",
   stop:"stop", "стоп":"stop",
   users:"users", "користувачі":"users",
+  vidkliuchyty:"revoke", revoke:"revoke", "відключити":"revoke",
+  vidnovyty:"unrevoke", unrevoke:"unrevoke", "відновити":"unrevoke",
   broadcast:"broadcast", "розсилка":"broadcast",
   debug:"debug"
 };
