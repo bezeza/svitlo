@@ -66,6 +66,28 @@ h1{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .meta b{color:var(--tx);font-weight:600}
 .meta .clock{font-variant-numeric:tabular-nums;white-space:nowrap}
 .stale{margin:10px 0 0;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--maybe) 16%,transparent);color:var(--maybe);font-size:13px;text-align:center}
+
+.gridcard{margin-top:14px;padding:14px 14px 12px}
+.gtitle{display:flex;justify-content:space-between;color:var(--mut);font-size:13px;margin-bottom:10px}
+.gtitle b{color:var(--tx);font-weight:600}
+.gwrap{position:relative}
+.gr{display:flex;align-items:center;gap:8px;margin-bottom:3px;cursor:pointer}
+.gl{width:26px;flex:none;font-size:12px;font-weight:600;color:var(--mut);font-variant-numeric:tabular-nums}
+.gc{flex:1;display:grid;grid-template-columns:repeat(48,1fr);height:15px;border-radius:4px;overflow:hidden;background:var(--seg)}
+.gc i{display:block}
+.gc .o{background:var(--qc)}
+.gc .m{background:color-mix(in srgb,var(--qc) 38%,transparent)}
+.gc .n{background:repeating-linear-gradient(45deg,transparent 0 3px,var(--line) 3px 4px)}
+.gr.sel .gl{color:var(--tx)}
+.gr.sel .gc{box-shadow:0 0 0 2px var(--tx)}
+.gr.dim{opacity:.55}
+.gr.sel.dim{opacity:1}
+.gax{display:flex;gap:8px;margin-bottom:5px}
+.gax span.sp{width:26px;flex:none}
+.gax div{flex:1;display:flex;justify-content:space-between;font-size:10px;color:var(--mut);font-variant-numeric:tabular-nums}
+.gnow{position:absolute;top:14px;bottom:0;width:2px;margin-left:-1px;background:var(--tx);border-radius:1px;pointer-events:none;opacity:.85}
+.gsep{height:6px}
+.row .n{display:block;font-weight:400;font-size:12px;color:var(--mut);margin-top:1px}
 .theme{display:grid;grid-template-columns:repeat(3,1fr);background:var(--seg);border-radius:10px;padding:3px;max-width:240px;margin:18px auto 0}
 .theme button{border:0;background:none;color:var(--mut);font-weight:600;font-size:13px;font-family:inherit;padding:8px 0;border-radius:8px;cursor:pointer}
 .theme button[aria-pressed=true]{background:var(--card);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -100,6 +122,11 @@ h1{font-size:20px;font-weight:700;letter-spacing:-.01em}
 <div class="card">
   <div class="sum" id="sum"></div>
   <div id="list"></div>
+</div>
+
+<div class="card gridcard">
+  <div class="gtitle" id="gtitle"></div>
+  <div class="gwrap" id="grid"></div>
 </div>
 
 <div class="theme" role="group" aria-label="Тема">
@@ -219,25 +246,75 @@ function renderCenter(cls, lab, big, sub){
   c.innerHTML = '<div class="lab">'+lab+'</div><div class="big">'+big+'</div><div class="sub">'+sub+'</div>';
 }
 
+function outageWindows(arr){
+  // відключення + «можливо» одним вікном, як в офіційному графіку
+  var res = [], i = 0;
+  while(i < 48){
+    if(arr[i] === "off" || arr[i] === "maybe"){
+      var j = i, offN = 0, mayN = 0;
+      while(j < 48 && (arr[j] === "off" || arr[j] === "maybe")){ if(arr[j]==="off") offN++; else mayN++; j++; }
+      res.push({a:i, b:j, off:offN, maybe:mayN}); i = j;
+    } else i++;
+  }
+  return res;
+}
+
 function renderList(arr, slotNow){
   var el = $("list"), sum = $("sum");
   if(!arr){
     sum.innerHTML = ""; el.innerHTML = '<div class="empty">Графік ще не опублікований</div>'; return;
   }
-  var off = windows(arr,"off"), maybe = windows(arr,"maybe");
-  var offSlots = off.reduce(function(a,w){return a+w[1]-w[0];},0);
-  sum.innerHTML = '<span>Без світла</span><b>'+(offSlots ? dur(offSlots) : "—")+'</b>';
-  var rows = off.concat(maybe).sort(function(a,b){return a[0]-b[0];});
-  if(!rows.length){ el.innerHTML = '<div class="empty">Відключень не заплановано</div>'; return; }
-  el.innerHTML = rows.map(function(w){
-    var c = w[2]==="off" ? "var(--off)" : "var(--maybe)";
-    var past = slotNow != null && w[1] <= slotNow;
-    var cur = slotNow != null && w[0] <= slotNow && slotNow < w[1];
+  var wins = outageWindows(arr);
+  var offSlots = wins.reduce(function(x,w){return x+w.off;},0);
+  var maySlots = wins.reduce(function(x,w){return x+w.maybe;},0);
+  sum.innerHTML = '<span>Без світла</span><span><b>'+(offSlots ? dur(offSlots) : "—")+'</b>'+
+    (maySlots ? ' · ще '+dur(maySlots)+' можливо' : '')+'</span>';
+  if(!wins.length){ el.innerHTML = '<div class="empty">Відключень не заплановано</div>'; return; }
+  el.innerHTML = wins.map(function(w){
+    var c = w.off ? "var(--off)" : "var(--maybe)";
+    var past = slotNow != null && w.b <= slotNow;
+    var cur = slotNow != null && w.a <= slotNow && slotNow < w.b;
+    var note = w.maybe ? '<span class="n">з них можливо ' + dur(w.maybe) + '</span>' : '';
     return '<div class="row'+(past?" past":"")+'" style="--c:'+c+'"><i></i>'+
-      '<span class="t">'+hhmm(w[0])+' – '+(w[1]===48?"24:00":hhmm(w[1]))+'</span>'+
+      '<span class="t">'+hhmm(w.a)+' – '+(w.b===48?"24:00":hhmm(w.b))+note+'</span>'+
       (cur?'<span class="tag">зараз</span>':"")+
-      '<span class="d">'+(w[2]==="maybe"?"можливо · ":"")+dur(w[1]-w[0])+'</span></div>';
+      '<span class="d">'+dur(w.b-w.a)+'</span></div>';
   }).join("");
+}
+
+// ---------- таблиця «Усі черги» ----------
+var GROUP_COLORS = ["#facc15","#4ade80","#fb923c","#60a5fa","#f87171","#c084fc"];
+var gridKey = "";
+function renderGrid(s){
+  var el = $("grid");
+  if(!state.data){ el.innerHTML = ""; $("gtitle").innerHTML = ""; return; }
+  var iso = state.tab === 0 ? s.kp.date : shiftDate(s.kp.date, 1);
+  var key = [state.queue, state.tab, iso, state.data.lastUpdated, state.tab===0 ? Math.floor((s.kp.h*60+s.kp.m)/5) : 0].join("|");
+  if(key === gridKey) return;
+  gridKey = key;
+  var d = new Date(iso + "T12:00:00Z");
+  $("gtitle").innerHTML = '<span>Усі черги</span><b>'+dateFmt.format(d)+'</b>';
+  var html = '<div class="gax"><span class="sp"></span><div><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>';
+  var any = false;
+  QUEUES.forEach(function(q, idx){
+    var arr = daysForQueue(state.data, q)[iso];
+    var g = Math.floor(idx/2);
+    var sel = q === state.queue;
+    var cells = "";
+    for(var i=0;i<48;i++){
+      var v = arr ? arr[i] : "none";
+      cells += '<i class="'+(v==="off"?"o":v==="maybe"?"m":v==="none"?"n":"")+'"></i>';
+    }
+    if(arr) any = true;
+    html += '<div class="gr'+(sel?" sel":"")+'" data-q="'+q+'" style="--qc:'+GROUP_COLORS[g]+'">'+
+      '<span class="gl">'+q+'</span><div class="gc">'+cells+'</div></div>';
+    if(idx%2===1 && idx<11) html += '<div class="gsep"></div>';
+  });
+  if(state.tab === 0){
+    var f = (s.kp.h*3600 + s.kp.m*60 + s.kp.s)/86400;
+    html += '<div class="gnow" style="left:calc(34px + (100% - 34px) * '+f.toFixed(4)+')"></div>';
+  }
+  el.innerHTML = any ? html : '<div class="empty" style="border:0">Графік ще не опублікований</div>';
 }
 
 var dateFmt = new Intl.DateTimeFormat("uk-UA", {timeZone:"UTC", day:"numeric", month:"long"});
@@ -262,6 +339,7 @@ function renderMeta(s){
 function render(){
   var s = snapshot(), kp = s.kp;
   renderMeta(s);
+  renderGrid(s);
   $("tab0").setAttribute("aria-selected", state.tab===0);
   $("tab1").setAttribute("aria-selected", state.tab===1);
 
@@ -354,11 +432,18 @@ function initTheme(){
   if(QUEUES.indexOf(state.queue) < 0) state.queue = DEFAULT_Q;
   sel.value = state.queue;
   sel.addEventListener("change", function(){
-    state.queue = sel.value;
+    state.queue = sel.value; gridKey = "";
     try{ localStorage.setItem("svitlo-queue", state.queue); }catch(e){}
     renderFoot(); render();
   });
   initTheme();
+  $("grid").addEventListener("click", function(e){
+    var r = e.target.closest ? e.target.closest(".gr") : null;
+    if(!r) return;
+    state.queue = r.getAttribute("data-q"); sel.value = state.queue; gridKey = "";
+    try{ localStorage.setItem("svitlo-queue", state.queue); }catch(x){}
+    renderFoot(); render();
+  });
   $("tab0").addEventListener("click", function(){ state.tab = 0; render(); });
   $("tab1").addEventListener("click", function(){ state.tab = 1; render(); });
   try{ var c = localStorage.getItem(CACHE_KEY); if(c) state.data = JSON.parse(c); }catch(e){}
