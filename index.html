@@ -43,8 +43,13 @@ h1{font-size:22px;font-weight:750;letter-spacing:-.02em;line-height:1}
 .q:after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;border-right:2px solid var(--mut);
   border-bottom:2px solid var(--mut);transform:translateY(-70%) rotate(45deg);pointer-events:none}
 .hero{margin:4px 0 12px}
+.hero-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
 .hero-k{font-size:15px;font-weight:650;color:var(--mut)}
 .hero-b{font-size:64px;font-weight:760;letter-spacing:-.04em;line-height:.95;font-variant-numeric:tabular-nums;margin:2px 0 6px}
+.hero-now{text-align:right;flex:none;padding-bottom:8px}
+#clock{font-size:22px;font-weight:760;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+#gdate{margin-top:4px;font-size:12px;font-weight:650;color:var(--mut)}
+#gdate b{display:block;color:var(--tx);font-weight:750;font-size:13px}
 .hero-s{font-size:15px;color:var(--tx);max-width:36ch}
 .banner{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px;padding:10px 12px;border-radius:14px;
   background:color-mix(in srgb,var(--maybe) 20%,var(--card));border:1px solid color-mix(in srgb,var(--maybe) 50%,var(--line));
@@ -87,6 +92,17 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 .track .seg.off{background:repeating-linear-gradient(90deg,rgba(255,255,255,.65) 0 2px,transparent 2px 4px),var(--off)}
 .track .seg.maybe{background:repeating-linear-gradient(45deg,rgba(0,0,0,.45) 0 2px,transparent 2px 4px),var(--maybe)}
 .knob{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #111;transform:translate(-50%,-50%);box-shadow:0 0 0 1px #fff}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:0 0 10px;padding:0;list-style:none;font-size:12px;font-weight:700;color:var(--mut)}
+.legend li{display:inline-flex;align-items:center;gap:5px}
+.sw{width:14px;height:14px;border-radius:4px;flex:none;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tx) 16%,transparent)}
+.sw.on{background:var(--on)}
+.sw.off{background:repeating-linear-gradient(90deg,rgba(255,255,255,.7) 0 2px,transparent 2px 4px),var(--off)}
+.sw.maybe{background:repeating-linear-gradient(45deg,rgba(0,0,0,.5) 0 2px,transparent 2px 4px),var(--maybe)}
+.sw.none{background:repeating-linear-gradient(45deg,transparent 0 3px,var(--line) 3px 4px),var(--seg)}
+.sw.split{display:flex;overflow:hidden;padding:0;background:var(--card)}
+.sw.split b{flex:1}
+.sw.split b:first-child{background:var(--on)}
+.sw.split b+b{background:repeating-linear-gradient(90deg,rgba(255,255,255,.7) 0 2px,transparent 2px 4px),var(--off);box-shadow:-1px 0 0 var(--card)}
 .st.on{color:var(--on)}.st.off{color:var(--off)}.st.maybe{color:var(--maybe)}
 .st{font-size:13px;font-weight:750;white-space:nowrap}
 .soon,.empty{color:var(--mut);font-size:14px;padding:8px 0}
@@ -145,8 +161,16 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 </header>
 
 <section class="hero" id="hero" aria-live="polite">
-  <div class="hero-k" id="hero-k"></div>
-  <div class="hero-b" id="hero-b"></div>
+  <div class="hero-head">
+    <div>
+      <div class="hero-k" id="hero-k"></div>
+      <div class="hero-b" id="hero-b"></div>
+    </div>
+    <div class="hero-now">
+      <div id="clock"></div>
+      <div id="gdate"></div>
+    </div>
+  </div>
   <div class="hero-s" id="hero-s"></div>
 </section>
 <div class="banner" id="banner" hidden>
@@ -165,6 +189,13 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 
 <section class="card" id="todaycard">
   <div class="dayh"><h2 id="todayh">Сьогодні</h2><span id="todaysum"></span></div>
+  <ul class="legend" aria-label="Позначення">
+    <li><i class="sw on"></i>Є світло</li>
+    <li><i class="sw off"></i>Немає</li>
+    <li><i class="sw maybe"></i>Можливо</li>
+    <li><i class="sw none"></i>Немає даних</li>
+    <li><i class="sw split"><b></b><b></b></i>дві півгодини</li>
+  </ul>
   <div id="todaylist"></div>
 </section>
 <section class="card" id="tomcard">
@@ -560,8 +591,11 @@ function renderSlice(s){
   if(col&&sticky) sc.scrollLeft += col.getBoundingClientRect().left - sticky.getBoundingClientRect().right;
 }
 
+var dateFmt=new Intl.DateTimeFormat("uk-UA",{timeZone:"Europe/Kyiv",day:"numeric",month:"long"});
+var wdayFmt=new Intl.DateTimeFormat("uk-UA",{timeZone:"Europe/Kyiv",weekday:"long"});
 function renderMeta(s){
-  $("clock") && ($("clock").textContent="");
+  $("gdate").innerHTML="<b>"+dateFmt.format(new Date())+"</b>"+wdayFmt.format(new Date());
+  $("clock").textContent=pad(s.kp.h)+":"+pad(s.kp.m)+":"+pad(s.kp.s);
   var st=$("stale"), age=null;
   if(state.data&&state.data.lastUpdated) age=Date.now()-new Date(state.data.lastUpdated).getTime();
   if(age!=null && age>3*3600*1000){
@@ -584,8 +618,7 @@ function render(){
 function renderFoot(){
   var f=$("foot");
   if(!state.data){ f.textContent=""; return; }
-  var upd=state.data.fact&&state.data.fact.update;
-  f.innerHTML="Черга "+state.queue+" · перевірено "+(upd||"—")+"<br>Неофіційна копія даних poe.pl.ua";
+  f.innerHTML="Черга "+state.queue+"<br>Неофіційна копія даних poe.pl.ua";
 }
 function stamp(j){ var t=j&&j.lastUpdated?Date.parse(j.lastUpdated):0; return isNaN(t)?0:t; }
 function ndays(j){ return Object.keys((j&&j.fact&&j.fact.data)||{}).length; }
