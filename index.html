@@ -92,6 +92,17 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 .track .seg.off{background:repeating-linear-gradient(90deg,rgba(255,255,255,.65) 0 2px,transparent 2px 4px),var(--off)}
 .track .seg.maybe{background:repeating-linear-gradient(45deg,rgba(0,0,0,.45) 0 2px,transparent 2px 4px),var(--maybe)}
 .knob{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #111;transform:translate(-50%,-50%);box-shadow:0 0 0 1px #fff}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:0 0 10px;padding:0;list-style:none;font-size:12px;font-weight:700;color:var(--mut)}
+.legend li{display:inline-flex;align-items:center;gap:5px}
+.sw{width:14px;height:14px;border-radius:4px;flex:none;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tx) 16%,transparent)}
+.sw.on{background:var(--on)}
+.sw.off{background:repeating-linear-gradient(90deg,rgba(255,255,255,.7) 0 2px,transparent 2px 4px),var(--off)}
+.sw.maybe{background:repeating-linear-gradient(45deg,rgba(0,0,0,.5) 0 2px,transparent 2px 4px),var(--maybe)}
+.sw.none{background:repeating-linear-gradient(45deg,transparent 0 3px,var(--line) 3px 4px),var(--seg)}
+.sw.split{display:flex;overflow:hidden;padding:0;background:var(--card)}
+.sw.split b{flex:1}
+.sw.split b:first-child{background:var(--on)}
+.sw.split b+b{background:repeating-linear-gradient(90deg,rgba(255,255,255,.7) 0 2px,transparent 2px 4px),var(--off);box-shadow:-1px 0 0 var(--card)}
 .st.on{color:var(--on)}.st.off{color:var(--off)}.st.maybe{color:var(--maybe)}
 .st{font-size:13px;font-weight:750;white-space:nowrap}
 .soon,.empty{color:var(--mut);font-size:14px;padding:8px 0}
@@ -178,6 +189,13 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 
 <section class="card" id="todaycard">
   <div class="dayh"><h2 id="todayh">Сьогодні</h2><span id="todaysum"></span></div>
+  <ul class="legend" aria-label="Позначення">
+    <li><i class="sw on"></i>Є світло</li>
+    <li><i class="sw off"></i>Немає</li>
+    <li><i class="sw maybe"></i>Можливо</li>
+    <li><i class="sw none"></i>Немає даних</li>
+    <li><i class="sw split"><b></b><b></b></i>дві півгодини</li>
+  </ul>
   <div id="todaylist"></div>
 </section>
 <section class="card" id="tomcard">
