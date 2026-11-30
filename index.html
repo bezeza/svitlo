@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Світло">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Світло</title>
+<style>
+:root{--bg:#0b0f14;--card:#141b24;--tx:#e8eef5;--mut:#8896a7;--on:#3ddc84;--off:#ff5a5f;--maybe:#f5b83d;--line:#223041}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;min-height:100vh;padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));max-width:520px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+h1{font-size:18px;font-weight:600}
+select{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px}
+.hero{text-align:center;padding:26px 18px}
+.hero .dot{width:14px;height:14px;border-radius:50%;display:inline-block;margin-right:8px;background:var(--mut)}
+.hero .st{font-size:30px;font-weight:700}
+.hero .cd{font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;margin:10px 0 2px}
+.hero .sub{color:var(--mut);font-size:14px}
+.on .dot{background:var(--on)}.on .st{color:var(--on)}
+.off .dot{background:var(--off)}.off .st{color:var(--off)}
+.maybe .dot{background:var(--maybe)}.maybe .st{color:var(--maybe)}
+h2{font-size:14px;color:var(--mut);font-weight:600;margin-bottom:10px;text-transform:uppercase;letter-spacing:.04em}
+.bar{position:relative;display:grid;grid-template-columns:repeat(48,1fr);height:26px;border-radius:8px;overflow:hidden;gap:1px;background:var(--bg)}
+.bar i{display:block}
+.bar .s-on{background:var(--on)}.bar .s-off{background:var(--off)}
+.bar .s-maybe{background:repeating-linear-gradient(45deg,var(--maybe) 0 4px,#7a5d1c 4px 8px)}
+.bar .s-none{background:#2a3644}
+.now{position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff;border-radius:1px}
+.ticks{display:flex;justify-content:space-between;color:var(--mut);font-size:11px;margin-top:4px}
+ul{list-style:none;padding:0}
+li{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+li:first-child{border-top:0}
+li b{font-weight:600}.mut{color:var(--mut)}
+.foot{color:var(--mut);font-size:12px;text-align:center;margin-top:6px}
+.err{color:var(--maybe);font-size:13px;margin-top:8px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>⚡ Світло</h1>
+  <select id="q" aria-label="Черга"></select>
+</header>
+
+<div id="hero" class="card hero">
+  <div><span class="dot"></span><span class="st" id="st">Завантаження…</span></div>
+  <div class="cd" id="cd">--:--:--</div>
+  <div class="sub" id="sub"></div>
+</div>
+
+<div class="card">
+  <h2>Сьогодні</h2>
+  <div class="bar" id="bar0"></div>
+  <div class="ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+  <ul id="list0" style="margin-top:12px"></ul>
+</div>
+
+<div class="card" id="card1">
+  <h2>Завтра</h2>
+  <div class="bar" id="bar1"></div>
+  <div class="ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+  <ul id="list1" style="margin-top:12px"></ul>
+</div>
+
+<p class="foot" id="foot"></p>
+<p class="err" id="err" hidden></p>
+
+<script>
+"use strict";
+// ---- налаштування ----
+var DATA_URL = "https://raw.githubusercontent.com/findme88/poltava-outage-data/main/data/Poltavaoblenergo.json";
+var QUEUES = ["1.1","1.2","2.1","2.2","3.1","3.2","4.1","4.2","5.1","5.2","6.1","6.2"];
+var DEFAULT_Q = "6.2";
+var REFRESH_MS = 3 * 60 * 1000;
+var CACHE_KEY = "svitlo-poe-cache-v1";
+
+// код -> два півгодинні стани (on / off / maybe)
+var CODES = {
+  yes:["on","on"], no:["off","off"], first:["off","on"], second:["on","off"],
+  mfirst:["maybe","on"], msecond:["off","maybe"], mfirst_no:["maybe","off"],
+  yes_msecond:["on","maybe"], maybe:["maybe","maybe"]
+};
+
+var state = { data: null, queue: DEFAULT_Q, fetchedAt: null, stale: false };
+
+// ---- час за Києвом ----
+var kyivFmt = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Kyiv", year:"numeric", month:"2-digit", day:"2-digit",
+  hour:"2-digit", minute:"2-digit", second:"2-digit", hourCycle:"h23"
+});
+function kyivParts(d){
+  var o = {};
+  kyivFmt.formatToParts(d).forEach(function(p){ o[p.type] = p.value; });
+  return { date:o.year+"-"+o.month+"-"+o.day, h:+o.hour, m:+o.minute, s:+o.second };
+}
+function kyivDateOfTs(tsSec){ return kyivParts(new Date(tsSec*1000)).date; }
+function shiftDate(iso, days){
+  var d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate()+days);
+  return d.toISOString().slice(0,10);
+}
+function pad(n){ return (n<10?"0":"")+n; }
+function hhmm(slot){ var mins = slot*30; return pad(Math.floor(mins/60)%24)+":"+pad(mins%60); }
+
+// ---- розбір даних ----
+// повертає { "2026-11-30": [48 станів] } для обраної черги
+function daysForQueue(json, q){
+  var out = {};
+  var data = (json && json.fact && json.fact.data) || {};
+  Object.keys(data).forEach(function(ts){
+    var g = data[ts]["GPV"+q];
+    if(!g) return;
+    var arr = [];
+    for(var h=1; h<=24; h++){
+      var pair = CODES[g[String(h)]];
+      if(!pair){ arr.push("none","none"); } else { arr.push(pair[0], pair[1]); }
+    }
+    out[kyivDateOfTs(+ts)] = arr;
+  });
+  return out;
+}
+function windows(arr, kind){
+  var res = [], i = 0;
+  while(i < 48){
+    if(arr[i] === kind){
+      var j = i; while(j < 48 && arr[j] === kind) j++;
+      res.push([i, j]); i = j;
+    } else i++;
+  }
+  return res;
+}
+
+// ---- відмальовка ----
+function $(id){ return document.getElementById(id); }
+function renderBar(el, arr){
+  el.innerHTML = "";
+  for(var i=0;i<48;i++){
+    var c = document.createElement("i");
+    c.className = "s-" + (arr ? arr[i] : "none");
+    el.appendChild(c);
+  }
+}
+function renderList(el, arr){
+  el.innerHTML = "";
+  if(!arr){ el.innerHTML = '<li><span class="mut">Графік ще не опублікований</span></li>'; return; }
+  var off = windows(arr,"off"), maybe = windows(arr,"maybe");
+  if(!off.length && !maybe.length){ el.innerHTML = '<li><span class="mut">Відключень не заплановано</span></li>'; return; }
+  var rows = off.map(function(w){return {w:w,k:"off"};}).concat(maybe.map(function(w){return {w:w,k:"maybe"};}));
+  rows.sort(function(a,b){return a.w[0]-b.w[0];});
+  rows.forEach(function(r){
+    var li = document.createElement("li");
+    var color = r.k==="off" ? "var(--off)" : "var(--maybe)";
+    li.innerHTML = '<b style="color:'+color+'">'+hhmm(r.w[0])+" – "+hhmm(r.w[1])+'</b><span class="mut">'+(r.k==="off"?"немає світла":"можливе перемикання")+'</span>';
+    el.appendChild(li);
+  });
+}
+
+function currentSnapshot(){
+  var now = new Date(), kp = kyivParts(now);
+  var days = state.data ? daysForQueue(state.data, state.queue) : {};
+  var today = days[kp.date] || null;
+  var tomorrow = days[shiftDate(kp.date,1)] || null;
+  var slot = kp.h*2 + (kp.m>=30?1:0);
+  return { kp:kp, today:today, tomorrow:tomorrow, slot:slot };
+}
+
+function tick(){
+  var s = currentSnapshot(), kp = s.kp;
+  var hero = $("hero");
+  hero.className = "card hero";
+  if(!s.today){
+    $("st").textContent = state.data ? "Немає даних на сьогодні" : "Завантаження…";
+    $("cd").textContent = "--:--:--"; $("sub").textContent = "";
+    renderBar($("bar0"), null); renderBar($("bar1"), null);
+    renderList($("list0"), null); renderList($("list1"), null);
+    return;
+  }
+  var cur = s.today[s.slot];
+  var up = cur !== "off"; // «світло є» (в т.ч. можливе перемикання)
+  hero.classList.add(cur === "off" ? "off" : cur === "maybe" ? "maybe" : "on");
+  $("st").textContent = cur === "off" ? "Світла немає" : cur === "maybe" ? "Світло є, можливе перемикання" : "Світло є";
+
+  // наступна зміна «є/нема»
+  var seq = s.today.concat(s.tomorrow || []);
+  var idx = -1;
+  for(var i=s.slot+1; i<seq.length; i++){
+    if(seq[i] !== "none" && (seq[i] !== "off") !== up){ idx = i; break; }
+  }
+  if(idx >= 0){
+    var secsNow = kp.h*3600 + kp.m*60 + kp.s;
+    var diff = idx*1800 - secsNow;
+    var hh = Math.floor(diff/3600), mm = Math.floor((diff%3600)/60), ss = diff%60;
+    $("cd").textContent = pad(hh)+":"+pad(mm)+":"+pad(ss);
+    var when = hhmm(idx%48) + (idx>=48 ? " (завтра)" : "");
+    $("sub").textContent = (up ? "до відключення о " : "до увімкнення о ") + when;
+  } else {
+    $("cd").textContent = "—";
+    $("sub").textContent = up ? "Відключень до кінця доступного графіка немає" : "Увімкнення в доступному графіку не знайдено";
+  }
+
+  renderBar($("bar0"), s.today);
+  var nowEl = document.createElement("div");
+  nowEl.className = "now";
+  nowEl.style.left = ((kp.h*3600+kp.m*60+kp.s)/86400*100)+"%";
+  $("bar0").appendChild(nowEl);
+  renderList($("list0"), s.today);
+  renderBar($("bar1"), s.tomorrow);
+  renderList($("list1"), s.tomorrow);
+}
+
+function renderFoot(){
+  var f = $("foot");
+  if(!state.data){ f.textContent = ""; return; }
+  var upd = state.data.fact && state.data.fact.update;
+  f.textContent = "Черга " + state.queue + " · дані перевірено " + (upd || "—") + " (Київ) · неофіційна копія poe.pl.ua";
+}
+
+// ---- завантаження ----
+function load(){
+  var url = DATA_URL + "?t=" + Date.now();
+  fetch(url, {cache:"no-store"}).then(function(r){
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    return r.json();
+  }).then(function(j){
+    state.data = j; state.fetchedAt = Date.now(); state.stale = false;
+    try{ localStorage.setItem(CACHE_KEY, JSON.stringify(j)); }catch(e){}
+    $("err").hidden = true; renderFoot(); tick();
+  }).catch(function(e){
+    if(!state.data){
+      try{ var c = localStorage.getItem(CACHE_KEY); if(c) state.data = JSON.parse(c); }catch(x){}
+    }
+    state.stale = true;
+    $("err").hidden = false;
+    $("err").textContent = state.data ? "Немає зв'язку — показано останні збережені дані" : "Не вдалося завантажити графік";
+    renderFoot(); tick();
+  });
+}
+
+// ---- старт ----
+(function init(){
+  var sel = $("q");
+  QUEUES.forEach(function(q){
+    var o = document.createElement("option"); o.value = q; o.textContent = q; sel.appendChild(o);
+  });
+  try{ state.queue = localStorage.getItem("svitlo-queue") || DEFAULT_Q; }catch(e){}
+  if(QUEUES.indexOf(state.queue) < 0) state.queue = DEFAULT_Q;
+  sel.value = state.queue;
+  document.title = "Світло " + state.queue;
+  sel.addEventListener("change", function(){
+    state.queue = sel.value;
+    try{ localStorage.setItem("svitlo-queue", state.queue); }catch(e){}
+    document.title = "Світло " + state.queue;
+    renderFoot(); tick();
+  });
+  try{ var c = localStorage.getItem(CACHE_KEY); if(c) state.data = JSON.parse(c); }catch(e){}
+  renderFoot(); tick(); load();
+  setInterval(tick, 1000);
+  setInterval(load, REFRESH_MS);
+  document.addEventListener("visibilitychange", function(){ if(!document.hidden) load(); });
+})();
+</script>
+</body>
+</html>

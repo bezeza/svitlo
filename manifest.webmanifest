@@ -1,0 +1,13 @@
+{
+  "name": "Світло",
+  "short_name": "Світло",
+  "description": "Графік відключень Полтаваобленерго за чергами",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b0f14",
+  "theme_color": "#0b0f14",
+  "lang": "uk",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
