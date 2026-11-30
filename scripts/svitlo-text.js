@@ -353,6 +353,27 @@ function quietText(spec){
   if(!spec) return "🌙 Тихі години вимкнено. Нагадування зі звуком.";
   return "🌙 Тиха година "+html(quietLabel(spec))+".\nНагадування без звуку. Відключення в найближчі 30 хв — зі звуком.";
 }
+var QUIET_PRESETS = ["22:00-06:00","22:00-07:00","23:00-07:00","23:00-08:00","00:00-07:00",""];
+function quietKeyboard(current){
+  var btns = QUIET_PRESETS.map(function(spec){
+    var label = spec ? spec.replace(/:00/g,"").replace("-","–") : "🔔 Вимкнути";
+    return { text:(spec === current ? "✅ " : "") + label, callback_data:"quiet:" + (spec ? spec.replace(/:/g,"") : "off") };
+  });
+  return { inline_keyboard: [btns.slice(0, 3), btns.slice(3)] };
+}
+function quietFromCallback(raw){
+  if(raw === "off") return "";
+  var m = String(raw).match(/^(\d{2})(\d{2})-(\d{2})(\d{2})$/);
+  if(!m) return null;
+  return parseQuietSpec(m[1]+":"+m[2]+"-"+m[3]+":"+m[4]);
+}
+function quietOf(row){
+  return row && row.quiet != null ? row.quiet : "23:00-07:00";
+}
+function quietPickText(current, saved){
+  if(saved) return "✅ "+quietText(current).replace(/^🌙 /, "<b>Тихі години</b>: ").replace(/\n/, "\n")+"\nЗмінити можна кнопками нижче.";
+  return "🌙 <b>Оберіть тихі години</b>\nУ цей час нагадування без звуку.\nПоточні: "+(current ? html(quietLabel(current)) : "вимкнено");
+}
 function placeText(place, q){
   if(place==="home") return "🏠 Дім · "+queueMark(q);
   if(place==="work") return "🏢 Робота · "+queueMark(q);
@@ -369,7 +390,7 @@ function startText(s){
     "/zavtra — графік на завтра",
     "/cherha — обрати чергу кнопками (або /cherha 6.2)",
     "/vyhlyad — вигляд графіка: смужки, кружок, стовпчики",
-    "/tykho 23-07 — тихі години",
+    "/tykho — вибрати тихі години кнопками (або /tykho 23-07)",
     "/pidsumok — підсумок дня і тиждень",
     "/misce dim — дім, /misce robota — робота",
     "/stop — вимкнути нагадування"
@@ -490,6 +511,7 @@ function keyboard(){
   };
 }
 function inQuiet(kp, spec){
+  if(spec === "") return false;
   var m = String(spec || "23-07").match(/(\d{1,2})(?::(\d{2}))?\s*[-–]\s*(\d{1,2})(?::(\d{2}))?/);
   if(!m) return false;
   var start = (+m[1])*60 + (+m[2]||0);
@@ -576,7 +598,7 @@ module.exports = {
   accessAskText: accessAskText, accessOwnerText: accessOwnerText, usersText: usersText, broadcastText: broadcastText,
   shortHash: shortHash, debugText: debugText,
   captionToday: captionToday, captionTomorrow: captionTomorrow, captionWeek: captionWeek, captionTest: captionTest,
-  keyboard: keyboard, queueKeyboard: queueKeyboard, queuePickText: queuePickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
+  keyboard: keyboard, queueKeyboard: queueKeyboard, queuePickText: queuePickText, quietKeyboard: quietKeyboard, quietFromCallback: quietFromCallback, quietOf: quietOf, quietPickText: quietPickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
   parseQuietSpec: parseQuietSpec, parsePlace: parsePlace, parseCommand: parseCommand, mentionedOther: mentionedOther,
   changeAffectsSoon: changeAffectsSoon, weekdayKyiv: weekdayKyiv, weekDays: weekDays, weekdayName: weekdayName, stateEmoji: stateEmoji
 };

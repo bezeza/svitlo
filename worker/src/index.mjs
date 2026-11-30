@@ -322,6 +322,29 @@ async function handleStylePick(ctx, cq, id){
   }
   await sendPreview(ctx, chat.id, row);
 }
+async function handleQuietPick(ctx, cq, raw){
+  var chat = cq.message && cq.message.chat;
+  var from = cq.from || {};
+  var spec = T.quietFromCallback(raw);
+  if(!chat || spec == null){ await ctx.tg.answerCallback({ id: cq.id }); return; }
+  if(!(await isGroupAdmin(ctx, chat, from))){
+    await ctx.tg.answerCallback({ id: cq.id, text: "Тихі години змінює лише адмін чату" });
+    return;
+  }
+  var row = await gate(ctx, chat, from);
+  if(!row){ await ctx.tg.answerCallback({ id: cq.id }); return; }
+  row.quiet = spec;
+  await saveChat(ctx.env, chat.id, row);
+  await ctx.tg.answerCallback({ id: cq.id, text: spec ? "Тихо " + spec.replace(/:00/g, "") : "Тихі години вимкнено" });
+  if(cq.message.message_id != null){
+    await ctx.tg.editMessage({
+      chat: chat.id,
+      message_id: cq.message.message_id,
+      text: T.quietPickText(spec, true),
+      markup: T.quietKeyboard(spec)
+    });
+  }
+}
 async function sendPreview(ctx, chatId, row){
   var kp = T.kyivParts(ctx.now || new Date());
   var slots = T.daysForQueue(await scheduleOf(ctx), row.queue)[kp.date] || null;
@@ -366,6 +389,11 @@ export async function handleUpdate(update, ctx){
       });
       if(ok && !row.queueSet) await askQueue(ctx, target, row);
       await ctx.tg.sendMessage({ chat: cid, text: (ok ? "🟢 " : "🔴 ") + "Чат " + target, markup: false });
+      return;
+    }
+    var qpick = data.match(/^quiet:(off|\d{4}-\d{4})$/);
+    if(qpick){
+      await handleQuietPick(ctx, cq, qpick[1]);
       return;
     }
     var spick = data.match(/^style:(strip|ring|bars)$/);
@@ -548,6 +576,12 @@ export async function handleUpdate(update, ctx){
       row.queue = q;
       row.queueSet = true;
     } else if(parsed.cmd === "quiet"){
+      if(!parsed.arg){
+        row.type = chat.type;
+        await saveChat(ctx.env, chat.id, row);
+        await ctx.tg.sendMessage({ chat: chat.id, text: T.quietPickText(T.quietOf(row)), markup: T.quietKeyboard(T.quietOf(row)) });
+        return;
+      }
       var spec = T.parseQuietSpec(parsed.arg);
       if(spec == null){
         await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ Надішліть /tykho 23-07 або /tykho вимк." });
@@ -801,7 +835,7 @@ async function cronChat(ctx, id, json, kp, now, lead, summaryAt, weeklyAt, urgen
       if(await seen(ctx.env, sid)) continue;
       var hit = ev.kind === "out" ? T.inWarnWindow(now.getTime(), ms, lead) : T.inBackWindow(now.getTime(), ms);
       if(!hit) continue;
-      var quiet = T.inQuiet(kp, settings.quiet || "23:00-07:00");
+      var quiet = T.inQuiet(kp, T.quietOf(settings));
       var soon = ev.kind === "out" && (ms - now.getTime()) <= 30 * 60 * 1000;
       var silent = quiet && !(soon && urgentOk);
       var mins = Math.max(1, Math.round((ms - now.getTime()) / 60000));
@@ -817,7 +851,7 @@ async function cronChat(ctx, id, json, kp, now, lead, summaryAt, weeklyAt, urgen
       await ctx.tg.sendMessage({
         chat: id,
         text: T.summaryText(settings.queue, T.hoursOf(today), settings.place),
-        silent: T.inQuiet(kp, settings.quiet || "23:00-07:00")
+        silent: T.inQuiet(kp, T.quietOf(settings))
       });
       await mark(ctx.env, sumId);
     }
@@ -836,7 +870,7 @@ async function cronChat(ctx, id, json, kp, now, lead, summaryAt, weeklyAt, urgen
         chat: id,
         png: png,
         caption: T.withSite(T.captionWeek(settings.queue, settings.place)),
-        silent: T.inQuiet(kp, settings.quiet || "23:00-07:00")
+        silent: T.inQuiet(kp, T.quietOf(settings))
       });
       settings.messages["week:" + kp.date] = mid;
       await saveChat(ctx.env, id, settings);

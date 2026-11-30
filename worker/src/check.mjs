@@ -314,4 +314,25 @@ assert.ok(tg.calls.some(function(c){ return c[0]==="send" && /вимкнено/.
 await handleUpdate({ message: { text: "/vidnovyty 55", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
 assert.strictEqual(JSON.parse(kv.dump.get("chat:55")).status, "active");
 
+// ---- тихі години кнопками ----
+tg.calls.length = 0;
+await handleUpdate({ message: { text: "/tykho", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
+var qp = tg.calls.find(function(c){ return c[0]==="send" && c[1].markup; });
+assert.ok(qp, "quiet picker");
+var qbtns = qp[1].markup.inline_keyboard.reduce(function(a, r){ return a.concat(r); }, []);
+assert.strictEqual(qbtns.length, 6);
+assert.ok(qbtns.some(function(b){ return b.text.indexOf("✅ 23–07") === 0; }));
+tg.calls.length = 0;
+await handleUpdate({ callback_query: { id: "q1", data: "quiet:2200-0600", from: { id: 1 }, message: { message_id: 95, chat: { id: 5, type: "private" } } } }, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:5")).quiet, "22:00-06:00");
+assert.ok(tg.calls.some(function(c){ return c[0]==="edit" && c[1].message_id===95; }));
+await handleUpdate({ callback_query: { id: "q2", data: "quiet:off", from: { id: 1 }, message: { message_id: 96, chat: { id: 5, type: "private" } } } }, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:5")).quiet, "");
+assert.strictEqual(T.inQuiet({ h: 3, m: 0 }, T.quietOf({ quiet: "" })), false);
+await handleUpdate({ message: { text: "/tykho 23-07", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:5")).quiet, "23:00-07:00");
+tg.calls.length = 0;
+await handleUpdate({ callback_query: { id: "q3", data: "quiet:2300-0700", from: { id: 3 }, message: { message_id: 97, chat: { id: -100, type: "supergroup" } } } }, ctx);
+assert.ok(tg.calls.some(function(c){ return c[0]==="ack" && /адмін/.test(c[1].text||""); }));
+
 console.log("worker ok");
