@@ -782,6 +782,27 @@ async function syncPhoto(ctx, chatId, settings, kind, date, slots, kp){
   return 1;
 }
 
+async function poeFetch(ctx, signalMs){
+  var kp = T.kyivParts(ctx.now || new Date());
+  var d = kp.date.split("-");
+  var dateIn = d[2] + "-" + d[1] + "-" + d[0];
+  var ac = new AbortController();
+  var timer = setTimeout(function(){ ac.abort(); }, signalMs || 15000);
+  try {
+    var res = await fetch("https://www.poe.pl.ua/customs/newgpv-info.php", {
+      method: "POST",
+      signal: ac.signal,
+      headers: {
+        "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+        "x-requested-with": "XMLHttpRequest",
+        "referer": "https://www.poe.pl.ua/disconnection/power-outages/",
+        "user-agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
+      },
+      body: "seldate=" + encodeURIComponent(JSON.stringify({ date_in: dateIn }))
+    });
+    return { status: res.status, body: await res.text(), dateIn: dateIn };
+  } finally { clearTimeout(timer); }
+}
 async function poeProbe(ctx){
   var kp = T.kyivParts(ctx.now || new Date());
   var d = kp.date.split("-");
@@ -1019,6 +1040,18 @@ export async function handleRequest(req, env, deps){
   var url = new URL(req.url);
   if(req.method === "GET" && (url.pathname === "/" || url.pathname === "/health")){
     return new Response("ok");
+  }
+  if(req.method === "GET" && url.pathname === "/poe-probe"){
+    var t0 = Date.now();
+    var cf = req.cf || {};
+    var out = { colo: cf.colo || null, country: cf.country || null };
+    try {
+      var r = await poeFetch({ now: deps && deps.now }, 12000);
+      out.status = r.status; out.bytes = r.body.length; out.table = r.body.indexOf("turnoff-scheduleui-table") >= 0;
+      out.head = r.body.replace(/\s+/g, " ").slice(0, 300);
+    } catch(e){ out.error = String(e && e.message || e); }
+    out.ms = Date.now() - t0;
+    return new Response(JSON.stringify(out, null, 1), { headers: { "content-type": "application/json; charset=utf-8" } });
   }
   if(req.method !== "POST") return new Response("method", { status: 405 });
   var secret = env.WEBHOOK_SECRET || "";
