@@ -231,7 +231,8 @@ function cardOpts(kind, date, slots, kp, settings){
   var today = kind !== "tom" && date === kp.date;
   return {
     queue: settings.queue,
-    date: T.shortDate(date),
+    date: T.weekdayName(date) + " " + T.shortDate(date) + "." + String(date).slice(0, 4),
+    time: T.pad(kp.h) + ":" + T.pad(kp.m),
     slots: slots,
     style: settings.style || "strip",
     nowFrac: today ? (kp.h * 3600 + kp.m * 60 + kp.s) / 86400 : null

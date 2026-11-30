@@ -578,5 +578,5 @@ module.exports = {
   captionToday: captionToday, captionTomorrow: captionTomorrow, captionWeek: captionWeek, captionTest: captionTest,
   keyboard: keyboard, queueKeyboard: queueKeyboard, queuePickText: queuePickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
   parseQuietSpec: parseQuietSpec, parsePlace: parsePlace, parseCommand: parseCommand, mentionedOther: mentionedOther,
-  changeAffectsSoon: changeAffectsSoon, weekdayKyiv: weekdayKyiv, weekDays: weekDays, stateEmoji: stateEmoji
+  changeAffectsSoon: changeAffectsSoon, weekdayKyiv: weekdayKyiv, weekDays: weekDays, weekdayName: weekdayName, stateEmoji: stateEmoji
 };

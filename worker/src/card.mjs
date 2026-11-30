@@ -11,6 +11,11 @@ function paint(st){
   return st === "on" ? ON : st === "off" ? OFF : st === "maybe" ? MAYBE : NONE;
 }
 
+function cleanText(v){ return String(v || "").replace(/[^\d.: \u0430-\u044f]/g, ""); }
+function drawTime(cv, W, pad, opts){
+  var t = cleanText(opts.time).trim();
+  if(t) drawText(cv, t, W - pad - textWidth(t, 4), 24, 4, INK);
+}
 function mergeRows(slots){
   var rows = [];
   var i = 0;
@@ -83,9 +88,11 @@ async function renderRing(opts){
     }
   }
   var queue = String(opts.queue || "").replace(/[^\d.]/g, "");
-  var date = String(opts.date || "").replace(/[^\d.]/g, "");
+  var date = cleanText(opts.date);
   if(queue) drawText(cv, queue, cx - Math.round(textWidth(queue, 4) / 2), cy - 24, 4, INK);
-  if(date) drawText(cv, date, cx - Math.round(textWidth(date, 2) / 2), cy + 18, 2, MUTED);
+  if(date) drawText(cv, date, cx - Math.round(textWidth(date, 2) / 2), cy + 16, 2, MUTED);
+  var tm = cleanText(opts.time).trim();
+  if(tm) drawText(cv, tm, cx - Math.round(textWidth(tm, 3) / 2), cy + 40, 3, INK);
   drawRows(cv, rows, 400, 40, rowH);
   return encodePng(cv);
 }
@@ -101,7 +108,8 @@ async function renderBars(opts){
   cv.fill(0, 0, W, H, BG);
   var queue = String(opts.queue || "").replace(/[^\d.]/g, "");
   if(queue) drawText(cv, queue, pad, 24, 4, INK);
-  var date = String(opts.date || "").replace(/[^\d.]/g, "");
+  drawTime(cv, W, pad, opts);
+  var date = cleanText(opts.date);
   if(date) drawText(cv, date, pad, 62, 2, MUTED);
   var colW = inner / 24, barW = Math.floor(colW) - 6;
   for(var h = 0; h < 24; h++){
@@ -136,7 +144,8 @@ async function renderStrip(opts){
   cv.fill(0, 0, W, H, BG);
   var queue = String(opts.queue || "").replace(/[^\d.]/g, "");
   if(queue) drawText(cv, queue, pad, 24, 4, INK);
-  var date = String(opts.date || "").replace(/[^\d.]/g, "");
+  drawTime(cv, W, pad, opts);
+  var date = cleanText(opts.date);
   if(date) drawText(cv, date, pad, 62, 2, MUTED);
   var stripY = 96;
   var inner = W - pad * 2;
