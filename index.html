@@ -34,20 +34,22 @@ body{background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSy
   padding:max(16px,env(safe-area-inset-top)) 16px max(28px,env(safe-area-inset-bottom))}
 button,select{font:inherit;color:inherit}
 button:focus-visible,select:focus-visible{outline:2px solid var(--tx);outline-offset:2px}
-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px}
 h1{font-size:22px;font-weight:750;letter-spacing:-.02em;line-height:1}
 .loc{font-size:13px;color:var(--mut);margin-top:2px}
-.nowline{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 12px;font-size:14px;color:var(--mut)}
-#gdate b{color:var(--tx);font-weight:750}
-#clock{color:var(--tx);font-weight:760;font-size:18px;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
 .q{position:relative}
 .q select{appearance:none;-webkit-appearance:none;background:var(--card);border:1px solid var(--line);
   border-radius:999px;padding:8px 32px 8px 14px;font-weight:700;font-size:15px;cursor:pointer}
 .q:after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;border-right:2px solid var(--mut);
   border-bottom:2px solid var(--mut);transform:translateY(-70%) rotate(45deg);pointer-events:none}
 .hero{margin:4px 0 12px}
+.hero-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
 .hero-k{font-size:15px;font-weight:650;color:var(--mut)}
 .hero-b{font-size:64px;font-weight:760;letter-spacing:-.04em;line-height:.95;font-variant-numeric:tabular-nums;margin:2px 0 6px}
+.hero-now{text-align:right;flex:none;padding-bottom:8px}
+#clock{font-size:22px;font-weight:760;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+#gdate{margin-top:4px;font-size:12px;font-weight:650;color:var(--mut)}
+#gdate b{display:block;color:var(--tx);font-weight:750;font-size:13px}
 .hero-s{font-size:15px;color:var(--tx);max-width:36ch}
 .banner{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px;padding:10px 12px;border-radius:14px;
   background:color-mix(in srgb,var(--maybe) 20%,var(--card));border:1px solid color-mix(in srgb,var(--maybe) 50%,var(--line));
@@ -146,14 +148,18 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
   </div>
   <label class="q"><select id="q" aria-label="Черга"></select></label>
 </header>
-<div class="nowline">
-  <span id="gdate"></span>
-  <span id="clock"></span>
-</div>
 
 <section class="hero" id="hero" aria-live="polite">
-  <div class="hero-k" id="hero-k"></div>
-  <div class="hero-b" id="hero-b"></div>
+  <div class="hero-head">
+    <div>
+      <div class="hero-k" id="hero-k"></div>
+      <div class="hero-b" id="hero-b"></div>
+    </div>
+    <div class="hero-now">
+      <div id="clock"></div>
+      <div id="gdate"></div>
+    </div>
+  </div>
   <div class="hero-s" id="hero-s"></div>
 </section>
 <div class="banner" id="banner" hidden>
@@ -570,7 +576,7 @@ function renderSlice(s){
 var dateFmt=new Intl.DateTimeFormat("uk-UA",{timeZone:"Europe/Kyiv",day:"numeric",month:"long"});
 var wdayFmt=new Intl.DateTimeFormat("uk-UA",{timeZone:"Europe/Kyiv",weekday:"long"});
 function renderMeta(s){
-  $("gdate").innerHTML="<b>"+dateFmt.format(new Date())+"</b>, "+wdayFmt.format(new Date());
+  $("gdate").innerHTML="<b>"+dateFmt.format(new Date())+"</b>"+wdayFmt.format(new Date());
   $("clock").textContent=pad(s.kp.h)+":"+pad(s.kp.m)+":"+pad(s.kp.s);
   var st=$("stale"), age=null;
   if(state.data&&state.data.lastUpdated) age=Date.now()-new Date(state.data.lastUpdated).getTime();
@@ -594,8 +600,7 @@ function render(){
 function renderFoot(){
   var f=$("foot");
   if(!state.data){ f.textContent=""; return; }
-  var upd=state.data.fact&&state.data.fact.update;
-  f.innerHTML="Черга "+state.queue+" · перевірено "+(upd||"—")+"<br>Неофіційна копія даних poe.pl.ua";
+  f.innerHTML="Черга "+state.queue+"<br>Неофіційна копія даних poe.pl.ua";
 }
 function stamp(j){ var t=j&&j.lastUpdated?Date.parse(j.lastUpdated):0; return isNaN(t)?0:t; }
 function ndays(j){ return Object.keys((j&&j.fact&&j.fact.data)||{}).length; }
