@@ -2,6 +2,7 @@ import assert from "assert";
 import * as T from "../../scripts/svitlo-text.js";
 import { handleRequest, handleUpdate, runCron } from "./index.mjs";
 import { renderWeekChartPng } from "./chart.mjs";
+import { renderScheduleCardPng } from "./card.mjs";
 
 function memoryKv(){
   var m = new Map();
@@ -282,7 +283,9 @@ tg.calls.length = 0;
 await handleUpdate({ message: { text: "/vyhlyad", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
 var sp = tg.calls.find(function(c){ return c[0]==="send" && c[1].markup; });
 assert.ok(sp, "picker");
-assert.strictEqual(sp[1].markup.inline_keyboard[0].length, 3);
+assert.strictEqual(sp[1].markup.inline_keyboard.length, 2);
+assert.strictEqual(sp[1].markup.inline_keyboard[0].length, 2);
+assert.strictEqual(sp[1].markup.inline_keyboard[1][1].callback_data, "style:matrix");
 assert.ok(sp[1].markup.inline_keyboard[0][0].text.indexOf("✅") === 0);
 tg.calls.length = 0;
 await handleUpdate({ callback_query: { id: "s1", data: "style:ring", from: { id: 1 }, message: { message_id: 90, chat: { id: 5, type: "private" } } } }, ctx);
@@ -378,4 +381,16 @@ var aKv2 = memoryKv(), aTg2 = api();
 await runCron({ env: { CHATS: aKv2, ADMIN_CHAT_ID: "9" }, tg: aTg2, now: now, schedule: schedule() });
 assert.ok(!aTg2.calls.some(function(c){ return c[0]==="send" && String(c[1].text).indexOf("⚠️") === 0; }), "свіжі дані без тривоги");
 
+// ---- вигляд «Усі черги» ----
+assert.strictEqual(T.oneStyle("таблиця"), "matrix");
+var mk = {};
+T.QUEUES.forEach(function(q, i){
+  mk[q] = [];
+  for(var n = 0; n < 48; n++) mk[q].push((n + i * 5) % 11 < 4 ? "off" : ((n + i) % 17 === 0 ? "maybe" : "on"));
+});
+var mpng = await renderScheduleCardPng({ style: "matrix", queue: "6.2", date: "вт 01.12.2026", time: "18:56", slots: mk["6.2"], all: mk, nowFrac: 18.9 / 24 });
+assert.strictEqual(String.fromCharCode(mpng[1], mpng[2], mpng[3]), "PNG");
+assert.ok(mpng.length > 800, "матриця не порожня");
+var fallback = await renderScheduleCardPng({ style: "matrix", queue: "6.2", date: "", time: "", slots: mk["6.2"] });
+assert.strictEqual(fallback[0], 137, "без all малюється звичайна смужка");
 console.log("worker ok");

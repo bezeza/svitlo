@@ -39,6 +39,7 @@ function drawRows(cv, rows, x, y0, rowH){
 export async function renderScheduleCardPng(opts){
   if(opts.style === "ring") return renderRing(opts);
   if(opts.style === "bars") return renderBars(opts);
+  if(opts.style === "matrix" && opts.all) return renderMatrix(opts);
   return renderStrip(opts);
 }
 
@@ -174,5 +175,55 @@ async function renderStrip(opts){
     drawText(cv, T.hhmm(r.a) + "-" + T.hhmm(r.b), pad, y, 2, INK);
     cv.fill(pad + 168, y, 72, 14, paint(r.st));
   });
+  return encodePng(cv);
+}
+
+function dim(c, k){ return [Math.round(c[0] * k), Math.round(c[1] * k), Math.round(c[2] * k)]; }
+
+/** Усі 12 черг на добу: рядок кожної черги, 48 півгодин, своя черга в рамці, решта приглушена. */
+async function renderMatrix(opts){
+  var all = opts.all || {};
+  var mine = String(opts.queue || "").replace(/[^\d.]/g, "");
+  var W = 760, pad = 20, labW = 44, cell = 14, rowH = 24, top = 112;
+  var H = top + T.QUEUES.length * rowH + 24;
+  var cv = createCanvas(W, H);
+  cv.fill(0, 0, W, H, BG);
+  if(mine) drawText(cv, mine, pad, 24, 4, INK);
+  drawTime(cv, W, pad, opts);
+  var date = cleanText(opts.date);
+  if(date) drawText(cv, date, pad, 62, 2, MUTED);
+  var x0 = pad + labW;
+  for(var h = 0; h < 24; h++){
+    var lab = String(h);
+    var big = h % 6 === 0;
+    drawText(cv, lab, x0 + h * cell * 2 + Math.round((cell * 2 - textWidth(lab, 2)) / 2), top - 22, 2, big ? INK : MUTED);
+  }
+  T.QUEUES.forEach(function(q, i){
+    var y = top + i * rowH;
+    var slots = all[q] || [];
+    var own = q === mine;
+    var k = own ? 1 : 0.5;
+    drawText(cv, q, pad, y + 5, 2, own ? INK : MUTED);
+    for(var sIdx = 0; sIdx < 48; sIdx++){
+      var col = slots[sIdx] ? paint(slots[sIdx]) : NONE;
+      cv.fill(x0 + sIdx * cell, y, cell - 1, rowH - 2, dim(col, k));
+    }
+    if(own){
+      var wTot = 48 * cell - 1;
+      cv.fill(x0 - 3, y - 3, wTot + 6, 2, MARK);
+      cv.fill(x0 - 3, y + rowH - 1, wTot + 6, 2, MARK);
+      cv.fill(x0 - 3, y - 3, 2, rowH + 2, MARK);
+      cv.fill(x0 + wTot + 1, y - 3, 2, rowH + 2, MARK);
+    }
+  });
+  // розділювачі по 6 годин
+  for(var g = 1; g < 4; g++){
+    cv.fill(x0 + g * 12 * cell - 1, top - 6, 2, T.QUEUES.length * rowH + 6, BG);
+    cv.fill(x0 + g * 12 * cell, top - 6, 1, T.QUEUES.length * rowH + 6, MUTED);
+  }
+  if(opts.nowFrac != null){
+    var nx = Math.round(x0 + opts.nowFrac * 48 * cell);
+    cv.fill(nx - 1, top - 8, 3, T.QUEUES.length * rowH + 10, MARK);
+  }
   return encodePng(cv);
 }

@@ -238,12 +238,25 @@ function cardOpts(kind, date, slots, kp, settings){
     nowFrac: today ? (kp.h * 3600 + kp.m * 60 + kp.s) / 86400 : null
   };
 }
+async function cardOptsFor(ctx, kind, date, slots, kp, settings){
+  var o = cardOpts(kind, date, slots, kp, settings);
+  if(o.style === "matrix"){
+    var json = await scheduleOf(ctx), all = {};
+    T.QUEUES.forEach(function(q){
+      var d = T.daysForQueue(json, q)[date];
+      if(d) all[q] = d;
+    });
+    all[settings.queue] = slots;
+    o.all = all;
+  }
+  return o;
+}
 async function sendDayPhoto(ctx, chatId, settings, kind, date, slots, kp){
   if(!slots){
     await ctx.tg.sendMessage({ chat: chatId, text: T.dayText(kind, date, settings.queue, null, settings.place) });
     return;
   }
-  var png = await renderScheduleCardPng(cardOpts(kind, date, slots, kp, settings));
+  var png = await renderScheduleCardPng(await cardOptsFor(ctx, kind, date, slots, kp, settings));
   var cap = kind === "tom" ? T.captionTomorrow(settings.queue, settings.place) : T.captionToday(settings.queue, settings.place);
   await ctx.tg.sendPhoto({ chat: chatId, png: png, caption: T.withSite(cap) });
 }
@@ -735,7 +748,7 @@ async function syncPhoto(ctx, chatId, settings, kind, date, slots, kp){
   var snap = raw ? JSON.parse(raw) : null;
   var hash = JSON.stringify(slots);
   var nowMs = (ctx.now || new Date()).getTime();
-  var png = function(){ return renderScheduleCardPng(cardOpts(kind, date, slots, kp, settings)); };
+  var png = async function(){ return renderScheduleCardPng(await cardOptsFor(ctx, kind, date, slots, kp, settings)); };
   if(!snap){
     var nowMin = kp.h * 60 + kp.m;
     var dailyAt = T.dailyAtMinutes(env.SEND_DAILY_AT || "07:00");

@@ -408,7 +408,7 @@ function startText(s){
     "/sohodni — графік на сьогодні",
     "/zavtra — графік на завтра",
     "/cherha — обрати чергу кнопками (або /cherha 6.2)",
-    "/vyhlyad — вигляд графіка: смужки, кружок, стовпчики",
+    "/vyhlyad — вигляд графіка: смужки, кружок, стовпчики, усі черги",
     "/zavchasno — за скільки хвилин попереджати",
     "/tykho — вибрати тихі години кнопками (або /tykho 23-07)",
     "/pidsumok — підсумок дня і тиждень",
@@ -492,21 +492,26 @@ function queuePickText(current, saved){
 var STYLES = [
   { id:"strip", label:"▬ Смужки" },
   { id:"ring", label:"◔ Кружок" },
-  { id:"bars", label:"▮ Стовпчики" }
+  { id:"bars", label:"▮ Стовпчики" },
+  { id:"matrix", label:"▦ Усі черги" }
 ];
 var STYLE_ALIASES = {
   strip:"strip", "смужки":"strip", "смужка":"strip",
   ring:"ring", "кружок":"ring", "коло":"ring", "кільце":"ring",
-  bars:"bars", "стовпчики":"bars", "стовпці":"bars"
+  bars:"bars", "стовпчики":"bars", "стовпці":"bars",
+  matrix:"matrix", "таблиця":"matrix", "усі":"matrix", "всі":"matrix", "черги":"matrix"
 };
 function oneStyle(raw){
   var k = String(raw == null ? "" : raw).trim().toLowerCase();
   return STYLE_ALIASES[k] || null;
 }
 function styleKeyboard(current){
-  return { inline_keyboard: [STYLES.map(function(st){
+  var btns = STYLES.map(function(st){
     return { text:(st.id === current ? "✅ " : "") + st.label, callback_data:"style:" + st.id };
-  })] };
+  });
+  var rows = [];
+  for(var i = 0; i < btns.length; i += 2) rows.push(btns.slice(i, i + 2));
+  return { inline_keyboard: rows };
 }
 function styleLabel(id){
   for(var i = 0; i < STYLES.length; i++) if(STYLES[i].id === id) return STYLES[i].label;

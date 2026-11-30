@@ -128,7 +128,7 @@ cat > "$CMD" <<'JSON'
   {"command":"zavtra","description":"Графік на завтра"},
   {"command":"cherha","description":"Обрати чергу кнопками"},
   {"command":"zavchasno","description":"За скільки хвилин попереджати"},
-  {"command":"vyhlyad","description":"Вигляд графіка: смужки, кружок, стовпчики"},
+  {"command":"vyhlyad","description":"Вигляд графіка: смужки, кружок, стовпчики, усі черги"},
   {"command":"tykho","description":"Тихі години: вибір кнопками"},
   {"command":"pidsumok","description":"Підсумок дня і тиждень"},
   {"command":"misce","description":"dim або robota"},
