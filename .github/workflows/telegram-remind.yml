@@ -22,6 +22,10 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci
+      - name: Перевірити тексти і команди
+        run: |
+          node scripts/check-messages.js
+          node worker/src/check.mjs
       - uses: actions/cache@v4
         id: sentlog
         with:
@@ -37,5 +41,11 @@ jobs:
           SVITLO_QUEUE: ${{ vars.SVITLO_QUEUE }}
           LEAD_MINUTES: ${{ vars.LEAD_MINUTES }}
           SEND_DAILY_AT: ${{ vars.SEND_DAILY_AT }}
+          QUIET_HOURS: ${{ vars.QUIET_HOURS }}
+          SUMMARY_AT: ${{ vars.SUMMARY_AT }}
+          WEEKLY_AT: ${{ vars.WEEKLY_AT }}
+          QUIET_URGENT: ${{ vars.QUIET_URGENT }}
+          DISABLE_ACTIONS_CRON: ${{ vars.DISABLE_ACTIONS_CRON }}
+          SKIP_TEXT: ${{ vars.SKIP_TEXT }}
           SVITLO_TEST: ${{ inputs.test }}
           SVITLO_SENT_LOG: .svitlo-sent.json

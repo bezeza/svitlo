@@ -1,0 +1,5 @@
+{
+  "name": "svitlo-worker",
+  "private": true,
+  "type": "module"
+}
