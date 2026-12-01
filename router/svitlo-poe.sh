@@ -22,7 +22,9 @@ for add in 0 86400; do
   {
     grep -o '<b>[^<]* року</b>' "$html" | head -1
     echo '<table class="gpv-table"><tbody>'
+    # відповідь на сьогодні містить і наступну добу: на повторі черги (1.1 вдруге) зупиняємось
     grep -o 'class="gpv-q"[^>]*>[0-9]\.[0-9]<\|class="gpv-c gpv-s[123]' "$html" \
+      | awk '/gpv-q/ { if (seen[$0]++) exit } { print }' \
       | sed -e 's/^class="gpv-q"[^>]*>\([0-9.]*\)</<\/tr><tr><td class="gpv-q">\1<\/td>/' \
             -e 's/^class="gpv-c gpv-s\([123]\)/<td class="gpv-c gpv-s\1"><\/td>/'
     echo '</tr></tbody></table>'

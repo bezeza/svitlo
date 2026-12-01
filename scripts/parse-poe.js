@@ -35,6 +35,7 @@ function parsePoeHtml(html){
   for(var i = 0; i < rows.length; i++){
     var q = rows[i].match(/class="gpv-q"[^>]*>\s*(\d\.\d)\s*</);
     if(!q || QUEUES.indexOf(q[1]) < 0) continue;
+    if(queues[q[1]]) continue; // відповідь на сьогодні містить і наступну добу: береться перша таблиця
     var re = /<td class="([^"]*)"/g, cm, states = [];
     while((cm = re.exec(rows[i]))){
       var cls = cm[1].split(/\s+/);
