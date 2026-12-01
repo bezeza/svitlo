@@ -239,15 +239,11 @@ async function renderMatrix(opts){
       cv.fill(x0 + wTot + 1, y - 3, 2, rowH + 2, MARK);
     }
   });
-  // лінії між годинами; на :30 у кожній годині пунктир
+  // лінії між годинами
   for(var hl = 1; hl < 24; hl++){
     var lx = x0 + hl * HW - 1;
     var six = hl % 6 === 0;
     cv.fill(lx, top - 2, six ? 2 : 1, bodyH + 2, six ? MUTED : LINE);
-  }
-  for(var hm = 0; hm < 24; hm++){
-    var mx = x0 + hm * HW + cell - 1;
-    for(var yy = top; yy < top + bodyH - 2; yy += 4) cv.fill(mx, yy, 1, 2, [205, 210, 216]);
   }
   if(opts.nowFrac != null){
     var nx = Math.round(x0 + opts.nowFrac * 48 * cell);
