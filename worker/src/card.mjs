@@ -7,6 +7,22 @@ var MAYBE = [251, 191, 36];
 var NONE = [48, 54, 61];
 var MARK = [240, 243, 246];
 
+var LEG = 44;
+/** Пояснення кольорів унизу картки. */
+function drawLegend(cv, pad, opts){
+  var y = cv.h - 34, x = pad;
+  var items = [[ON, "є світло"], [OFF, "немає"], [MAYBE, "можливо, перемикання"]];
+  items.forEach(function(it){
+    cv.fill(x, y + 1, 16, 14, it[0]);
+    var w = drawText(cv, it[1], x + 24, y, 2, MUTED);
+    x += 24 + w + 26;
+  });
+  if(opts.nowFrac != null){
+    cv.fill(x + 6, y - 2, 3, 20, MARK);
+    drawText(cv, "зараз", x + 18, y, 2, MUTED);
+  }
+}
+
 function paint(st){
   return st === "on" ? ON : st === "off" ? OFF : st === "maybe" ? MAYBE : NONE;
 }
@@ -47,7 +63,7 @@ async function renderRing(opts){
   var slots = opts.slots || [];
   var rows = mergeRows(slots);
   var rowH = 26;
-  var W = 760, H = Math.max(392, 40 + rows.length * rowH + 20);
+  var W = 760, H = Math.max(392, 40 + rows.length * rowH + 20) + LEG;
   var cv = createCanvas(W, H);
   cv.fill(0, 0, W, H, BG);
   var cx = 200, cy = 196, R = 146, r = 92;
@@ -95,6 +111,7 @@ async function renderRing(opts){
   var tm = cleanText(opts.time).trim();
   if(tm) drawText(cv, tm, cx - Math.round(textWidth(tm, 3) / 2), cy + 40, 3, INK);
   drawRows(cv, rows, 400, 40, rowH);
+  drawLegend(cv, 28, opts);
   return encodePng(cv);
 }
 
@@ -104,7 +121,7 @@ async function renderBars(opts){
   var rowH = 26;
   var W = 760, pad = 28, inner = W - pad * 2;
   var top = 96, chartH = 150, base = top + chartH;
-  var H = base + 60 + rows.length * rowH + 20;
+  var H = base + 60 + rows.length * rowH + 20 + LEG;
   var cv = createCanvas(W, H);
   cv.fill(0, 0, W, H, BG);
   var queue = String(opts.queue || "").replace(/[^\d.]/g, "");
@@ -133,6 +150,7 @@ async function renderBars(opts){
     cv.fill(Math.round(pad + opts.nowFrac * inner) - 1, top - 8, 3, chartH + 16, MARK);
   }
   drawRows(cv, rows, pad, base + 44, rowH);
+  drawLegend(cv, 28, opts);
   return encodePng(cv);
 }
 
@@ -140,7 +158,7 @@ async function renderStrip(opts){
   var slots = opts.slots || [];
   var rows = mergeRows(slots);
   var W = 760, pad = 28, rowH = 26;
-  var H = 180 + rows.length * rowH;
+  var H = 180 + rows.length * rowH + LEG;
   var cv = createCanvas(W, H);
   cv.fill(0, 0, W, H, BG);
   var queue = String(opts.queue || "").replace(/[^\d.]/g, "");
@@ -175,6 +193,7 @@ async function renderStrip(opts){
     drawText(cv, T.hhmm(r.a) + "-" + T.hhmm(r.b), pad, y, 2, INK);
     cv.fill(pad + 168, y, 72, 14, paint(r.st));
   });
+  drawLegend(cv, 28, opts);
   return encodePng(cv);
 }
 
@@ -196,7 +215,7 @@ async function renderMatrix(opts){
     if(!bad && run >= 0){ periods.push(T.hhmm(run) + "-" + T.hhmm(pi)); run = -1; }
   }
   var perLine = 5, lines = Math.max(1, Math.ceil(periods.length / perLine));
-  var H = top + bodyH + 24 + lines * 28;
+  var H = top + bodyH + 24 + lines * 28 + LEG;
   var cv = createCanvas(W, H);
   cv.fill(0, 0, W, H, BG);
   if(mine) drawText(cv, mine, pad, 24, 4, INK);
@@ -253,5 +272,6 @@ async function renderMatrix(opts){
     cv.fill(px, py, 12, 14, OFF);
     drawText(cv, t, px + 18, py, 2, INK);
   });
+  drawLegend(cv, 16, opts);
   return encodePng(cv);
 }

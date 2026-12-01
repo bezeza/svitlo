@@ -14,6 +14,7 @@ export function createCanvas(w, h){
     raw[o] = c[0]; raw[o + 1] = c[1]; raw[o + 2] = c[2];
   }
   function fill(x, y, rw, rh, c){
+    x = Math.round(x); y = Math.round(y); rw = Math.round(rw); rh = Math.round(rh);
     var x0 = Math.max(0, x), y0 = Math.max(0, y);
     var x1 = Math.min(w, x + rw), y1 = Math.min(h, y + rh);
     for(var yy = y0; yy < y1; yy++){
