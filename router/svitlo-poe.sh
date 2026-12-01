@@ -26,6 +26,8 @@ for add in 0 86400; do
       | sed -e 's/^class="gpv-q"[^>]*>\([0-9.]*\)</<\/tr><tr><td class="gpv-q">\1<\/td>/' \
             -e 's/^class="gpv-c gpv-s\([123]\)/<td class="gpv-c gpv-s\1"><\/td>/'
     echo '</tr></tbody></table>'
+    # позначка часу для сьогодні: раз на годину файл міняється, і сайт бачить, що дані свіжі
+    [ "$add" = 0 ] && echo "<!-- перевірено $(date '+%d-%m-%Y %H') год -->"
   } > "$mini"
   grep -q 'gpv-q' "$mini" || { echo "$ds: не вдалося розібрати"; continue; }
   sum=$(md5sum < "$mini" | cut -d' ' -f1)
