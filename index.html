@@ -138,13 +138,18 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 .cstrip{position:relative;height:30px;border-radius:8px;overflow:hidden;background:var(--track)}
 .cstrip i{position:absolute;top:0;bottom:0}
 .cstrip .nowline,.cbars .nowline{left:0;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--tx);box-shadow:0 0 0 1px var(--card);pointer-events:none}
-.caxis{display:flex;justify-content:space-between;margin-top:4px;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+.caxis{position:relative;height:20px;margin-top:2px;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+.caxis i{position:absolute;top:0;width:1px;height:3px;background:var(--mut);opacity:.6}
+.caxis span{position:absolute;top:5px;transform:translateX(-50%);line-height:14px}
+.caxis b{color:var(--tx)}
+.cstrip .hline{width:1px;margin-left:-.5px;background:var(--card);opacity:.6;pointer-events:none}
 .cbars{position:relative;display:grid;grid-template-columns:repeat(24,1fr);gap:2px;height:96px}
 .cbars .col{display:flex;flex-direction:column-reverse;border-radius:3px;overflow:hidden;background:var(--track)}
 .cbars .col i{flex:none}
 .cbars .nowline{position:absolute}
-.cring{display:block;width:100%;max-width:260px;margin:0 auto}
+.cring{display:block;width:100%;max-width:300px;margin:0 auto}
 .cring text{fill:var(--mut);font-size:11px;text-anchor:middle;dominant-baseline:central}
+.cring text.main{fill:var(--tx);font-weight:760}
 .cring text.big{fill:var(--tx);font-size:30px;font-weight:760}
 .soon,.empty{color:var(--mut);font-size:14px;padding:8px 0}
 .chg p{font-size:14px}
@@ -595,10 +600,25 @@ function renderRows(arr, sec, today){
       '<span class="st '+w.st+'">'+shortWord(w.st)+'</span></button>';
   }).join("");
 }
+// підписи кожні 2 години, риски щогодини; mid — для стовпців, де година це стовпчик, а не межа
+function hourAxis(mid){
+  var h="";
+  for(var hr=0;hr<=(mid?23:24);hr++){
+    var x=(hr+(mid?0.5:0))/24*100;
+    if(!mid) h+='<i style="left:'+x+'%"></i>';
+    if(hr%2===0){
+      var edge=!mid && (hr===0?"transform:none":hr===24?"transform:translateX(-100%)":"");
+      var text=hr%6===0?"<b>"+pad(hr)+"</b>":pad(hr);
+      h+='<span style="left:'+x+'%'+(edge?";"+edge:"")+'">'+text+'</span>';
+    }
+  }
+  return '<div class="caxis">'+h+'</div>';
+}
 function chartStrip(arr, sec, day){
   var h=merge(arr).map(function(w){
     return '<i class="c-'+w.st+'" data-a="'+w.a+'" data-b="'+w.b+'" style="left:'+(w.a/48*100)+'%;width:'+((w.b-w.a)/48*100)+'%"></i>';
   }).join("");
+  for(var hr=1;hr<24;hr++) h+='<i class="hline" style="left:'+(hr/24*100)+'%"></i>';
   if(sec!=null) h+='<i class="nowline" style="left:'+(sec/86400*100)+'%"></i>';
   return '<div class="cstrip">'+h+'</div>';
 }
@@ -638,9 +658,10 @@ function chartRing(arr, sec, day, label){
   var h=parts.map(function(w){
     return '<path d="'+ringArc(w.a,w.b)+'" style="fill:'+fills[w.st]+'" data-a="'+w.a+'" data-b="'+w.b+'"/>';
   }).join("");
-  for(var hr=0;hr<24;hr+=3){
-    var p=ringPoint(hr*2,118).split(" ");
-    h+='<text x="'+p[0]+'" y="'+p[1]+'">'+pad(hr)+'</text>';
+  for(var hr=0;hr<24;hr++){
+    var from=ringPoint(hr*2,70).split(" "), to=ringPoint(hr*2,108).split(" "), p=ringPoint(hr*2,119).split(" ");
+    h+='<line x1="'+from[0]+'" y1="'+from[1]+'" x2="'+to[0]+'" y2="'+to[1]+'" style="stroke:var(--card);pointer-events:none" stroke-width="1.2"/>';
+    h+='<text'+(hr%6===0?' class="main"':"")+' x="'+p[0]+'" y="'+p[1]+'">'+pad(hr)+'</text>';
   }
   if(sec!=null){
     var n=sec/1800, p1=ringPoint(n,64).split(" "), p2=ringPoint(n,108).split(" ");
@@ -652,8 +673,8 @@ function chartRing(arr, sec, day, label){
 function renderDay(el, arr, sec, today, label){
   var day=today?0:1, rows=renderRows(arr, sec, today), chart="";
   if(arr && chartView!=="list"){
-    if(chartView==="strip") chart=chartStrip(arr, sec, day)+'<div class="caxis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>';
-    else if(chartView==="bars") chart=chartBars(arr, sec)+'<div class="caxis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>';
+    if(chartView==="strip") chart=chartStrip(arr, sec, day)+hourAxis(false);
+    else if(chartView==="bars") chart=chartBars(arr, sec)+hourAxis(true);
     else chart=chartRing(arr, sec, day, label);
     chart='<div class="chart" data-day="'+day+'" aria-hidden="true">'+chart+'</div>';
   }
