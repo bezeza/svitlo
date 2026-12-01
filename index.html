@@ -306,9 +306,9 @@ body.onb-open{overflow:hidden}
   <ul class="legend" aria-label="Позначення">
     <li><i class="sw on"></i>Є світло</li>
     <li><i class="sw off"></i>Немає</li>
-    <li><i class="sw maybe"></i>Можливо</li>
+    <li><i class="sw maybe"></i>Перемикання: світла може не бути</li>
     <li><i class="sw none"></i>Немає даних</li>
-    <li><i class="sw split"><b></b><b></b></i>дві півгодини</li>
+    <li><i class="sw split"><b></b><b></b></i>різний стан у кожні 30 хв</li>
   </ul>
   <div id="todaylist"></div>
 </section>
@@ -410,8 +410,8 @@ function durMin(mins){
   if(h) return h+" год";
   return m+" хв";
 }
-function word(st){ return st==="on"?"світло є":st==="off"?"немає світла":st==="maybe"?"можливо":"немає даних"; }
-function shortWord(st){ return st==="on"?"Є світло":st==="off"?"Немає":st==="maybe"?"Можливо":"Немає даних"; }
+function word(st){ return st==="on"?"світло є":st==="off"?"немає світла":st==="maybe"?"перемикання, світла може не бути":"немає даних"; }
+function shortWord(st){ return st==="on"?"Є світло":st==="off"?"Немає":st==="maybe"?"Перемикання":"Немає даних"; }
 function daysForQueue(json,q){
   var out={}, data=(json&&json.fact&&json.fact.data)||{};
   Object.keys(data).forEach(function(ts){
@@ -467,7 +467,7 @@ function renderHero(s){
   var nxt=nextDiff(s.today, s.tomorrow, s.slot);
   var leftMin=nxt?(nxt.idx*1800-s.sec)/60:0;
   if(cur==="on" && nxt){
-    var kind=nxt.st==="maybe"?"можливе відключення":"без світла";
+    var kind=nxt.st==="maybe"?"перемикання (світла може не бути)":"без світла";
     var len=intervalLen(s.today,s.tomorrow,nxt.idx,nxt.st);
     var when=hhmm(nxt.idx%48)+(nxt.idx>=48?" завтра":"");
     paintHero("Світло є до", hhmm(nxt.idx%48), "Ще "+durMin(leftMin)+". Потім "+kind+" орієнтовно "+durMin(len*30)+(nxt.idx>=48?" (з "+when+")":"")+".");
@@ -478,8 +478,8 @@ function renderHero(s){
   } else if(cur==="off"){
     paintHero("За графіком","Без світла","Час повернення у графіку не вказано.");
   } else if(nxt){
-    paintHero("Можливе відключення до", hhmm(nxt.idx%48), "Ще "+durMin(leftMin)+".");
-  } else paintHero("Можливе відключення","до кінця доби","");
+    paintHero("Перемикання до", hhmm(nxt.idx%48), "Ще "+durMin(leftMin)+". Світла може не бути.");
+  } else paintHero("Перемикання","до кінця доби","Світла може не бути.");
 }
 function summarySentence(s){
   if(!s.today) return "";
@@ -489,13 +489,13 @@ function summarySentence(s){
   var end=nxt.idx+intervalLen(s.today,s.tomorrow,nxt.idx,nxt.st);
   var t2=end>=96?"далі":(hhmm(end%48)+(end>=48?" завтра":""));
   if(cur==="on" && nxt.st==="off") return "Світло є до "+t+", далі без світла до "+t2+".";
-  if(cur==="on") return "Світло є до "+t+", далі можливе відключення до "+t2+".";
+  if(cur==="on") return "Світло є до "+t+", далі перемикання до "+t2+": світла може не бути.";
   if(cur==="off") return "Без світла до "+t+".";
-  return "Можливе відключення до "+t+".";
+  return "Перемикання до "+t+": світла може не бути.";
 }
 function hourCaption(a,b){
   if(a==="none"||b==="none") return "немає";
-  if(a===b) return a==="on"?"є":a==="off"?"немає":"можливо";
+  if(a===b) return a==="on"?"є":a==="off"?"немає":"перем.";
   if(a==="on") return "до :30";
   return "з :30";
 }
@@ -526,7 +526,7 @@ function sumText(arr){
   var may=arr.filter(function(x){return x==="maybe";}).length;
   var p=[];
   if(off) p.push("без світла "+durMin(off*30));
-  if(may) p.push("можливо ще "+durMin(may*30));
+  if(may) p.push("перемикання "+durMin(may*30));
   return p.length?p.join(", "):"без відключень";
 }
 function renderRows(arr, sec, today){
@@ -566,10 +566,10 @@ function diffSlots(prev, next){
     while(i<48 && prev[i]===os && next[i]===ns) i++;
     var range=spanLabel(a,i), mins=(i-a)*30, extra=ns==="off"?" (+"+durMin(mins)+")":"";
     if(ns==="off" && os!=="off") notes.push("Додано відключення "+range+extra);
-    else if(ns==="maybe" && os!=="maybe") notes.push("Додано можливе відключення "+range);
-    else if(os==="maybe" && ns!=="maybe") notes.push("Скасовано можливе відключення "+range);
+    else if(ns==="maybe" && os!=="maybe") notes.push("Додано перемикання "+range);
+    else if(os==="maybe" && ns!=="maybe") notes.push("Скасовано перемикання "+range);
     else if(os==="off" && ns==="on") notes.push("Скасовано відключення "+range);
-    else if(os==="off" && ns==="maybe") notes.push("Відключення "+range+" стало можливим");
+    else if(os==="off" && ns==="maybe") notes.push("Замість відключення "+range+" тепер перемикання");
     else notes.push("Зміна "+range);
   }
   return notes;
@@ -639,7 +639,7 @@ function updateBanner(s){
   if(left<=0 || left>30*60){ el.hidden=true; return; }
   var mins=Math.max(1, Math.ceil(left/60));
   var t=hhmm(nxt.idx%48)+(nxt.idx>=48?" завтра":"");
-  var text=(nxt.st==="maybe"?"Можливе вимкнення о ":"Вимкнуть о ")+t+" · через "+mins+" хв";
+  var text=(nxt.st==="maybe"?"Перемикання о ":"Вимкнуть о ")+t+" · через "+mins+" хв"+(nxt.st==="maybe"?" · світла може не бути":"");
   showBanner(mins<=5?"urgent":"", text, bannerId(nxt.st, s.kp.date+"-"+t));
 }
 
@@ -665,8 +665,8 @@ function maybeNotify(s){
     var id="warn|"+s.kp.date+"|"+state.queue+"|"+hhmm(nxt.idx%48);
     if(left>0 && left<=lead && !sent[id]){
       markSent(id);
-      pushNote(nxt.st==="maybe"?"Можливе вимкнення":"Скоро вимкнуть",
-        "Черга "+state.queue+", о "+hhmm(nxt.idx%48), id);
+      pushNote(nxt.st==="maybe"?"Скоро перемикання":"Скоро вимкнуть",
+        "Черга "+state.queue+", о "+hhmm(nxt.idx%48)+(nxt.st==="maybe"?". Світла може не бути":""), id);
     }
   }
   var prev=s.slot>0?s.today[s.slot-1]:null;
@@ -693,7 +693,7 @@ function renderSlice(s){
     var st=arr?arr[idx]:"none";
     (buckets[st]||buckets.none).push(q);
   });
-  var order=[["on","Світло є"],["off","Без світла"],["maybe","Можливе відключення"],["none","Немає даних"]];
+  var order=[["on","Світло є"],["off","Без світла"],["maybe","Перемикання: світла може не бути"],["none","Немає даних"]];
   $("dgroups").innerHTML=order.filter(function(g){return buckets[g[0]].length;}).map(function(g){
     return '<section class="dgrp"><h3>'+g[1]+'</h3><div class="dchips">'+buckets[g[0]].map(function(q){
       var mine=q===state.queue;
