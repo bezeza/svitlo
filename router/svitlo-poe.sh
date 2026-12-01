@@ -1,6 +1,6 @@
 #!/bin/sh
 # Забирає графік poe.pl.ua з домашнього інтернету роутера і кладе в репозиторій (relay/).
-# Потрібно: curl, ca-bundle, md5sum, base64 (busybox). Токен лежить у /etc/svitlo.token.
+# Потрібно: curl, ca-bundle, md5sum, base64 або ucode (є в OpenWrt). Токен лежить у /etc/svitlo.token.
 TOKEN=$(cat /etc/svitlo.token 2>/dev/null)
 REPO=bezeza/svitlo
 STATE=/tmp/svitlo-poe
@@ -31,14 +31,21 @@ for add in 0 86400; do
   sum=$(md5sum < "$mini" | cut -d' ' -f1)
   [ "$(cat "$STATE/$ds.sum" 2>/dev/null)" = "$sum" ] && { echo "$ds: без змін"; continue; }
   url="https://api.github.com/repos/$REPO/contents/relay/poe-$ds.html"
-  sha=$(curl -fsS -m 30 -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.github+json' "$url" \
-        | grep -m1 '"sha"' | sed 's/.*"sha": *"\([0-9a-f]*\)".*/\1/')
+  # у OpenWrt 25 busybox не має base64, тоді кодує вбудований ucode
+  if command -v base64 >/dev/null 2>&1; then
+    content=$(base64 "$mini" | tr -d '\n')
+  else
+    content=$(ucode -e "print(b64enc(require(\"fs\").readfile(\"$mini\")))")
+  fi
+  # без цієї перевірки в репозиторій пішов би порожній файл
+  [ -n "$content" ] || { echo "$ds: не вдалося закодувати"; continue; }
+  # відповідь спершу в змінну: інакше grep -m1 рве канал і curl пише помилку 23
+  meta=$(curl -fsS -m 30 -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.github+json' "$url")
+  sha=$(printf '%s\n' "$meta" | grep -m1 '"sha"' | sed 's/.*"sha": *"\([0-9a-f]*\)".*/\1/')
   {
     printf '{"message":"poe %s (роутер)",' "$ds"
     [ -n "$sha" ] && printf '"sha":"%s",' "$sha"
-    printf '"content":"'
-    base64 "$mini" | tr -d '\n'
-    printf '"}'
+    printf '"content":"%s"}' "$content"
   } > "$STATE/body.json"
   code=$(curl -sS -m 60 -o /dev/null -w '%{http_code}' -X PUT \
     -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.github+json' \
