@@ -17,8 +17,18 @@ for add in 0 86400; do
     --data-urlencode "seldate={\"date_in\":\"$ds\"}" \
     https://poe.pl.ua/customs/newgpv-info.php -o "$html" || { echo "$ds: poe не відповів"; continue; }
   grep -q 'gpv-table' "$html" || { echo "$ds: графіка ще нема"; continue; }
-  # підпис таблиці без «минулих» клітинок: змінюється лише коли змінився сам графік
-  sum=$(grep -o 'class="gpv-c gpv-s[123][^"]*"' "$html" | sed 's/ gpv-past//' | md5sum | cut -d' ' -f1)
+  # стислий стабільний вигляд: дата доби + стани клітинок (без годинника, позицій «зараз» тощо)
+  mini="$STATE/$ds.mini"
+  {
+    grep -o '<b>[^<]* року</b>' "$html" | head -1
+    echo '<table class="gpv-table"><tbody>'
+    grep -o 'class="gpv-q"[^>]*>[0-9]\.[0-9]<\|class="gpv-c gpv-s[123]' "$html" \
+      | sed -e 's/^class="gpv-q"[^>]*>\([0-9.]*\)</<\/tr><tr><td class="gpv-q">\1<\/td>/' \
+            -e 's/^class="gpv-c gpv-s\([123]\)/<td class="gpv-c gpv-s\1"><\/td>/'
+    echo '</tr></tbody></table>'
+  } > "$mini"
+  grep -q 'gpv-q' "$mini" || { echo "$ds: не вдалося розібрати"; continue; }
+  sum=$(md5sum < "$mini" | cut -d' ' -f1)
   [ "$(cat "$STATE/$ds.sum" 2>/dev/null)" = "$sum" ] && { echo "$ds: без змін"; continue; }
   url="https://api.github.com/repos/$REPO/contents/relay/poe-$ds.html"
   sha=$(curl -fsS -m 30 -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.github+json' "$url" \
@@ -27,7 +37,7 @@ for add in 0 86400; do
     printf '{"message":"poe %s (роутер)",' "$ds"
     [ -n "$sha" ] && printf '"sha":"%s",' "$sha"
     printf '"content":"'
-    base64 "$html" | tr -d '\n'
+    base64 "$mini" | tr -d '\n'
     printf '"}'
   } > "$STATE/body.json"
   code=$(curl -sS -m 60 -o /dev/null -w '%{http_code}' -X PUT \
