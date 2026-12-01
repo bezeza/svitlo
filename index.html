@@ -126,6 +126,26 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 .sw.split b+b{background:repeating-linear-gradient(90deg,rgba(255,255,255,.7) 0 2px,transparent 2px 4px),var(--off);box-shadow:-1px 0 0 var(--card)}
 .st.on{color:var(--on)}.st.off{color:var(--off)}.st.maybe{color:var(--maybe)}
 .st{font-size:13px;font-weight:750;white-space:nowrap}
+.views{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:0 0 10px;padding:3px;border-radius:12px;background:var(--seg)}
+.views button{border:0;border-radius:9px;background:transparent;color:var(--mut);font-size:12px;font-weight:700;padding:7px 2px;cursor:pointer;white-space:nowrap}
+.views button[aria-pressed=true]{background:var(--card);color:var(--tx)}
+.gfx .track{visibility:hidden}
+.chart{margin:2px 0 8px;cursor:pointer}
+.c-on{background:var(--on)}
+.c-off{background:repeating-linear-gradient(90deg,rgba(255,255,255,.65) 0 2px,transparent 2px 4px),var(--off)}
+.c-maybe{background:repeating-linear-gradient(45deg,rgba(0,0,0,.45) 0 2px,transparent 2px 4px),var(--maybe)}
+.c-none{background:var(--track)}
+.cstrip{position:relative;height:30px;border-radius:8px;overflow:hidden;background:var(--track)}
+.cstrip i{position:absolute;top:0;bottom:0}
+.cstrip .nowline,.cbars .nowline{left:0;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--tx);box-shadow:0 0 0 1px var(--card);pointer-events:none}
+.caxis{display:flex;justify-content:space-between;margin-top:4px;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+.cbars{position:relative;display:grid;grid-template-columns:repeat(24,1fr);gap:2px;height:96px}
+.cbars .col{display:flex;flex-direction:column-reverse;border-radius:3px;overflow:hidden;background:var(--track)}
+.cbars .col i{flex:none}
+.cbars .nowline{position:absolute}
+.cring{display:block;width:100%;max-width:260px;margin:0 auto}
+.cring text{fill:var(--mut);font-size:11px;text-anchor:middle;dominant-baseline:central}
+.cring text.big{fill:var(--tx);font-size:30px;font-weight:760}
 .soon,.empty{color:var(--mut);font-size:14px;padding:8px 0}
 .chg p{font-size:14px}
 .chg button{margin-top:8px;border:0;background:none;color:var(--tx);font-weight:750;text-decoration:underline;cursor:pointer;padding:0}
@@ -234,6 +254,19 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 .author{display:flex;align-items:center;justify-content:center;gap:8px;margin:14px 0 4px;font-size:13px;font-weight:700;color:var(--mut)}
 .author svg{width:40px;height:40px}
 
+/* штрихування лишається тільки в палітрі для дальтоніків, в інших кольори суцільні */
+html:not([data-palette=access]) .dot i[data-state=off],
+html:not([data-palette=access]) .dot i[data-state=maybe],
+html:not([data-palette=access]) .track .seg.off,
+html:not([data-palette=access]) .track .seg.maybe,
+html:not([data-palette=access]) .sw.off,
+html:not([data-palette=access]) .sw.maybe,
+html:not([data-palette=access]) .sw.split b+b,
+html:not([data-palette=access]) .c-off,
+html:not([data-palette=access]) .c-maybe,
+html:not([data-palette=access]) .dmatrix .c.off,
+html:not([data-palette=access]) .dmatrix .c.maybe{background-image:none}
+
 /* ===== режим на стіну (?v=wall) ===== */
 body.wall{max-width:none;min-height:100vh;display:flex;flex-direction:column;justify-content:center;gap:0;
   padding:calc(max(14px,env(safe-area-inset-top)) + 58px) max(4vw,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(4vw,env(safe-area-inset-left))}
@@ -306,6 +339,12 @@ body.onb-open{overflow:hidden}
 
 <section class="card" id="todaycard" aria-labelledby="todayh">
   <div class="dayh"><h2 id="todayh">Сьогодні</h2><span id="todaysum"></span></div>
+  <div class="views" id="views" role="group" aria-label="Вигляд графіка">
+    <button type="button" data-view="list">☰ Список</button>
+    <button type="button" data-view="strip">▬ Смужка</button>
+    <button type="button" data-view="ring">◔ Кружок</button>
+    <button type="button" data-view="bars">▮ Стовпці</button>
+  </div>
   <ul class="legend" aria-label="Позначення">
     <li><i class="sw on"></i>Є світло</li>
     <li><i class="sw off"></i>Немає</li>
@@ -399,7 +438,7 @@ var CODES = {
   yes_msecond:["on","maybe"], maybe:["maybe","maybe"]
 };
 var state = { data:null, queue:DEFAULT_Q };
-var dSlot = null, dShowTable = false, hitKey = "", seenSnap = "", bannerHide = "", returnUntil = 0, lastSt = null;
+var chartView = "list", dSlot = null, dShowTable = false, hitKey = "", seenSnap = "", bannerHide = "", returnUntil = 0, lastSt = null;
 var SNAP_KEY = "svitlo-snap-v1", CHG_KEY = "svitlo-chg-v1", SENT_KEY = "svitlo-notify-sent", LEAD_KEY = "svitlo-notify-lead";
 
 var kyivFmt = new Intl.DateTimeFormat("en-CA", {
@@ -556,16 +595,86 @@ function renderRows(arr, sec, today){
       '<span class="st '+w.st+'">'+shortWord(w.st)+'</span></button>';
   }).join("");
 }
+function chartStrip(arr, sec, day){
+  var h=merge(arr).map(function(w){
+    return '<i class="c-'+w.st+'" data-a="'+w.a+'" data-b="'+w.b+'" style="left:'+(w.a/48*100)+'%;width:'+((w.b-w.a)/48*100)+'%"></i>';
+  }).join("");
+  if(sec!=null) h+='<i class="nowline" style="left:'+(sec/86400*100)+'%"></i>';
+  return '<div class="cstrip">'+h+'</div>';
+}
+function chartBars(arr, sec){
+  var h="";
+  for(var hr=0;hr<24;hr++){
+    var pair=[arr[hr*2], arr[hr*2+1]];
+    // висота кольору — частка години: знизу «немає», над ним перемикання; повністю зі світлом — зелена смужка
+    var parts=["off","maybe"].map(function(st){
+      var n=pair.filter(function(x){return x===st;}).length;
+      return n?'<i class="c-'+st+'" style="height:'+(n*50)+'%"></i>':"";
+    }).join("");
+    if(pair[0]==="on" && pair[1]==="on") parts='<i class="c-on" style="height:8%"></i>';
+    var first=pair[0]!=="on"||pair[1]==="on"?hr*2:hr*2+1;
+    h+='<span class="col" data-a="'+first+'">'+parts+'</span>';
+  }
+  if(sec!=null) h+='<i class="nowline" style="left:'+(sec/86400*100)+'%"></i>';
+  return '<div class="cbars">'+h+'</div>';
+}
+function ringPoint(slot, r){
+  var a=slot/48*2*Math.PI-Math.PI/2;
+  return (130+r*Math.cos(a)).toFixed(2)+" "+(130+r*Math.sin(a)).toFixed(2);
+}
+function ringArc(a, b){
+  var big=b-a>24?1:0;
+  return "M"+ringPoint(a,104)+"A104 104 0 "+big+" 1 "+ringPoint(b,104)+"L"+ringPoint(b,70)+"A70 70 0 "+big+" 0 "+ringPoint(a,70)+"Z";
+}
+function chartRing(arr, sec, day, label){
+  var id="ring"+day;
+  var defs='<defs><pattern id="'+id+'off" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" style="fill:var(--off)"/><rect width="2" height="4" fill="#fff" opacity=".65"/></pattern>'+
+    '<pattern id="'+id+'maybe" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" style="fill:var(--maybe)"/><rect width="2" height="5" fill="#000" opacity=".45"/></pattern></defs>';
+  var hatch=document.documentElement.getAttribute("data-palette")==="access";
+  var fills={on:"var(--on)", off:hatch?"url(#"+id+"off)":"var(--off)", maybe:hatch?"url(#"+id+"maybe)":"var(--maybe)", none:"var(--track)"};
+  var parts=merge(arr);
+  // одна дуга на все коло в SVG не малюється, тому ділимо навпіл
+  if(parts.length===1) parts=[{a:0,b:24,st:parts[0].st},{a:24,b:48,st:parts[0].st}];
+  var h=parts.map(function(w){
+    return '<path d="'+ringArc(w.a,w.b)+'" style="fill:'+fills[w.st]+'" data-a="'+w.a+'" data-b="'+w.b+'"/>';
+  }).join("");
+  for(var hr=0;hr<24;hr+=3){
+    var p=ringPoint(hr*2,118).split(" ");
+    h+='<text x="'+p[0]+'" y="'+p[1]+'">'+pad(hr)+'</text>';
+  }
+  if(sec!=null){
+    var n=sec/1800, p1=ringPoint(n,64).split(" "), p2=ringPoint(n,108).split(" ");
+    h+='<line x1="'+p1[0]+'" y1="'+p1[1]+'" x2="'+p2[0]+'" y2="'+p2[1]+'" style="stroke:var(--tx)" stroke-width="3" stroke-linecap="round"/>';
+  }
+  h+='<text class="big" x="130" y="122">'+state.queue+'</text><text x="130" y="150">'+label+'</text>';
+  return '<svg class="cring" viewBox="0 0 260 260">'+defs+h+'</svg>';
+}
+function renderDay(el, arr, sec, today, label){
+  var day=today?0:1, rows=renderRows(arr, sec, today), chart="";
+  if(arr && chartView!=="list"){
+    if(chartView==="strip") chart=chartStrip(arr, sec, day)+'<div class="caxis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>';
+    else if(chartView==="bars") chart=chartBars(arr, sec)+'<div class="caxis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>';
+    else chart=chartRing(arr, sec, day, label);
+    chart='<div class="chart" data-day="'+day+'" aria-hidden="true">'+chart+'</div>';
+  }
+  el.classList.toggle("gfx", chart!=="");
+  el.innerHTML=chart+rows;
+}
+function syncViews(){
+  document.querySelectorAll("#views button").forEach(function(b){
+    b.setAttribute("aria-pressed", b.getAttribute("data-view")===chartView?"true":"false");
+  });
+}
 function renderDays(s){
   $("todayh").textContent="Сьогодні, "+shortDate(s.kp.date);
   $("todaysum").textContent=sumText(s.today);
-  $("todaylist").innerHTML=renderRows(s.today, s.sec, true);
+  renderDay($("todaylist"), s.today, s.sec, true, shortDate(s.kp.date));
   var tomIso=shiftDate(s.kp.date,1);
   $("tomh").textContent="Завтра, "+shortDate(tomIso);
   $("tomsum").textContent=sumText(s.tomorrow);
-  $("tomlist").innerHTML=renderRows(s.tomorrow, null, false);
+  renderDay($("tomlist"), s.tomorrow, null, false, shortDate(tomIso));
   if(hitKey){
-    var li=document.querySelector('[data-day="'+hitKey+'"]');
+    var li=document.querySelector('.irow[data-day="'+hitKey+'"]');
     if(li) li.classList.add("hit");
   }
 }
@@ -943,10 +1052,27 @@ function openOnboard(sel){
       }
     }
   });
+  try{ chartView=localStorage.getItem("svitlo-view")||"list"; }catch(e){}
+  if(["list","strip","ring","bars"].indexOf(chartView)<0) chartView="list";
+  syncViews();
+  $("views").addEventListener("click", function(e){
+    var b=e.target.closest&&e.target.closest("[data-view]"); if(!b) return;
+    chartView=b.getAttribute("data-view"); syncViews();
+    try{ localStorage.setItem("svitlo-view", chartView); }catch(x){}
+    render();
+  });
   $("todaylist").addEventListener("click", onRow);
   $("tomlist").addEventListener("click", onRow);
   function onRow(e){
-    var row=e.target.closest&&e.target.closest(".irow"); if(!row) return;
+    var row=e.target.closest&&e.target.closest(".irow");
+    var chart=e.target.closest&&e.target.closest(".chart");
+    var part=chart&&e.target.closest("[data-a]");
+    if(part){
+      // натиск на графік підсвічує проміжок у списку під ним
+      var slot=+part.getAttribute("data-a");
+      this.querySelectorAll(".irow").forEach(function(n){ if(+n.getAttribute("data-a")<=slot) row=n; });
+    }
+    if(!row) return;
     document.querySelectorAll(".irow").forEach(function(n){ n.classList.remove("hit"); });
     row.classList.add("hit");
     $("detail").hidden=false;
