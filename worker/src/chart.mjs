@@ -1,32 +1,6 @@
 /** Маленька PNG-діаграма тижня без шрифтів і wasm. Підпис українською лишається в тексті Telegram. */
-var FONT = {
-  " ": [0,0,0,0,0,0,0],
-  "-": [0,0,0,31,0,0,0],
-  ":": [0,12,12,0,12,12,0],
-  ".": [0,0,0,0,0,12,12],
-  ",": [0,0,0,0,0,6,4],
-  "0": [14,17,19,21,25,17,14],
-  "1": [4,12,4,4,4,4,14],
-  "2": [14,17,1,2,4,8,31],
-  "3": [14,17,1,6,1,17,14],
-  "4": [2,6,10,18,31,2,2],
-  "5": [31,16,30,1,1,17,14],
-  "6": [6,8,16,30,17,17,14],
-  "7": [31,1,2,4,8,8,8],
-  "8": [14,17,17,14,17,17,14],
-  "9": [14,17,17,15,1,2,12],
-  "н": [17,17,31,17,17,17,17],
-  "д": [14,4,4,4,31,17,31],
-  "п": [31,17,17,17,17,17,17],
-  "в": [30,17,17,30,17,17,30],
-  "т": [31,4,4,4,4,4,4],
-  "с": [14,17,16,16,16,17,14],
-  "р": [30,17,17,30,16,16,16],
-  "ч": [17,17,17,15,1,1,1],
-  "б": [15,16,16,30,17,17,14],
-  "з": [30,1,1,14,1,1,30],
-  "о": [14,17,17,17,17,17,14]
-};
+import { FONTS } from "./font-data.mjs";
+
 export var BG = [13, 17, 23];
 var BAR = [255, 107, 107];
 export var INK = [240, 243, 246];
@@ -48,21 +22,47 @@ export function createCanvas(w, h){
   }
   return { raw: raw, fill: fill, w: w, h: h };
 }
+var glyphCache = {};
+function glyph(scale, ch){
+  var set = FONTS[scale] || FONTS[2];
+  var key = scale + ch;
+  if(glyphCache[key]) return glyphCache[key];
+  var g = set.g[ch] || set.g[" "];
+  var bin = g[5] ? atob(g[5]) : "";
+  var px = new Uint8Array(bin.length);
+  for(var i = 0; i < bin.length; i++) px[i] = bin.charCodeAt(i);
+  glyphCache[key] = { adv: g[0], xo: g[1], yo: g[2], w: g[3], h: g[4], px: px };
+  return glyphCache[key];
+}
+/** Текст справжнім шрифтом Inter (заздалегідь згладжені літери). y — верх великої літери. */
 export function drawText(cv, str, x, y, scale, color){
   var cx = x;
   for(var i = 0; i < str.length; i++){
-    var g = FONT[str[i]] || FONT[" "];
-    for(var gy = 0; gy < 7; gy++){
-      var bits = g[gy];
-      for(var gx = 0; gx < 5; gx++){
-        if(bits & (1 << (4 - gx))) cv.fill(cx + gx * scale, y + gy * scale, scale, scale, color);
+    var g = glyph(scale, str[i]);
+    var gx0 = Math.round(cx + g.xo), gy0 = Math.round(y + g.yo);
+    for(var gy = 0; gy < g.h; gy++){
+      var py = gy0 + gy;
+      if(py < 0 || py >= cv.h) continue;
+      for(var gx = 0; gx < g.w; gx++){
+        var a = g.px[gy * g.w + gx];
+        if(!a) continue;
+        var pxx = gx0 + gx;
+        if(pxx < 0 || pxx >= cv.w) continue;
+        var o = py * (cv.w * 3 + 1) + 1 + pxx * 3, k = a / 255;
+        cv.raw[o] = Math.round(cv.raw[o] * (1 - k) + color[0] * k);
+        cv.raw[o + 1] = Math.round(cv.raw[o + 1] * (1 - k) + color[1] * k);
+        cv.raw[o + 2] = Math.round(cv.raw[o + 2] * (1 - k) + color[2] * k);
       }
     }
-    cx += 6 * scale;
+    cx += g.adv;
   }
   return cx - x;
 }
-export function textWidth(str, scale){ return str.length * 6 * scale - scale; }
+export function textWidth(str, scale){
+  var w = 0;
+  for(var i = 0; i < str.length; i++) w += glyph(scale, str[i]).adv;
+  return Math.round(w);
+}
 
 function crc32(buf){
   var c = ~0;

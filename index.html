@@ -157,8 +157,8 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 .dmatrix .c.maybe{background:repeating-linear-gradient(45deg,rgba(0,0,0,.45) 0 2px,transparent 2px 4px),var(--maybe)}
 .dmatrix .c.none{background:repeating-linear-gradient(45deg,transparent 0 3px,var(--line) 3px 4px)}
 .dmatrix th.now{color:var(--tx);font-weight:800}
-.dmatrix thead th small{display:block;font-size:10px;font-weight:400;color:var(--mut)}
-.dmatrix thead th.now small{color:var(--tx)}
+.dmatrix thead th sup{font-size:.62em;font-weight:500;color:var(--mut);margin-left:1px;vertical-align:top;position:relative;top:-.15em}
+.dmatrix thead th.now sup{color:var(--tx)}
 .dmatrix td.now .c{outline:2px solid var(--tx);outline-offset:-2px}
 .dmatrix:not(.v) tbody td:nth-child(even){padding-left:5px}
 .dmatrix:not(.v) tbody td:nth-child(odd):not(.qn){padding-right:5px}
@@ -725,8 +725,8 @@ function renderSlice(s){
     if(tr) box.scrollTop+=tr.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientHeight/2;
     return;
   }
-  var head='<tr><th>з<small>по</small></th>';
-  for(var i=0;i<24;i++) head+='<th colspan="2" class="'+(Math.floor(idx/2)===i?"now ":"")+(i>0?"h0 ":"")+(i%6===0&&i>0?"h6":"")+'" title="з '+pad(i)+':00 по '+pad((i+1)%24)+':00">'+pad(i)+"<small>"+pad(i+1)+"</small></th>";
+  var head='<tr><th></th>';
+  for(var i=0;i<24;i++) head+='<th colspan="2" class="'+(Math.floor(idx/2)===i?"now ":"")+(i>0?"h0 ":"")+(i%6===0&&i>0?"h6":"")+'" title="з '+pad(i)+':00 по '+pad((i+1)%24)+':00">'+pad(i)+"<sup>00</sup></th>";
   head+="</tr>";
   var body=QUEUES.map(function(q){
     var arr=byQ[q], mine=q===state.queue;

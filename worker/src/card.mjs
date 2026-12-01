@@ -11,7 +11,7 @@ function paint(st){
   return st === "on" ? ON : st === "off" ? OFF : st === "maybe" ? MAYBE : NONE;
 }
 
-function cleanText(v){ return String(v || "").replace(/[^\d.: \u0430-\u044f]/g, ""); }
+function cleanText(v){ return String(v || "").replace(/[^\d.: \u0430-\u044f\u0456\u0457\u0454\u0491]/g, ""); }
 function drawTime(cv, W, pad, opts){
   var t = cleanText(opts.time).trim();
   if(t) drawText(cv, t, W - pad - textWidth(t, 4), 24, 4, INK);
@@ -184,7 +184,7 @@ function dim(c, k){ return [Math.round(c[0] * k), Math.round(c[1] * k), Math.rou
 async function renderMatrix(opts){
   var all = opts.all || {};
   var mine = String(opts.queue || "").replace(/[^\d.]/g, "");
-  var W = 900, pad = 20, labW = 44, cell = 15, GAP = 4, rowH = 24, top = 138;
+  var W = 1030, pad = 16, labW = 40, cell = 18, GAP = 4, rowH = 26, top = 118;
   var NQ = T.QUEUES.length, bodyH = NQ * rowH;
   var periods = [];
   // період відключення, як в офіційному списку: вимкнено разом із «часом на перемикання»
@@ -196,7 +196,7 @@ async function renderMatrix(opts){
     if(!bad && run >= 0){ periods.push(T.hhmm(run) + "-" + T.hhmm(pi)); run = -1; }
   }
   var perLine = 5, lines = Math.max(1, Math.ceil(periods.length / perLine));
-  var H = top + bodyH + 24 + lines * 26;
+  var H = top + bodyH + 24 + lines * 28;
   var cv = createCanvas(W, H);
   cv.fill(0, 0, W, H, BG);
   if(mine) drawText(cv, mine, pad, 24, 4, INK);
@@ -207,25 +207,24 @@ async function renderMatrix(opts){
   function xh(h){ return x0 + h * (HW + GAP) + (h > 0 && h % 6 === 0 ? 0 : 0); }
   var TOTAL = 24 * (HW + GAP) - GAP;
   var HEAD = [27, 33, 41], LINE = [70, 78, 88];
-  // шапка у два рядки: «з» початок години, «по» її кінець
-  cv.fill(x0, top - 50, TOTAL, 44, HEAD);
-  drawText(cv, "з", pad + 22, top - 42, 2, MUTED);
-  drawText(cv, "по", pad + 10, top - 22, 2, MUTED);
+  // шапка: година, а «00» дрібно угорі (початок години)
+  cv.fill(x0, top - 40, TOTAL, 32, HEAD);
   for(var h = 0; h < 24; h++){
     var big = h % 6 === 0;
     var bx = xh(h);
-    var a1 = (h < 10 ? "0" : "") + h, a2 = (h + 1 < 10 ? "0" : "") + (h + 1);
-    drawText(cv, a1, bx + Math.round((HW - textWidth(a1, 2)) / 2), top - 42, 2, big ? INK : MUTED);
-    drawText(cv, a2, bx + Math.round((HW - textWidth(a2, 2)) / 2), top - 22, 2, MUTED);
-    cv.fill(bx - 2, top - 50, 2, 44, BG);
+    var hl = (h < 10 ? "0" : "") + h;
+    var tw = textWidth(hl, 2) + 2 + textWidth("00", 1);
+    var tx = bx + Math.round((HW - tw) / 2);
+    drawText(cv, hl, tx, top - 31, 2, big ? INK : MUTED);
+    drawText(cv, "00", tx + textWidth(hl, 2) + 2, top - 31, 1, MUTED);
+    cv.fill(bx - 2, top - 40, 2, 32, BG);
   }
-  cv.fill(x0, top - 28, TOTAL, 1, LINE);
   T.QUEUES.forEach(function(q, i){
     var y = top + i * rowH;
     var slots = all[q] || [];
     var own = q === mine;
     var k = own ? 1 : 0.5;
-    drawText(cv, q, pad, y + 5, 2, own ? INK : MUTED);
+    drawText(cv, q, pad, y + 6, 2, own ? INK : MUTED);
     for(var sIdx = 0; sIdx < 48; sIdx++){
       var col = slots[sIdx] ? paint(slots[sIdx]) : NONE;
       cv.fill(xh(Math.floor(sIdx / 2)) + (sIdx % 2) * cell, y, cell - 1, rowH - 2, dim(col, k));
@@ -245,12 +244,12 @@ async function renderMatrix(opts){
   if(opts.nowFrac != null){
     var nf = opts.nowFrac * 48, nh = Math.min(23, Math.floor(nf / 2));
     var nx = Math.round(xh(nh) + (nf - nh * 2) * cell);
-    cv.fill(nx - 1, top - 52, 3, bodyH + 54, MARK);
+    cv.fill(nx - 1, top - 42, 3, bodyH + 44, MARK);
   }
   // точні періоди відключень своєї черги
   var ly = top + bodyH + 20;
   periods.forEach(function(t, i){
-    var px = pad + (i % perLine) * 160, py = ly + Math.floor(i / perLine) * 26;
+    var px = pad + (i % perLine) * 190, py = ly + Math.floor(i / perLine) * 28;
     cv.fill(px, py, 12, 14, OFF);
     drawText(cv, t, px + 18, py, 2, INK);
   });
