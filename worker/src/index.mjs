@@ -307,6 +307,11 @@ async function replySummary(ctx, chatId, settings){
     caption: T.withSite(T.captionWeek(settings.queue, settings.place))
   };
 }
+async function sendSummary(ctx, chatId, settings){
+  var pack = await replySummary(ctx, chatId, settings);
+  await ctx.tg.sendMessage({ chat: chatId, text: pack.text });
+  await ctx.tg.sendPhoto({ chat: chatId, png: pack.png, caption: pack.caption, silent: false });
+}
 async function handleQueuePick(ctx, cq, q){
   var chat = cq.message && cq.message.chat;
   var from = cq.from || {};
@@ -527,6 +532,33 @@ export async function handleUpdate(update, ctx){
     if(!settings) return;
     if(data === "queues"){
       await ctx.tg.sendMessage({ chat: cid, text: await replyQueues(ctx) });
+      return;
+    }
+    if(data === "now"){
+      await ctx.tg.sendMessage({ chat: cid, text: await replyNow(ctx, cid, settings) });
+      return;
+    }
+    if(data === "week"){
+      await sendSummary(ctx, cid, settings);
+      return;
+    }
+    if(data === "settings"){
+      await ctx.tg.sendMessage({ chat: cid, text: T.settingsText(settings.queue, settings.place), markup: T.settingsKeyboard() });
+      return;
+    }
+    if(data === "menu:queue"){ await askQueue(ctx, cid, settings); return; }
+    if(data === "menu:style"){
+      var cs = settings.style || "strip";
+      await ctx.tg.sendMessage({ chat: cid, text: T.stylePickText(cs), markup: T.styleKeyboard(cs) });
+      return;
+    }
+    if(data === "menu:lead"){
+      var cl = T.leadOf(settings, T.leadMinutes(ctx.env.LEAD_MINUTES));
+      await ctx.tg.sendMessage({ chat: cid, text: T.leadPickText(cl), markup: T.leadKeyboard(cl) });
+      return;
+    }
+    if(data === "menu:quiet"){
+      await ctx.tg.sendMessage({ chat: cid, text: T.quietPickText(T.quietOf(settings)), markup: T.quietKeyboard(T.quietOf(settings)) });
       return;
     }
     var kind = data === "day:tom" ? "tom" : "today";
@@ -767,9 +799,11 @@ export async function handleUpdate(update, ctx){
     return;
   }
   if(parsed.cmd === "summary"){
-    var pack = await replySummary(ctx, chat.id, settings);
-    await ctx.tg.sendMessage({ chat: chat.id, text: pack.text });
-    await ctx.tg.sendPhoto({ chat: chat.id, png: pack.png, caption: pack.caption, silent: false });
+    await sendSummary(ctx, chat.id, settings);
+    return;
+  }
+  if(parsed.cmd === "settings"){
+    await ctx.tg.sendMessage({ chat: chat.id, text: T.settingsText(settings.queue, settings.place), markup: T.settingsKeyboard() });
   }
 }
 

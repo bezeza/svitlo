@@ -43,6 +43,11 @@ if (!j.ok || !j.result || !j.result.username) process.exit(1);
 process.stdout.write(j.result.username);
 ' "$ME")
 
+# Меню команд у Telegram бере список із scripts/svitlo-text.js (MENU)
+MENU_JSON=$(node -e 'process.stdout.write(JSON.stringify({ commands: require("../scripts/svitlo-text.js").menuCommands() }))')
+curl -fsS -X POST -H "content-type: application/json" -d "$MENU_JSON" \
+  "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setMyCommands" >/dev/null && echo "Меню команд оновлено"
+
 sed -e "s/REPLACE_WITH_KV_ID/${ID}/" \
     -e "s/ACCESS_MODE = \"allowlist\"/ACCESS_MODE = \"${MODE}\"/" \
     -e "s/BOT_USERNAME = \"\"/BOT_USERNAME = \"${BOT}\"/" \

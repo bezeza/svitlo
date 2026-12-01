@@ -282,6 +282,31 @@ await handleUpdate({
 }, ctx2);
 assert.strictEqual(JSON.parse(kv2.dump.get("chat:5")).queue, "4.1");
 
+// ---- кнопки «Зараз», «Тиждень», «Налаштування» і меню команд ----
+var T2 = (await import("../../scripts/svitlo-text.js")).default;
+T2.MENU.forEach(function(c){ assert.ok(T2.COMMANDS[c[0]], "меню: команда без обробки " + c[0]); assert.ok(/^[a-z_]{1,32}$/.test(c[0]) && c[1].length <= 256); });
+assert.strictEqual(T2.menuCommands().length, T2.MENU.length);
+var kbBtns = T2.keyboard().inline_keyboard.reduce(function(a, r){ return a.concat(r); }, []).map(function(b){ return b.callback_data || "url"; });
+["day:today", "day:tom", "now", "week", "queues", "settings", "url"].forEach(function(d){ assert.ok(kbBtns.indexOf(d) >= 0, "кнопка " + d); });
+tg.calls.length = 0;
+await handleUpdate({ callback_query: { id: "b1", data: "now", from: { id: 1 }, message: { message_id: 1, chat: { id: 5, type: "private" } } } }, ctx);
+assert.ok(tg.calls.some(function(c){ return c[0] === "send" && c[1].chat === 5; }), "кнопка Зараз");
+tg.calls.length = 0;
+await handleUpdate({ callback_query: { id: "b2", data: "week", from: { id: 1 }, message: { message_id: 1, chat: { id: 5, type: "private" } } } }, ctx);
+assert.ok(tg.calls.some(function(c){ return c[0] === "photo"; }), "кнопка Тиждень");
+tg.calls.length = 0;
+await handleUpdate({ message: { text: "/tyzhden", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
+assert.ok(tg.calls.some(function(c){ return c[0] === "photo"; }), "/tyzhden");
+tg.calls.length = 0;
+await handleUpdate({ message: { text: "/nalashtuvannia", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
+var setMsg = tg.calls.find(function(c){ return c[0] === "send" && c[1].markup; });
+assert.ok(setMsg && setMsg[1].markup.inline_keyboard[0][0].callback_data === "menu:queue", "/nalashtuvannia");
+for(var mi of ["menu:queue", "menu:style", "menu:lead", "menu:quiet", "settings"]){
+  tg.calls.length = 0;
+  await handleUpdate({ callback_query: { id: "m" + mi, data: mi, from: { id: 1 }, message: { message_id: 1, chat: { id: 5, type: "private" } } } }, ctx);
+  assert.ok(tg.calls.some(function(c){ return c[0] === "send" && c[1].markup; }), "кнопка " + mi);
+}
+
 // ---- вигляд графіка ----
 tg.calls.length = 0;
 await handleUpdate({ message: { text: "/vyhlyad", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);

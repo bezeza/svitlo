@@ -28,7 +28,8 @@ var COMMANDS = {
   zavtra:"tom", "завтра":"tom",
   cherha:"queue", "черга":"queue",
   tykho:"quiet", "тихо":"quiet",
-  pidsumok:"summary", "підсумок":"summary",
+  pidsumok:"summary", "підсумок":"summary", tyzhden:"summary", "тиждень":"summary",
+  nalashtuvannia:"settings", "налаштування":"settings",
   misce:"place", "місце":"place",
   zavchasno:"lead", "завчасно":"lead",
   vyhlyad:"style", "вигляд":"style", style:"style",
@@ -41,6 +42,25 @@ var COMMANDS = {
   import:"import", "імпорт":"import",
   debug:"debug"
 };
+
+/** Меню команд Telegram (setMyCommands). Кожна назва має бути в COMMANDS. */
+var MENU = [
+  ["start", "Почати, підписатися"],
+  ["zaraz", "Що зі світлом зараз"],
+  ["sohodni", "Графік на сьогодні"],
+  ["zavtra", "Графік на завтра"],
+  ["tyzhden", "Підсумок тижня"],
+  ["cherha", "Обрати чергу"],
+  ["nalashtuvannia", "Налаштування"],
+  ["vyhlyad", "Вигляд графіка"],
+  ["zavchasno", "Нагадувати заздалегідь"],
+  ["tykho", "Тихі години"],
+  ["misce", "Дім чи робота"],
+  ["stop", "Вимкнути нагадування"]
+];
+function menuCommands(){
+  return MENU.map(function(c){ return { command:c[0], description:c[1] }; });
+}
 
 function kyivParts(d){
   var fmt = new Intl.DateTimeFormat("en-CA", {
@@ -530,11 +550,35 @@ function keyboard(){
         { text:"📅 Завтра", callback_data:"day:tom" }
       ],
       [
+        { text:"🕐 Зараз", callback_data:"now" },
+        { text:"📈 Тиждень", callback_data:"week" }
+      ],
+      [
         { text:"📍 Усі черги", callback_data:"queues" },
+        { text:"⚙️ Налаштування", callback_data:"settings" }
+      ],
+      [
         { text:"Відкрити сайт", url:"https://bezeza.github.io/svitlo" }
       ]
     ]
   };
+}
+function settingsKeyboard(){
+  return {
+    inline_keyboard: [
+      [
+        { text:"🔢 Черга", callback_data:"menu:queue" },
+        { text:"🎨 Вигляд", callback_data:"menu:style" }
+      ],
+      [
+        { text:"⏰ Заздалегідь", callback_data:"menu:lead" },
+        { text:"🌙 Тихі години", callback_data:"menu:quiet" }
+      ]
+    ]
+  };
+}
+function settingsText(queue, place){
+  return "⚙️ <b>Налаштування</b>\nЧерга: "+queueMark(queue, place)+"\nОберіть, що змінити.";
 }
 function inQuiet(kp, spec){
   if(spec === "") return false;
@@ -624,7 +668,7 @@ module.exports = {
   accessAskText: accessAskText, accessOwnerText: accessOwnerText, usersText: usersText, broadcastText: broadcastText,
   shortHash: shortHash, debugText: debugText,
   captionToday: captionToday, captionTomorrow: captionTomorrow, captionWeek: captionWeek, captionTest: captionTest,
-  keyboard: keyboard, queueKeyboard: queueKeyboard, queuePickText: queuePickText, leadKeyboard: leadKeyboard, leadOf: leadOf, leadPickText: leadPickText, quietKeyboard: quietKeyboard, quietFromCallback: quietFromCallback, quietOf: quietOf, quietPickText: quietPickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
+  keyboard: keyboard, settingsKeyboard: settingsKeyboard, settingsText: settingsText, menuCommands: menuCommands, MENU: MENU, COMMANDS: COMMANDS, queueKeyboard: queueKeyboard, queuePickText: queuePickText, leadKeyboard: leadKeyboard, leadOf: leadOf, leadPickText: leadPickText, quietKeyboard: quietKeyboard, quietFromCallback: quietFromCallback, quietOf: quietOf, quietPickText: quietPickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
   parseQuietSpec: parseQuietSpec, parsePlace: parsePlace, parseCommand: parseCommand, mentionedOther: mentionedOther,
   changeAffectsSoon: changeAffectsSoon, weekdayKyiv: weekdayKyiv, weekDays: weekDays, weekdayName: weekdayName, stateEmoji: stateEmoji
 };
