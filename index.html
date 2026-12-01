@@ -231,6 +231,9 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
   .hero-b{font-size:54px}
 }
 
+.author{display:flex;align-items:center;justify-content:center;gap:8px;margin:14px 0 4px;font-size:13px;font-weight:700;color:var(--mut)}
+.author svg{width:40px;height:40px}
+
 /* ===== режим на стіну (?v=wall) ===== */
 body.wall{max-width:none;min-height:100vh;display:flex;flex-direction:column;justify-content:center;gap:0;
   padding:calc(max(14px,env(safe-area-inset-top)) + 58px) max(4vw,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(4vw,env(safe-area-inset-left))}
@@ -357,6 +360,16 @@ body.onb-open{overflow:hidden}
 <p class="palhint" id="palhint"></p>
 <a class="walllink" id="wallLink" href="?v=wall">Режим на стіну</a>
 <p class="foot" id="foot"></p>
+<div class="author">
+  <svg viewBox="0 0 140 140" aria-hidden="true">
+    <rect width="140" height="140" rx="32" fill="#0d1117"/>
+    <path d="M30 112V40L52 60Q70 54 88 60L110 40V112Q70 130 30 112Z" fill="#232a33"/>
+    <g fill="#fbbf24"><ellipse cx="52" cy="83" rx="11" ry="13"/><ellipse cx="88" cy="83" rx="11" ry="13"/></g>
+    <g fill="#0d1117"><rect x="50" y="73" width="4" height="20" rx="2"/><rect x="86" y="73" width="4" height="20" rx="2"/></g>
+    <path d="M65 101H75L70 107Z" fill="#ff6b6b"/>
+  </svg>
+  <span>bezeza</span>
+</div>
 <a class="walloff" href="./">Вийти з режиму на стіну</a>
 
 <div class="onb" id="onb" role="dialog" aria-modal="true" aria-labelledby="onbh" hidden>
