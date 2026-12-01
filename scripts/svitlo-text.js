@@ -37,6 +37,8 @@ var COMMANDS = {
   vidkliuchyty:"revoke", revoke:"revoke", "відключити":"revoke",
   vidnovyty:"unrevoke", unrevoke:"unrevoke", "відновити":"unrevoke",
   broadcast:"broadcast", "розсилка":"broadcast",
+  eksport:"export", export:"export", "експорт":"export",
+  import:"import", "імпорт":"import",
   debug:"debug"
 };
 

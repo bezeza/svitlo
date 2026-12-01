@@ -138,6 +138,25 @@ export function telegramApi(token, pace){
       if((json.description || "").indexOf("not modified") >= 0) return p.message_id;
       return null;
     },
+    async sendDocument(p){
+      await gate();
+      var fd = new FormData();
+      fd.append("chat_id", String(p.chat));
+      fd.append("caption", String(p.caption || "").slice(0, 1000));
+      fd.append("document", new Blob([p.text], { type: "application/json" }), p.filename || "svitlo.json");
+      var r = await fetch("https://api.telegram.org/bot" + token + "/sendDocument", { method: "POST", body: fd });
+      var json = await r.json();
+      if(!json.ok) throw new Error(json.description || "sendDocument");
+      return json.result.message_id;
+    },
+    async downloadFile(fileId){
+      var info = await tgCall(token, "getFile", { file_id: fileId });
+      if(!info.ok || !info.result || !info.result.file_path) throw new Error("getFile");
+      if(info.result.file_size && info.result.file_size > 1000000) throw new Error("файл завеликий");
+      var r = await fetch("https://api.telegram.org/file/bot" + token + "/" + info.result.file_path);
+      if(!r.ok) throw new Error("download " + r.status);
+      return r.text();
+    },
     async answerCallback(p){
       await tgCall(token, "answerCallbackQuery", { callback_query_id: p.id, text: p.text || "" });
     },
@@ -380,6 +399,62 @@ async function handleLeadPick(ctx, cq, n){
     });
   }
 }
+function transferBudget(env){
+  return Math.max(6, (parseInt((env && env.SUBREQ_BUDGET) || "38", 10) || 38) - 6);
+}
+/** Власник: /eksport — файл з налаштуваннями чатів; /import — відновлення з такого файлу (файл із підписом /import). */
+async function handleTransfer(ctx, ownerChat, parsed, msg){
+  var env = ctx.env;
+  if(parsed.cmd === "export"){
+    var allIds = await listChatIds(env);
+    var take = allIds.slice(0, transferBudget(env));
+    var chats = {};
+    for(var i = 0; i < take.length; i++){
+      var row = await loadChat(env, take[i]);
+      if(row){ delete row.messages; chats[take[i]] = row; }
+    }
+    var day = T.kyivParts(ctx.now || new Date()).date;
+    var payload = JSON.stringify({ app: "svitlo-bot", version: 1, exportedAt: (ctx.now || new Date()).toISOString(), chats: chats }, null, 1);
+    await ctx.tg.sendDocument({
+      chat: ownerChat,
+      filename: "svitlo-chats-" + day + ".json",
+      text: payload,
+      caption: "💾 Експорт: " + Object.keys(chats).length + " чатів. Відновлення: надішліть цей файл з підписом /import"
+    });
+    if(allIds.length > take.length){
+      await ctx.tg.sendMessage({ chat: ownerChat, text: "❗️ Вмістилось " + take.length + " з " + allIds.length + " чатів (ліміт запитів). Запустіть /eksport ще раз пізніше.", markup: false });
+    }
+    return;
+  }
+  if(!msg.document){
+    await ctx.tg.sendMessage({ chat: ownerChat, text: "Надішліть файл експорту з підписом /import (або /import force, щоб перезаписати наявні чати).", markup: false });
+    return;
+  }
+  var data;
+  try { data = JSON.parse(await ctx.tg.downloadFile(msg.document.file_id)); } catch(e){ data = null; }
+  if(!data || data.app !== "svitlo-bot" || !data.chats || typeof data.chats !== "object"){
+    await ctx.tg.sendMessage({ chat: ownerChat, text: "❗️ Це не файл експорту цього бота.", markup: false });
+    return;
+  }
+  var force = /force|перезап/i.test(parsed.arg || "");
+  var ids = Object.keys(data.chats);
+  var maxN = Math.floor(transferBudget(env) / 2);
+  var done = 0, skipped = 0, bad = 0, i2 = 0;
+  for(; i2 < ids.length && done + skipped < maxN; i2++){
+    var id = ids[i2], r = data.chats[id];
+    if(!/^-?\d+$/.test(id) || !r || typeof r !== "object" || (r.queue && T.QUEUES.indexOf(r.queue) < 0)){ bad++; continue; }
+    if(!force && (await loadChat(env, id))){ skipped++; continue; }
+    r.messages = {};
+    await saveChat(env, id, r);
+    done++;
+  }
+  var left = ids.length - i2;
+  await ctx.tg.sendMessage({
+    chat: ownerChat,
+    text: "✅ Імпорт: записано " + done + ", пропущено наявних " + skipped + (bad ? ", некоректних " + bad : "") + (left > 0 ? ". Лишилось " + left + ": надішліть файл ще раз." : "."),
+    markup: false
+  });
+}
 async function sendPreview(ctx, chatId, row){
   var kp = T.kyivParts(ctx.now || new Date());
   var slots = T.daysForQueue(await scheduleOf(ctx), row.queue)[kp.date] || null;
@@ -390,7 +465,7 @@ async function askQueue(ctx, chatId, row){
 }
 function startReply(row, env, chatId){
   var text = T.startText(row);
-  if(isOwner(env, chatId)) text += "\n/users — список\n/vidkliuchyty ID — вимкнути доступ\n/vidnovyty ID — повернути доступ\n/broadcast текст — розсилка\n/debug — остання перевірка";
+  if(isOwner(env, chatId)) text += "\n/users — список\n/vidkliuchyty ID — вимкнути доступ\n/vidnovyty ID — повернути доступ\n/broadcast текст — розсилка\n/eksport — файл з налаштуваннями чатів\n/import — відновити з файлу (файл із підписом /import)\n/debug — остання перевірка";
   return text;
 }
 
@@ -462,8 +537,9 @@ export async function handleUpdate(update, ctx){
     return;
   }
   var msg = update.message;
-  if(!msg || !msg.text || !msg.chat) return;
-  var parsed = T.parseCommand(msg.text);
+  var msgText = msg ? (msg.text || msg.caption || "") : "";
+  if(!msg || !msgText || !msg.chat) return;
+  var parsed = T.parseCommand(msgText);
   if(!parsed) return;
   if(T.mentionedOther(parsed.at, ctx.env.BOT_USERNAME)) return;
   var chat = msg.chat;
@@ -477,13 +553,17 @@ export async function handleUpdate(update, ctx){
     await ctx.tg.sendMessage({ chat: chat.id, text: deny() });
     return;
   }
-  if(parsed.cmd === "users" || parsed.cmd === "broadcast" || parsed.cmd === "debug" || parsed.cmd === "revoke" || parsed.cmd === "unrevoke"){
+  if(parsed.cmd === "users" || parsed.cmd === "broadcast" || parsed.cmd === "debug" || parsed.cmd === "revoke" || parsed.cmd === "unrevoke" || parsed.cmd === "export" || parsed.cmd === "import"){
     if(!isOwner(ctx.env, chat.id, from.id)){
       await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ Лише власник." });
       return;
     }
     if(parsed.cmd === "debug"){
       await ctx.tg.sendMessage({ chat: chat.id, text: await debugReport(ctx, chat.id), markup: false });
+      return;
+    }
+    if(parsed.cmd === "export" || parsed.cmd === "import"){
+      await handleTransfer(ctx, chat.id, parsed, msg);
       return;
     }
     if(parsed.cmd === "revoke" || parsed.cmd === "unrevoke"){

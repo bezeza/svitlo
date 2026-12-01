@@ -20,13 +20,17 @@ function memoryKv(){
 }
 function api(){
   var calls = [];
+  var files = {};
   var seq = 1;
   return {
     calls: calls,
+    files: files,
     async sendMessage(p){ calls.push(["send", p]); return seq++; },
     async editMessage(p){ calls.push(["edit", p]); return p.message_id; },
     async sendPhoto(p){ calls.push(["photo", p]); return seq++; },
     async editPhoto(p){ calls.push(["edit", p]); return p.message_id; },
+    async sendDocument(p){ calls.push(["doc", p]); return seq++; },
+    async downloadFile(id){ return files[id]; },
     async answerCallback(p){ calls.push(["ack", p]); },
     async getChatMember(p){ calls.push(["member", p]); return p.user === 7 ? "administrator" : "member"; }
   };
@@ -399,4 +403,34 @@ assert.strictEqual(String.fromCharCode(mpng[1], mpng[2], mpng[3]), "PNG");
 assert.ok(mpng.length > 800, "матриця не порожня");
 var fallback = await renderScheduleCardPng({ style: "matrix", queue: "6.2", date: "", time: "", slots: mk["6.2"] });
 assert.strictEqual(fallback[0], 137, "без all малюється звичайна смужка");
+// ---- експорт / імпорт (лише власник) ----
+tg.calls.length = 0;
+await handleUpdate({ message: { text: "/eksport", chat: { id: 77, type: "private" }, from: { id: 3 } } }, ctx);
+assert.ok(!tg.calls.some(function(c){ return c[0] === "doc"; }), "чужий не отримує експорт");
+await handleUpdate({ message: { text: "/eksport", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
+var doc = tg.calls.find(function(c){ return c[0] === "doc"; });
+assert.ok(doc, "власник отримав файл");
+var exported = JSON.parse(doc[1].text);
+assert.strictEqual(exported.app, "svitlo-bot");
+assert.ok(exported.chats["5"], "чат власника є в експорті");
+assert.ok(!exported.chats["5"].messages, "службові id повідомлень не експортуються");
+// імпорт у порожнє сховище
+var kv2 = memoryKv(), tg2 = api();
+var ctx2 = Object.assign({}, ctx, { env: Object.assign({}, env, { CHATS: kv2 }), tg: tg2 });
+tg2.files["f1"] = doc[1].text;
+await handleUpdate({ message: { caption: "/import", document: { file_id: "f1" }, chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx2);
+assert.strictEqual(JSON.parse(kv2.dump.get("chat:5")).queue, JSON.parse(kv.dump.get("chat:5")).queue);
+var rep = tg2.calls.filter(function(c){ return c[0] === "send"; }).pop();
+assert.ok(rep[1].text.indexOf("записано") > 0, "звіт про імпорт");
+// повторний імпорт нічого не перезаписує без force
+kv2.dump.set("chat:5", JSON.stringify({ queue: "1.1", status: "active" }));
+await handleUpdate({ message: { caption: "/import", document: { file_id: "f1" }, chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx2);
+assert.strictEqual(JSON.parse(kv2.dump.get("chat:5")).queue, "1.1");
+await handleUpdate({ message: { caption: "/import force", document: { file_id: "f1" }, chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx2);
+assert.notStrictEqual(JSON.parse(kv2.dump.get("chat:5")).queue, "1.1");
+// сміття не імпортується
+tg2.files["f2"] = JSON.stringify({ app: "other", chats: {} });
+tg2.calls.length = 0;
+await handleUpdate({ message: { caption: "/import", document: { file_id: "f2" }, chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx2);
+assert.ok(tg2.calls.some(function(c){ return c[0] === "send" && c[1].text.indexOf("не файл експорту") > 0; }));
 console.log("worker ok");
