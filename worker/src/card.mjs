@@ -11,7 +11,7 @@ var LEG = 44;
 /** Пояснення кольорів унизу картки. */
 function drawLegend(cv, pad, opts){
   var y = cv.h - 34, x = pad;
-  var items = [[ON, "є світло"], [OFF, "немає"], [MAYBE, "можливо, перемикання"]];
+  var items = [[ON, "є світло"], [OFF, "немає"], [MAYBE, "перемикання, світла може не бути"]];
   items.forEach(function(it){
     cv.fill(x, y + 1, 16, 14, it[0]);
     var w = drawText(cv, it[1], x + 24, y, 2, MUTED);

@@ -34,7 +34,7 @@ function totalsLine(slots){
   }
   var parts = [];
   if(off) parts.push("без світла "+durMin(off*30));
-  if(may) parts.push("можливо ще "+durMin(may*30));
+  if(may) parts.push("перемикання "+durMin(may*30));
   return parts.length ? parts.join(", ") : "без відключень";
 }
 function merge(slots){
@@ -48,7 +48,7 @@ function merge(slots){
   return res;
 }
 function statusWord(st){
-  return st==="on"?"Є світло":st==="off"?"Немає":st==="maybe"?"Можливо":"Немає даних";
+  return st==="on"?"Є світло":st==="off"?"Немає":st==="maybe"?"Перемикання":"Немає даних";
 }
 function statusColor(st){
   return st==="on"?"#3ddc84":st==="off"?"#ff6b6b":st==="maybe"?"#fbbf24":"#8b949e";

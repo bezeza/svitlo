@@ -1,7 +1,7 @@
 "use strict";
 /**
  * Спільні тексти бота і розбір графіка. Без файлів і без Telegram.
- * Стани: 🔴 немає, 🟢 є, 🟡 можливо, ⚪️ немає даних.
+ * Стани: 🔴 немає, 🟢 є, 🟡 перемикання (світла може не бути), ⚪️ немає даних.
  * Події: ⚡️ зміна, 🔌 нагадування, ✅ світло назад, ❗️ важливо, 🆕 завтра опубліковано.
  * Час: ⏰ нагадування, ⏳ скільки лишилось, ⏭ далі.
  * 📅 сьогодні/завтра, 📊 підсумок дня, 📈 тиждень, 🌙 тихі години.
@@ -210,8 +210,8 @@ function diffSlots(prev, next){
     var mins=(i-a)*30, h=Math.floor(mins/60), m=mins%60;
     var extra=ns==="off"?" (+"+(h?h+" год"+(m?" "+m+" хв":""):m+" хв")+")":"";
     if(ns==="off" && os!=="off") notes.push("Додано відключення "+range+extra);
-    else if(ns==="maybe" && os!=="maybe") notes.push("Додано можливе відключення "+range);
-    else if(os==="maybe") notes.push("Скасовано можливе відключення "+range);
+    else if(ns==="maybe" && os!=="maybe") notes.push("Додано перемикання "+range);
+    else if(os==="maybe") notes.push("Скасовано перемикання "+range);
     else if(os==="off" && ns==="on") notes.push("Скасовано відключення "+range);
     else notes.push("Зміна "+range);
   }
@@ -220,16 +220,15 @@ function diffSlots(prev, next){
 function noteLine(n){
   var em = "⚪️";
   if(n.indexOf("Додано відключення") >= 0) em = "🔴";
-  else if(n.indexOf("Додано можливе") >= 0) em = "🟡";
+  else if(n.indexOf("Додано перемикання") >= 0) em = "🟡";
   else if(n.indexOf("Скасовано") >= 0) em = "🟢";
   var text = n
     .replace(/^Завтра: Додано відключення /, "Завтра без світла ")
-    .replace(/^Завтра: Додано можливе відключення /, "Завтра можливо ")
-    .replace(/^Завтра: Скасовано можливе відключення /, "Завтра скасовано можливе ")
+    .replace(/^Завтра: Додано перемикання /, "Завтра перемикання ")
+    .replace(/^Завтра: Скасовано перемикання /, "Завтра скасовано перемикання ")
     .replace(/^Завтра: Скасовано відключення /, "Завтра скасовано ")
     .replace(/^Додано відключення /, "Без світла ")
-    .replace(/^Додано можливе відключення /, "Можливо ")
-    .replace(/^Скасовано можливе відключення /, "Скасовано можливе ")
+    .replace(/^Додано перемикання /, "Перемикання ")
     .replace(/^Скасовано відключення /, "Скасовано ");
   return em+" "+html(text);
 }
@@ -253,10 +252,10 @@ function changeText(q, notes, slots, kp, place, forDate){
         lines.push("🟢 Далі світло до "+html(hhmm(k)));
       }
       var left = Math.max(1, Math.round((nextBad*1800 - sec)/60));
-      lines.push("⏳ "+(slots[nextBad]==="maybe"?"Можливе вимкнення":"Вимкнуть")+" через "+left+" хв");
+      lines.push("⏳ "+(slots[nextBad]==="maybe"?"Перемикання":"Вимкнуть")+" через "+left+" хв");
     }
   }
-  lines.push("❗️ Час перемикання черг до 30 хв");
+  lines.push("❗️ Під час перемикання черг (до 30 хв) світла може не бути");
   return lines.join("\n");
 }
 function reminderText(ev, seq, mins, q, place){
@@ -272,7 +271,7 @@ function reminderText(ev, seq, mins, q, place){
     if(nextOut != null) back.push("⏭ Наступне відключення о "+html(hhmm(nextOut%48)));
     return back.join("\n");
   }
-  var head = "🔌 <b>"+(ev.st==="maybe"?"Можливе вимкнення о ":"Вимкнення о ")+html(t)+"</b> · ⏰ через "+mins+" хв";
+  var head = "🔌 <b>"+(ev.st==="maybe"?"Перемикання о ":"Вимкнення о ")+html(t)+"</b> · ⏰ через "+mins+" хв"+(ev.st==="maybe"?"\nСвітла може не бути":"");
   var lines = [head];
   if(mark) lines.push(mark);
   for(var j=ev.idx+1;j<seq.length;j++){
@@ -301,7 +300,7 @@ function dayText(kind, date, q, slots, place){
     return lines.join("\n");
   }
   merge(slots).forEach(function(r){
-    var w = r.st==="off"?"Без світла":r.st==="maybe"?"Можливо":r.st==="on"?"Світло":"Немає даних";
+    var w = r.st==="off"?"Без світла":r.st==="maybe"?"Перемикання":r.st==="on"?"Світло":"Немає даних";
     lines.push(stateEmoji(r.st)+" "+w+" "+hhmm(r.a)+"–"+hhmm(r.b));
   });
   var h = hoursOf(slots);
@@ -331,13 +330,13 @@ function nowText(q, today, tom, kp, place){
   else if(cur==="on") lines.push("🟢 <b>Світло є</b>");
   else if(cur==="off" && nxt) lines.push("🔴 <b>Без світла до "+html(hhmm(nxt%48))+"</b>");
   else if(cur==="off") lines.push("🔴 <b>Без світла</b>");
-  else if(nxt) lines.push("🟡 <b>Можливе відключення до "+html(hhmm(nxt%48))+"</b>");
-  else lines.push("🟡 <b>Можливе відключення</b>");
+  else if(nxt) lines.push("🟡 <b>Перемикання до "+html(hhmm(nxt%48))+"</b>, світла може не бути");
+  else lines.push("🟡 <b>Перемикання</b>, світла може не бути");
   if(nxt){
     var left = Math.max(0, Math.round((nxt*1800 - (kp.h*3600+kp.m*60+kp.s))/60));
     lines.push("⏳ Ще "+durMin(left));
     var nst = seq[nxt];
-    if(cur==="on") lines.push(nst==="maybe"?"⏭ Далі можливе відключення":"⏭ Далі без світла");
+    if(cur==="on") lines.push(nst==="maybe"?"⏭ Далі перемикання, світла може не бути":"⏭ Далі без світла");
     else if(nst==="on") lines.push("⏭ Далі світло");
   }
   return lines.join("\n");
