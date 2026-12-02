@@ -488,6 +488,10 @@ function debugText(info){
     "Останнє сповіщення: "+html(info.notified||"—")
   ];
   if(info.pendingSince) lines.push("Зміну побачено о "+kyivStamp(info.pendingSince)+", сповіщення після "+kyivStamp(info.pendingSince + DEBOUNCE_MS));
+  if(info.usage){
+    var u = info.usage;
+    lines.push("KV за "+html(u.day)+" (UTC, лише перевірки за розкладом): записів "+u.w+" з 1000, читань "+u.r+" зі 100000"+(u.w >= 800 ? " ⚠️ близько до ліміту" : ""));
+  }
   if(info.error) lines.push("Помилка: "+html(info.error));
   return lines.join("\n");
 }

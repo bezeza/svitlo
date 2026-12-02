@@ -927,17 +927,18 @@ async function debugReport(ctx, chatId){
     hash: meta.hash,
     notified: snap && snap.hash ? T.shortHash(snap.hash) : "ще не було",
     pendingSince: pend && pend.since,
-    error: err || meta.error
+    error: err || meta.error,
+    usage: meta.usage
   });
 }
 function budgeted(ctx, max){
-  var b = { n: 0, max: max };
+  var b = { n: 0, max: max, r: 0, w: 0, d: 0, l: 0 };
   var kv = ctx.env.CHATS;
   var wrapped = {
-    get: function(k, o){ b.n++; return kv.get(k, o); },
-    put: function(k, v, o){ b.n++; return kv.put(k, v, o); },
-    delete: function(k){ b.n++; return kv.delete(k); },
-    list: function(o){ b.n++; return kv.list(o); }
+    get: function(k, o){ b.n++; b.r++; return kv.get(k, o); },
+    put: function(k, v, o){ b.n++; b.w++; return kv.put(k, v, o); },
+    delete: function(k){ b.n++; b.d++; return kv.delete(k); },
+    list: function(o){ b.n++; b.l++; return kv.list(o); }
   };
   var tg = {};
   Object.keys(ctx.tg).forEach(function(k){
@@ -962,7 +963,15 @@ export async function runCron(ctx0){
   var env = ctx.env;
   if(!env.CHATS) return;
   var meta = { at: Date.now(), phase: "start" };
-  try { await env.CHATS.put("meta:cron", JSON.stringify(meta)); } catch(e){}
+  // лічильник операцій KV за добу (UTC, як у Cloudflare) лежить у тому ж meta:cron: без додаткових записів
+  var day = new Date(meta.at).toISOString().slice(0, 10);
+  var usage = { day: day, r: 0, w: 0, d: 0, l: 0 };
+  try {
+    var prevMeta = JSON.parse(await env.CHATS.get("meta:cron") || "{}");
+    if(prevMeta.usage && prevMeta.usage.day === day) usage = prevMeta.usage;
+  } catch(e){}
+  var base = { r: bg.b.r, w: bg.b.w, d: bg.b.d, l: bg.b.l };
+  try { await env.CHATS.put("meta:cron", JSON.stringify(Object.assign({}, meta, { usage: usage }))); } catch(e){}
   try {
   await ensureOwner(env);
   await drainBroadcast(ctx);
@@ -1034,6 +1043,13 @@ export async function runCron(ctx0){
     await alertOwner(ctx, "alert:error", 3600, "⚠️ Помилка перевірки графіка: " + meta.error);
   }
   meta.finished = Date.now();
+  meta.usage = {
+    day: day,
+    r: usage.r + bg.b.r - base.r,
+    w: usage.w + bg.b.w - base.w + 1, // +1: цей запис
+    d: usage.d + bg.b.d - base.d,
+    l: usage.l + bg.b.l - base.l
+  };
   try { await env.CHATS.put("meta:cron", JSON.stringify(meta)); } catch(e){}
 }
 
