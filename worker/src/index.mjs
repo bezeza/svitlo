@@ -971,7 +971,6 @@ export async function runCron(ctx0){
     if(prevMeta.usage && prevMeta.usage.day === day) usage = prevMeta.usage;
   } catch(e){}
   var base = { r: bg.b.r, w: bg.b.w, d: bg.b.d, l: bg.b.l };
-  try { await env.CHATS.put("meta:cron", JSON.stringify(Object.assign({}, meta, { usage: usage }))); } catch(e){}
   try {
   await ensureOwner(env);
   await drainBroadcast(ctx);
@@ -1026,7 +1025,7 @@ export async function runCron(ctx0){
       break;
     }
   }
-  if(order.length) await env.CHATS.put("cron:image-cursor", cursorAt);
+  if(order.length && cursorAt !== start) await env.CHATS.put("cron:image-cursor", cursorAt); // без зайвого запису, коли курсор не зсунувся
   var owner = adminId(env);
   var ownerRow = owner ? await loadChat(env, owner) : null;
   if(ownerRow && ownerRow.queue){

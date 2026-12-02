@@ -161,6 +161,15 @@ assert.strictEqual(us.day, new Date().toISOString().slice(0, 10));
 assert.ok(us.w >= 4 && us.r > 0, "лічильник KV: " + JSON.stringify(us));
 console.log("KV за 2 запуски:", JSON.stringify(us));
 assert.ok(T2dbg(us).indexOf("записів " + us.w + " з 1000") >= 0, "debug показує лічильник");
+// запуск без змін робить один запис у KV (підсумковий meta:cron)
+cronCtx.now = new Date(now.getTime() + 12 * 60 * 1000);
+await runCron(cronCtx);
+await runCron(cronCtx);
+var us2 = JSON.parse(cronKv.dump.get("meta:cron")).usage;
+await runCron(cronCtx);
+var us3 = JSON.parse(cronKv.dump.get("meta:cron")).usage;
+assert.strictEqual(us3.w - us2.w, 1, "простий запуск = 1 запис, а було " + (us3.w - us2.w));
+cronCtx.now = new Date(now.getTime() + 11 * 60 * 1000);
 var edit = cronTg.calls.find(function(c){ return c[0]==="edit"; });
 assert.ok(edit, "edit after 10 minutes");
 assert.ok(edit[1].caption.indexOf("⚡️") === 0, edit[1].caption);
