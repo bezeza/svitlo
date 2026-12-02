@@ -141,6 +141,7 @@ var png = await renderWeekChartPng({
 assert.strictEqual(png[0], 137);
 assert.strictEqual(String.fromCharCode(png[1], png[2], png[3]), "PNG");
 
+var T2dbg = function(u){ return T.debugText({ usage: u }); };
 var cronKv = memoryKv();
 var cronTg = api();
 var cronEnv = { CHATS: cronKv, SEND_DAILY_AT: "07:00", SUMMARY_AT: "23:30", WEEKLY_AT: "18:30", LEAD_MINUTES: "30" };
@@ -154,6 +155,12 @@ assert.ok(cronKv.dump.has("pend:5:2026-11-30:today"));
 cronTg.calls.length = 0;
 cronCtx.now = new Date(now.getTime() + 11 * 60 * 1000);
 await runCron(cronCtx);
+// лічильник KV: два запуски за ту саму добу накопичуються в meta:cron
+var us = JSON.parse(cronKv.dump.get("meta:cron")).usage;
+assert.strictEqual(us.day, new Date().toISOString().slice(0, 10));
+assert.ok(us.w >= 4 && us.r > 0, "лічильник KV: " + JSON.stringify(us));
+console.log("KV за 2 запуски:", JSON.stringify(us));
+assert.ok(T2dbg(us).indexOf("записів " + us.w + " з 1000") >= 0, "debug показує лічильник");
 var edit = cronTg.calls.find(function(c){ return c[0]==="edit"; });
 assert.ok(edit, "edit after 10 minutes");
 assert.ok(edit[1].caption.indexOf("⚡️") === 0, edit[1].caption);
