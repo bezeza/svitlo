@@ -59,59 +59,107 @@ export async function renderScheduleCardPng(opts){
   return renderStrip(opts);
 }
 
+/** Кільце доби з псевдообʼємом: темна копія знизу і світла кромка згори. Одна вибірка на піксель, краї згладжені за відстанню (дешево для CPU воркера). */
+function draw3dRing(cv, slots, cx, cy, R, r, depth){
+  var TAU = Math.PI * 2, n = Math.max(slots.length, 1);
+  var tones = slots.map(function(st){
+    var c = paint(st);
+    return {
+      top: c,
+      rim: c.map(function(v){ return Math.round(v + (255 - v) * 0.35); }),
+      side: c.map(function(v){ return Math.round(v * 0.45); })
+    };
+  });
+  function clamp(v){ return v < 0 ? 0 : v > 1 ? 1 : v; }
+  /** Кладе піксель кільця з центром (cx, oy) поверх того, що вже намальовано. */
+  function layer(oy, isTop){
+    for(var y = oy - R - 1; y <= oy + R + 1; y++){
+      var dy = y + 0.5 - oy;
+      for(var x = cx - R - 1; x <= cx + R + 1; x++){
+        var dx = x + 0.5 - cx, d2 = dx * dx + dy * dy;
+        if(d2 > (R + 1) * (R + 1) || d2 < (r - 1) * (r - 1)) continue;
+        var d = Math.sqrt(d2);
+        var k = clamp(R - d + 0.5) * clamp(d - r + 0.5);
+        if(!k) continue;
+        var a = Math.atan2(dx, -dy);
+        if(a < 0) a += TAU;
+        var pos = a / TAU * n, idx = Math.min(n - 1, pos | 0), frac = pos - idx;
+        if(isTop) k *= clamp(Math.min(frac, 1 - frac) * (TAU / n) * d - 0.7);
+        var tone = tones[idx];
+        if(!k || !tone) continue;
+        var c = !isTop ? tone.side : (dy < 0 && d > R - 5) || (dy > 0 && d < r + 5) ? tone.rim : tone.top;
+        var o = y * (cv.w * 3 + 1) + 1 + x * 3;
+        for(var j = 0; j < 3; j++) cv.raw[o + j] = Math.round(cv.raw[o + j] * (1 - k) + c[j] * k);
+      }
+    }
+  }
+  layer(cy + depth, false);
+  layer(cy + Math.round(depth / 2), false);
+  layer(cy, true);
+}
+
+/** Згладжений відрізок товщиною width (для рисок і позначки «зараз»). */
+function line(cv, x0, y0, x1, y1, width, color){
+  var vx = x1 - x0, vy = y1 - y0, len2 = vx * vx + vy * vy || 1, half = width / 2;
+  for(var y = Math.floor(Math.min(y0, y1) - half - 1); y <= Math.ceil(Math.max(y0, y1) + half + 1); y++){
+    for(var x = Math.floor(Math.min(x0, x1) - half - 1); x <= Math.ceil(Math.max(x0, x1) + half + 1); x++){
+      if(x < 0 || y < 0 || x >= cv.w || y >= cv.h) continue;
+      var t = Math.max(0, Math.min(1, ((x + 0.5 - x0) * vx + (y + 0.5 - y0) * vy) / len2));
+      var k = Math.max(0, Math.min(1, half + 0.5 - Math.hypot(x + 0.5 - x0 - vx * t, y + 0.5 - y0 - vy * t)));
+      if(!k) continue;
+      var o = y * (cv.w * 3 + 1) + 1 + x * 3;
+      for(var c = 0; c < 3; c++) cv.raw[o + c] = Math.round(cv.raw[o + c] * (1 - k) + color[c] * k);
+    }
+  }
+}
+
+var SOFT = [196, 204, 214];
+
 async function renderRing(opts){
   var slots = opts.slots || [];
   var rows = mergeRows(slots);
-  var rowH = 26;
-  var W = 760, H = Math.max(392, 40 + rows.length * rowH + 20) + LEG;
+  var rowH = 42, W = 1140, foot = 66;
+  var H = Math.max(590, 60 + rows.length * rowH + 20) + foot;
   var cv = createCanvas(W, H);
   cv.fill(0, 0, W, H, BG);
-  var cx = 200, cy = 196, R = 146, r = 92;
+  var cx = 300, cy = 298, R = 207, r = 134;
   var TAU = Math.PI * 2;
-  var n = Math.max(slots.length, 1);
-  for(var y = cy - R; y <= cy + R; y++){
-    for(var x = cx - R; x <= cx + R; x++){
-      var dx = x - cx + 0.5, dy = y - cy + 0.5;
-      var d = Math.sqrt(dx * dx + dy * dy);
-      if(d > R || d < r) continue;
-      var a = Math.atan2(dx, -dy);
-      if(a < 0) a += TAU;
-      var pos = a / TAU * n;
-      var idx = Math.min(n - 1, Math.floor(pos));
-      var frac = pos - idx;
-      if(frac < 0.07 || frac > 0.93) continue;
-      cv.fill(x, y, 1, 1, paint(slots[idx]));
-    }
-  }
-  // риски: година — довша, півгодини — коротка; підписані всі 24 години
+  draw3dRing(cv, slots, cx, cy, R, r, 15);
+  // риски: година — довша й світла, півгодини — коротка; підписані всі 24 години
   for(var q = 0; q < 48; q++){
-    var qa = q / 48 * TAU, whole = q % 2 === 0, len = whole ? 7 : 3;
-    for(var tt = 0; tt < len; tt++){
-      cv.fill(Math.round(cx + Math.sin(qa) * (R + 2 + tt)), Math.round(cy - Math.cos(qa) * (R + 2 + tt)), 1, 1, whole ? INK : MUTED);
-    }
+    var qa = q / 48 * TAU, whole = q % 2 === 0, r0 = R + 19, r1 = r0 + (whole ? 11 : 4);
+    line(cv, cx + Math.sin(qa) * r0, cy - Math.cos(qa) * r0, cx + Math.sin(qa) * r1, cy - Math.cos(qa) * r1, whole ? 2.6 : 1.8, whole ? INK : MUTED);
   }
   for(var h = 0; h < 24; h++){
-    var ang = h / 24 * TAU;
-    var lab = (h < 10 ? "0" : "") + h;
-    var lr = R + 22;
-    var lx = cx + Math.sin(ang) * lr - textWidth(lab, 2) / 2;
-    var ly = cy - Math.cos(ang) * lr - 7;
-    drawText(cv, lab, Math.round(lx), Math.round(ly), 2, h % 6 === 0 ? INK : MUTED);
+    var ang = h / 24 * TAU, lab = (h < 10 ? "0" : "") + h, lr = R + 52;
+    drawText(cv, lab, Math.round(cx + Math.sin(ang) * lr - textWidth(lab, 5) / 2), Math.round(cy - Math.cos(ang) * lr - 10), 5, h % 3 === 0 ? INK : SOFT);
   }
   if(opts.nowFrac != null){
-    var na = opts.nowFrac * TAU;
-    for(var t = r - 8; t <= R + 6; t += 0.5){
-      cv.fill(Math.round(cx + Math.sin(na) * t) - 1, Math.round(cy - Math.cos(na) * t) - 1, 3, 3, MARK);
-    }
+    var na = opts.nowFrac * TAU, s0 = r - 14, s1 = R + 14;
+    var ends = [cx + Math.sin(na) * s0, cy - Math.cos(na) * s0, cx + Math.sin(na) * s1, cy - Math.cos(na) * s1];
+    line(cv, ends[0], ends[1], ends[2], ends[3], 10, BG);
+    line(cv, ends[0], ends[1], ends[2], ends[3], 5, MARK);
   }
   var queue = String(opts.queue || "").replace(/[^\d.]/g, "");
   var date = cleanText(opts.date);
-  if(queue) drawText(cv, queue, cx - Math.round(textWidth(queue, 4) / 2), cy - 24, 4, INK);
-  if(date) drawText(cv, date, cx - Math.round(textWidth(date, 2) / 2), cy + 16, 2, MUTED);
+  if(queue) drawText(cv, queue, cx - Math.round(textWidth(queue, 7) / 2), cy - 44, 7, INK);
+  if(date) drawText(cv, date, cx - Math.round(textWidth(date, 5) / 2), cy + 22, 5, SOFT);
   var tm = cleanText(opts.time).trim();
-  if(tm) drawText(cv, tm, cx - Math.round(textWidth(tm, 3) / 2), cy + 40, 3, INK);
-  drawRows(cv, rows, 400, 40, rowH);
-  drawLegend(cv, 28, opts);
+  if(tm) drawText(cv, tm, cx - Math.round(textWidth(tm, 6) / 2), cy + 62, 6, INK);
+  rows.forEach(function(row, idx){
+    var y = 60 + idx * rowH;
+    drawText(cv, T.hhmm(row.a) + " - " + T.hhmm(row.b), 640, y, 6, INK);
+    cv.fill(950, y + 3, 120, 26, paint(row.st));
+  });
+  var y = H - 46, x = 42;
+  [[ON, "є світло"], [OFF, "немає"], [MAYBE, "перемикання, світла може не бути"]].forEach(function(it){
+    cv.fill(x, y, 22, 22, it[0]);
+    x += 34 + drawText(cv, it[1], x + 34, y + 1, 5, SOFT) + 36;
+  });
+  if(opts.nowFrac != null){
+    line(cv, x + 6, y - 3, x + 6, y + 25, 5, MARK);
+    drawText(cv, "зараз", x + 20, y + 1, 5, SOFT);
+  }
   return encodePng(cv);
 }
 

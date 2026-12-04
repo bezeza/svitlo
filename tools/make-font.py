@@ -3,13 +3,16 @@
 Запуск: python3 tools/make-font.py  (потрібні Pillow і шрифти Inter)."""
 import base64, json, sys
 from PIL import Image, ImageDraw, ImageFont
-D = "/usr/share/fonts/opentype/inter/"
+import os
+D = next(d for d in ("/usr/share/fonts/opentype/inter/", "/usr/share/fonts/rsms-inter-fonts/") if os.path.isdir(d))
 # ключ = «масштаб» у малювальнику: файл, розмір у пікселях
-SIZES = {1: ("Inter-Medium.otf", 11), 2: ("Inter-Medium.otf", 18), 3: ("Inter-SemiBold.otf", 28), 4: ("Inter-Bold.otf", 38)}
+SIZES = {1: ("Inter-Medium.otf", 11), 2: ("Inter-Medium.otf", 18), 3: ("Inter-SemiBold.otf", 28), 4: ("Inter-Bold.otf", 38),
+         # великий кружок (1140 px): дрібні підписи, середні та черга
+         5: ("Inter-SemiBold.otf", 28), 6: ("Inter-Bold.otf", 42), 7: ("Inter-Bold.otf", 60)}
 CHARS = "0123456789 :.-,/%+" + "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя" + "АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЬЮЯ"
 out = {}
 for scale, (fn, px) in SIZES.items():
-    f = ImageFont.truetype(D + fn, px)
+    f = ImageFont.truetype(D + (fn if os.path.exists(D + fn) else fn[:-4] + ".ttf"), px)
     cap = -f.getbbox("H", anchor="ls")[1]
     dig = max(f.getlength(c) for c in "0123456789")
     tab = scale <= 2  # рівні цифри лише в дрібних підписах; великі (черга, час) з природними проміжками
