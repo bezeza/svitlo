@@ -1,11 +1,29 @@
 import * as T from "../../scripts/svitlo-text.js";
-import { createCanvas, drawText, textWidth, encodePng, BG, INK, MUTED } from "./chart.mjs";
+import { createCanvas, drawText, textWidth, encodePng, themeColors } from "./chart.mjs";
 
-var ON = [61, 220, 132];
-var OFF = [255, 107, 107];
-var MAYBE = [251, 191, 36];
-var NONE = [48, 54, 61];
-var MARK = [240, 243, 246];
+// кольори поточної теми; applyTheme викликається перед кожним малюванням (воно синхронне до encodePng)
+var light, BG, INK, MUTED, SOFT, ON, OFF, MAYBE, NONE, MARK, PANEL, GRID, OWN, CALM;
+function applyTheme(name){
+  light = name === "light";
+  var base = themeColors(name);
+  BG = base.bg; INK = base.ink; MUTED = base.muted;
+  SOFT = light ? [70, 80, 96] : [196, 204, 214];
+  ON = light ? [255, 255, 255] : [61, 220, 132]; // у світлій темі «є світло» біле
+  OFF = light ? [220, 59, 59] : [255, 107, 107];
+  MAYBE = [251, 191, 36];
+  NONE = light ? [196, 202, 212] : [48, 54, 61];
+  MARK = light ? [17, 24, 39] : [240, 243, 246];
+  PANEL = light ? [242, 244, 248] : [22, 28, 37];
+  GRID = light ? [150, 160, 175] : [58, 68, 82];
+  OWN = light ? [188, 204, 230] : [40, 52, 70];
+  CALM = light ? [255, 255, 255] : [34, 92, 66]; // спокійний «є світло» для таблиці всіх черг
+}
+applyTheme("dark");
+/** Квадратик пояснення; білий у світлій темі отримує рамку. */
+function swatch(cv, x, y, w, h, c){
+  if(light) cv.fill(x - 2, y - 2, w + 4, h + 4, MUTED);
+  cv.fill(x, y, w, h, c);
+}
 
 var LEG = 44;
 /** Пояснення кольорів унизу картки. */
@@ -13,7 +31,7 @@ function drawLegend(cv, pad, opts){
   var y = cv.h - 34, x = pad;
   var items = [[ON, "є світло"], [OFF, "немає"], [MAYBE, "перемикання, світла може не бути"]];
   items.forEach(function(it){
-    cv.fill(x, y + 1, 16, 14, it[0]);
+    swatch(cv, x, y + 1, 16, 14, it[0]);
     var w = drawText(cv, it[1], x + 24, y, 2, MUTED);
     x += 24 + w + 26;
   });
@@ -47,12 +65,13 @@ function drawRows(cv, rows, x, y0, rowH){
   rows.forEach(function(r, idx){
     var y = y0 + idx * rowH;
     drawText(cv, T.hhmm(r.a) + "-" + T.hhmm(r.b), x, y, 2, INK);
-    cv.fill(x + 168, y, 72, 14, paint(r.st));
+    swatch(cv, x + 168, y, 72, 14, paint(r.st));
   });
 }
 
 /** Картка доби для editMessageMedia. Підпис українською йде окремо в Telegram. */
 export async function renderScheduleCardPng(opts){
+  applyTheme(opts.theme);
   if(opts.style === "ring") return renderRing(opts);
   if(opts.style === "bars") return renderBars(opts);
   if(opts.style === "matrix" && opts.all) return renderMatrix(opts);
@@ -113,8 +132,6 @@ function line(cv, x0, y0, x1, y1, width, color){
   }
 }
 
-var SOFT = [196, 204, 214];
-
 async function renderRing(opts){
   var slots = opts.slots || [];
   var rows = mergeRows(slots);
@@ -149,11 +166,11 @@ async function renderRing(opts){
   rows.forEach(function(row, idx){
     var y = 60 + idx * rowH;
     drawText(cv, T.hhmm(row.a) + " - " + T.hhmm(row.b), 640, y, 6, INK);
-    cv.fill(950, y + 3, 120, 26, paint(row.st));
+    swatch(cv, 950, y + 3, 120, 26, paint(row.st));
   });
   var y = H - 46, x = 42;
   [[ON, "є світло"], [OFF, "немає"], [MAYBE, "перемикання, світла може не бути"]].forEach(function(it){
-    cv.fill(x, y, 22, 22, it[0]);
+    swatch(cv, x, y, 22, 22, it[0]);
     x += 34 + drawText(cv, it[1], x + 34, y + 1, 5, SOFT) + 36;
   });
   if(opts.nowFrac != null){
@@ -180,7 +197,7 @@ async function renderBars(opts){
   var colW = inner / 24, barW = Math.floor(colW) - 6;
   for(var h = 0; h < 24; h++){
     var x = Math.round(pad + h * colW + 3);
-    cv.fill(x, top, barW, chartH, NONE);
+    cv.fill(x, top, barW, chartH, light ? ON : NONE); // у світлій темі «є світло» — біла колонка
     var off = 0, may = 0, on = 0;
     for(var k = 0; k < 2; k++){
       var st = slots[h * 2 + k];
@@ -239,7 +256,7 @@ async function renderStrip(opts){
   rows.forEach(function(r, idx){
     var y = 170 + idx * rowH;
     drawText(cv, T.hhmm(r.a) + "-" + T.hhmm(r.b), pad, y, 2, INK);
-    cv.fill(pad + 168, y, 72, 14, paint(r.st));
+    swatch(cv, pad + 168, y, 72, 14, paint(r.st));
   });
   drawLegend(cv, 28, opts);
   return encodePng(cv);
@@ -247,79 +264,111 @@ async function renderStrip(opts){
 
 function dim(c, k){ return [Math.round(c[0] * k), Math.round(c[1] * k), Math.round(c[2] * k)]; }
 
-/** Усі 12 черг на добу: рядок кожної черги, 48 півгодин, своя черга в рамці, решта приглушена. */
+/** Усі 12 черг на добу. «Є світло» спокійне, відключення яскраві; своя черга вища; праворуч години без світла. */
 async function renderMatrix(opts){
   var all = opts.all || {};
   var mine = String(opts.queue || "").replace(/[^\d.]/g, "");
-  var W = 1030, pad = 16, labW = 40, cell = 18, GAP = 4, rowH = 26, top = 118;
-  var NQ = T.QUEUES.length, bodyH = NQ * rowH;
-  var periods = [];
-  // період відключення, як в офіційному списку: вимкнено разом із «часом на перемикання»
-  var mine48 = all[mine] || opts.slots || [];
-  var run = -1;
+  function faded(c){ return light ? c.map(function(v, j){ return Math.round(v * 0.55 + BG[j] * 0.45); }) : dim(c, 0.68); }
+  var pad = 28, labW = 82, cell = 23, HW = cell * 2, sumW = 150, pairGap = 14;
+  var TOTAL = 24 * HW, x0 = pad + labW, W = x0 + TOTAL + 16 + sumW + pad;
+  var nowSlot = opts.nowFrac != null ? Math.min(47, Math.floor(opts.nowFrac * 48)) : null;
+  var top = nowSlot != null ? 252 : 176;
+  // рядки: своя черга вища, між парами черг відступ
+  var rows = [], y = top;
+  T.QUEUES.forEach(function(q, i){
+    var h = q === mine ? 52 : 38;
+    rows.push({ q: q, y: y, h: h });
+    y += h + 4 + (i % 2 ? pairGap : 0);
+  });
+  var bottom = y - pairGap - 4;
+  var periods = [], mine48 = all[mine] || opts.slots || [], run = -1;
   for(var pi = 0; pi <= mine48.length; pi++){
     var bad = pi < mine48.length && (mine48[pi] === "off" || mine48[pi] === "maybe");
     if(bad && run < 0) run = pi;
-    if(!bad && run >= 0){ periods.push(T.hhmm(run) + "-" + T.hhmm(pi)); run = -1; }
+    if(!bad && run >= 0){ periods.push(T.hhmm(run) + " - " + T.hhmm(pi)); run = -1; }
   }
   var perLine = 5, lines = Math.max(1, Math.ceil(periods.length / perLine));
-  var H = top + bodyH + 24 + lines * 28 + LEG;
+  var periodsY = bottom + 66, legendY = periodsY + 40 + lines * 52 + 24;
+  var H = legendY + 50;
   var cv = createCanvas(W, H);
   cv.fill(0, 0, W, H, BG);
-  if(mine) drawText(cv, mine, pad, 24, 4, INK);
-  drawTime(cv, W, pad, opts);
+  var tx = pad + drawText(cv, "Усі черги", pad, 30, 7, INK) + 28;
   var date = cleanText(opts.date);
-  if(date) drawText(cv, date, pad, 62, 2, MUTED);
-  var x0 = pad + labW, HW = cell * 2;
-  function xh(h){ return x0 + h * (HW + GAP) + (h > 0 && h % 6 === 0 ? 0 : 0); }
-  var TOTAL = 24 * (HW + GAP) - GAP;
-  var HEAD = [27, 33, 41], LINE = [70, 78, 88];
-  // шапка: година, а «00» дрібно угорі (початок години)
-  cv.fill(x0, top - 40, TOTAL, 32, HEAD);
-  for(var h = 0; h < 24; h++){
-    var big = h % 6 === 0;
-    var bx = xh(h);
-    var hl = (h < 10 ? "0" : "") + h;
-    var tw = textWidth(hl, 2) + 2 + textWidth("00", 1);
-    var tx = bx + Math.round((HW - tw) / 2);
-    drawText(cv, hl, tx, top - 31, 2, big ? INK : MUTED);
-    drawText(cv, "00", tx + textWidth(hl, 2) + 2, top - 31, 1, MUTED);
-    cv.fill(bx - 2, top - 40, 2, 32, BG);
+  if(date) drawText(cv, date, tx, 46, 6, SOFT);
+  var tm = cleanText(opts.time).trim();
+  if(tm) drawText(cv, tm, W - pad - textWidth(tm, 6), 46, 6, INK);
+
+  // головне для власника картки: що зараз і до котрої
+  if(nowSlot != null && mine48[nowSlot]){
+    var cur = mine48[nowSlot], till = nowSlot + 1;
+    while(till < mine48.length && mine48[till] === cur) till++;
+    var word = cur === "on" ? "є світло" : cur === "off" ? "немає світла" : "перемикання";
+    cv.fill(pad - 12, 104, W - 2 * pad + 24, 70, PANEL);
+    if(light && cur === "on") cv.fill(pad - 12, 104, 14, 70, MUTED);
+    cv.fill(pad - 10, 106, cur === "on" && light ? 10 : 12, 66, cur === "on" && !light ? ON : paint(cur));
+    drawText(cv, "Черга " + mine + " зараз: " + word + (till >= 48 ? " до кінця доби" : " до " + T.hhmm(till)), pad + 20, 124, 6, INK);
   }
-  T.QUEUES.forEach(function(q, i){
-    var y = top + i * rowH;
-    var slots = all[q] || [];
-    var own = q === mine;
-    var k = own ? 1 : 0.5;
-    drawText(cv, q, pad, y + 6, 2, own ? INK : MUTED);
-    for(var sIdx = 0; sIdx < 48; sIdx++){
-      var col = slots[sIdx] ? paint(slots[sIdx]) : NONE;
-      cv.fill(xh(Math.floor(sIdx / 2)) + (sIdx % 2) * cell, y, cell - 1, rowH - 2, dim(col, k));
+  function axis(ay){
+    cv.fill(x0, ay, TOTAL, 40, PANEL);
+    for(var h = 0; h <= 24; h += 1){
+      if(h === 24) break;
+      var hl = (h < 10 ? "0" : "") + h;
+      drawText(cv, hl, x0 + h * HW + Math.round((HW - textWidth(hl, 5)) / 2), ay + 10, 5, h % 3 === 0 ? INK : MUTED);
     }
-    if(own){
-      var wTot = TOTAL;
-      cv.fill(x0 - 3, y - 3, wTot + 6, 2, MARK);
-      cv.fill(x0 - 3, y + rowH - 1, wTot + 6, 2, MARK);
-      cv.fill(x0 - 3, y - 3, 2, rowH + 2, MARK);
-      cv.fill(x0 + wTot + 1, y - 3, 2, rowH + 2, MARK);
+  }
+  axis(top - 52);
+  axis(bottom + 8);
+  drawText(cv, "немає", x0 + TOTAL + 16 + Math.round((sumW - textWidth("немає", 5)) / 2), top - 42, 5, SOFT);
+
+  rows.forEach(function(row){
+    var slots = all[row.q] || [];
+    var own = row.q === mine;
+    if(own) cv.fill(pad - 12, row.y - 6, W - 2 * pad + 24, row.h + 12, OWN);
+    var scale = own ? 6 : 5;
+    drawText(cv, row.q, pad, row.y + Math.round(row.h / 2) - (own ? 16 : 11), scale, own ? INK : SOFT);
+    var off = 0;
+    for(var i = 0; i < 48; i++){
+      var st = slots[i];
+      if(st === "off") off++;
+      var col = st === "on" ? CALM : paint(st);
+      if(nowSlot != null && i < nowSlot) col = faded(col); // минуле пригашене
+      var x = x0 + i * cell, w = i % 2 ? cell - 1 : cell;
+      cv.fill(x, row.y, w, row.h - 5, col);
+      if(light && i % 2) cv.fill(x + w, row.y, 1, row.h - 5, GRID); // межі годин на білому
+      cv.fill(x, row.y, w, 2, col.map(function(v){ return Math.round(v + (255 - v) * 0.22); }));
+      cv.fill(x, row.y + row.h - 5, w, 5, dim(col, light ? 0.75 : 0.55));
     }
+    var sum = slots.length ? String(off / 2).replace(".", ",") + " год" : "-";
+    drawText(cv, sum, x0 + TOTAL + 6 + sumW - textWidth(sum, scale), row.y + Math.round(row.h / 2) - (own ? 16 : 11), scale, own ? INK : SOFT);
   });
-  // кожні 6 годин тонка світла риска посеред проміжку
-  for(var hl = 6; hl < 24; hl += 6){
-    cv.fill(xh(hl) - 3, top - 2, 1, bodyH + 2, MUTED);
-  }
+  // тонкі лінії кожні 6 годин
+  for(var g = 6; g < 24; g += 6) cv.fill(x0 + g * HW - 2, top - 8, 3, bottom - top + 14, GRID);
   if(opts.nowFrac != null){
-    var nf = opts.nowFrac * 48, nh = Math.min(23, Math.floor(nf / 2));
-    var nx = Math.round(xh(nh) + (nf - nh * 2) * cell);
-    cv.fill(nx - 1, top - 42, 3, bodyH + 44, MARK);
+    var nx = Math.round(x0 + opts.nowFrac * TOTAL);
+    cv.fill(nx - 4, top - 12, 8, bottom - top + 18, BG);
+    cv.fill(nx - 2, top - 12, 4, bottom - top + 18, MARK);
   }
-  // точні періоди відключень своєї черги
-  var ly = top + bodyH + 20;
+
+  drawText(cv, "Черга " + mine + ": без світла або перемикання", pad, periodsY, 5, SOFT);
+  var px = pad;
   periods.forEach(function(t, i){
-    var px = pad + (i % perLine) * 190, py = ly + Math.floor(i / perLine) * 28;
-    cv.fill(px, py, 12, 14, OFF);
-    drawText(cv, t, px + 18, py, 2, INK);
+    if(i % perLine === 0) px = pad;
+    var py = periodsY + 38 + Math.floor(i / perLine) * 52, bw = textWidth(t, 6) + 36;
+    cv.fill(px, py, bw, 44, PANEL);
+    cv.fill(px, py, 6, 44, OFF);
+    drawText(cv, t, px + 22, py + 7, 6, INK);
+    px += bw + 14;
   });
-  drawLegend(cv, 16, opts);
+  if(!periods.length) drawText(cv, mine48.length ? "відключень немає" : "графіка ще немає", pad, periodsY + 46, 6, INK);
+
+  var lx = pad;
+  [[CALM, "є світло"], [OFF, "немає"], [MAYBE, "перемикання, світла може не бути"]].forEach(function(it){
+    swatch(cv, lx, legendY, 22, 22, it[0]);
+    lx += 34 + drawText(cv, it[1], lx + 34, legendY + 1, 5, SOFT) + 36;
+  });
+  if(opts.nowFrac != null){
+    cv.fill(lx + 4, legendY - 3, 4, 28, MARK);
+    drawText(cv, "зараз", lx + 20, legendY + 1, 5, SOFT);
+  }
   return encodePng(cv);
 }

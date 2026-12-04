@@ -105,28 +105,36 @@ export async function encodePng(cv){
   return png;
 }
 
+/** Кольори тла й тексту для темної та світлої теми. */
+export function themeColors(name){
+  return name === "light"
+    ? { bg: [226, 231, 238], ink: [17, 24, 39], muted: [100, 108, 122], bar: [220, 59, 59] }
+    : { bg: BG, ink: INK, muted: MUTED, bar: BAR };
+}
+
 export async function renderWeekChartPng(opts){
+  var th = themeColors(opts.theme);
   var days = opts.days || [];
   var W = 720, H = 420, pad = 40;
   var cv = createCanvas(W, H);
-  cv.fill(0, 0, W, H, BG);
+  cv.fill(0, 0, W, H, th.bg);
   var max = 1;
   days.forEach(function(d){ if(d.hours > max) max = d.hours; });
   var base = 320, chartH = 210, gap = 18;
   var n = Math.max(days.length, 1);
   var barW = Math.floor((W - pad * 2 - gap * (n - 1)) / n);
   var queue = String(opts.queue || "").replace(/[^\d.]/g, "");
-  if(queue) drawText(cv, queue, pad, 28, 3, INK);
+  if(queue) drawText(cv, queue, pad, 28, 3, th.ink);
   days.forEach(function(d, i){
     var x = pad + i * (barW + gap);
     var h = Math.max(6, Math.round((d.hours / max) * chartH));
-    cv.fill(x, base - h, barW, h, BAR);
+    cv.fill(x, base - h, barW, h, th.bar);
     var lab = String(d.label == null ? "" : d.label);
     var lw = textWidth(lab, 2);
-    drawText(cv, lab, x + Math.floor((barW - lw) / 2), base - h - 22, 2, INK);
+    drawText(cv, lab, x + Math.floor((barW - lw) / 2), base - h - 22, 2, th.ink);
     var name = String(d.name || "");
     var nw = textWidth(name, 2);
-    drawText(cv, name, x + Math.floor((barW - nw) / 2), base + 16, 2, MUTED);
+    drawText(cv, name, x + Math.floor((barW - nw) / 2), base + 16, 2, th.muted);
   });
   return encodePng(cv);
 }
