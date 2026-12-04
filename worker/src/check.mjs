@@ -323,6 +323,21 @@ for(var mi of ["menu:queue", "menu:style", "menu:lead", "menu:quiet", "settings"
   assert.ok(tg.calls.some(function(c){ return c[0] === "send" && c[1].markup; }), "кнопка " + mi);
 }
 
+// ---- тема картки ----
+tg.calls.length = 0;
+await handleUpdate({ message: { text: "/tema svitla", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:5")).theme, "light");
+assert.ok(tg.calls.some(function(c){ return c[0]==="photo"; }), "прев'ю світлої теми");
+await handleUpdate({ callback_query: { id: "t1", data: "theme:dark", from: { id: 1 }, message: { message_id: 3, chat: { id: 5, type: "private" } } } }, ctx);
+assert.strictEqual(JSON.parse(kv.dump.get("chat:5")).theme, "dark");
+var themeSlots = Array.from({ length: 48 }, function(_, i){ return i % 9 < 5 ? "on" : i % 9 < 8 ? "off" : "maybe"; });
+for(var st of ["strip", "ring", "bars", "matrix"]){
+  var base = { style: st, slots: themeSlots, all: { "1.1": themeSlots }, queue: "1.1", date: "04.12.2026", nowFrac: 0.5 };
+  var darkPng = await renderScheduleCardPng(Object.assign({ theme: "dark" }, base));
+  var lightPng = await renderScheduleCardPng(Object.assign({ theme: "light" }, base));
+  assert.ok(Buffer.compare(Buffer.from(darkPng), Buffer.from(lightPng)) !== 0, "тема не впливає: " + st);
+}
+
 // ---- вигляд графіка ----
 tg.calls.length = 0;
 await handleUpdate({ message: { text: "/vyhlyad", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);

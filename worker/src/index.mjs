@@ -254,6 +254,7 @@ function cardOpts(kind, date, slots, kp, settings){
     time: T.pad(kp.h) + ":" + T.pad(kp.m),
     slots: slots,
     style: settings.style || "strip",
+    theme: settings.theme || "dark",
     nowFrac: today ? (kp.h * 3600 + kp.m * 60 + kp.s) / 86400 : null
   };
 }
@@ -303,7 +304,7 @@ async function replySummary(ctx, chatId, settings){
   }
   return {
     text: T.summaryText(settings.queue, T.hoursOf(slots), settings.place),
-    png: await renderWeekChartPng({ days: T.weekDays(hist, T.hoursOf(slots), kp.date), queue: settings.queue }),
+    png: await renderWeekChartPng({ days: T.weekDays(hist, T.hoursOf(slots), kp.date), queue: settings.queue, theme: settings.theme }),
     caption: T.withSite(T.captionWeek(settings.queue, settings.place))
   };
 }
@@ -356,6 +357,24 @@ async function handleStylePick(ctx, cq, id){
       text: T.stylePickText(row.style, true),
       markup: T.styleKeyboard(row.style)
     });
+  }
+  await sendPreview(ctx, chat.id, row);
+}
+async function handleThemePick(ctx, cq, id){
+  var chat = cq.message && cq.message.chat;
+  var from = cq.from || {};
+  if(!chat){ await ctx.tg.answerCallback({ id: cq.id }); return; }
+  if(!(await isGroupAdmin(ctx, chat, from))){
+    await ctx.tg.answerCallback({ id: cq.id, text: "Тему змінює лише адмін чату" });
+    return;
+  }
+  var row = await gate(ctx, chat, from);
+  if(!row){ await ctx.tg.answerCallback({ id: cq.id }); return; }
+  row.theme = id;
+  await saveChat(ctx.env, chat.id, row);
+  await ctx.tg.answerCallback({ id: cq.id, text: "Готово" });
+  if(cq.message.message_id != null){
+    await ctx.tg.editMessage({ chat: chat.id, message_id: cq.message.message_id, text: T.themePickText(id, true), markup: T.themeKeyboard(id) });
   }
   await sendPreview(ctx, chat.id, row);
 }
@@ -516,6 +535,11 @@ export async function handleUpdate(update, ctx){
       await handleQuietPick(ctx, cq, qpick[1]);
       return;
     }
+    var theme = data.match(/^theme:(dark|light)$/);
+    if(theme){
+      await handleThemePick(ctx, cq, theme[1]);
+      return;
+    }
     var spick = data.match(/^style:(strip|ring|bars|matrix)$/);
     if(spick){
       await handleStylePick(ctx, cq, spick[1]);
@@ -552,6 +576,11 @@ export async function handleUpdate(update, ctx){
       await ctx.tg.sendMessage({ chat: cid, text: T.stylePickText(cs), markup: T.styleKeyboard(cs) });
       return;
     }
+    if(data === "menu:theme"){
+      var ct = settings.theme || "dark";
+      await ctx.tg.sendMessage({ chat: cid, text: T.themePickText(ct), markup: T.themeKeyboard(ct) });
+      return;
+    }
     if(data === "menu:lead"){
       var cl = T.leadOf(settings, T.leadMinutes(ctx.env.LEAD_MINUTES));
       await ctx.tg.sendMessage({ chat: cid, text: T.leadPickText(cl), markup: T.leadKeyboard(cl) });
@@ -580,7 +609,7 @@ export async function handleUpdate(update, ctx){
     await ctx.tg.sendMessage({ chat: chat.id, text: "Команда невідома. Надішліть /start." });
     return;
   }
-  var setting = parsed.cmd === "queue" || parsed.cmd === "quiet" || parsed.cmd === "place" || parsed.cmd === "style" || parsed.cmd === "lead" || parsed.cmd === "start" || parsed.cmd === "stop";
+  var setting = parsed.cmd === "queue" || parsed.cmd === "quiet" || parsed.cmd === "place" || parsed.cmd === "style" || parsed.cmd === "theme" || parsed.cmd === "lead" || parsed.cmd === "start" || parsed.cmd === "stop";
   if(setting && !(await isGroupAdmin(ctx, chat, from))){
     await ctx.tg.sendMessage({ chat: chat.id, text: deny() });
     return;
@@ -800,6 +829,17 @@ export async function handleUpdate(update, ctx){
   }
   if(parsed.cmd === "summary"){
     await sendSummary(ctx, chat.id, settings);
+    return;
+  }
+  if(parsed.cmd === "theme"){
+    var wantTheme = T.oneTheme(parsed.arg);
+    if(wantTheme){
+      settings.theme = wantTheme;
+      await saveChat(ctx.env, chat.id, settings);
+    }
+    var shown = settings.theme || "dark";
+    await ctx.tg.sendMessage({ chat: chat.id, text: T.themePickText(shown, !!wantTheme), markup: T.themeKeyboard(shown) });
+    if(wantTheme) await sendPreview(ctx, chat.id, settings);
     return;
   }
   if(parsed.cmd === "settings"){
@@ -1110,7 +1150,7 @@ async function cronChat(ctx, id, json, kp, now, lead, summaryAt, weeklyAt, urgen
         var raw = await ctx.env.CHATS.get("hist:" + id + ":" + iso);
         if(raw){ try { hist[iso] = JSON.parse(raw); } catch(e){} }
       }
-      var png = await renderWeekChartPng({ days: T.weekDays(hist, T.hoursOf(today), kp.date), queue: settings.queue });
+      var png = await renderWeekChartPng({ days: T.weekDays(hist, T.hoursOf(today), kp.date), queue: settings.queue, theme: settings.theme });
       var mid = await ctx.tg.sendPhoto({
         chat: id,
         png: png,

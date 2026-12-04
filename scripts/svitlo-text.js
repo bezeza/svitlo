@@ -33,6 +33,7 @@ var COMMANDS = {
   misce:"place", "місце":"place",
   zavchasno:"lead", "завчасно":"lead",
   vyhlyad:"style", "вигляд":"style", style:"style",
+  tema:"theme", "тема":"theme",
   stop:"stop", "стоп":"stop",
   users:"users", "користувачі":"users",
   vidkliuchyty:"revoke", revoke:"revoke", "відключити":"revoke",
@@ -53,6 +54,7 @@ var MENU = [
   ["cherha", "Обрати чергу"],
   ["nalashtuvannia", "Налаштування"],
   ["vyhlyad", "Вигляд графіка"],
+  ["tema", "Темна чи світла картка"],
   ["zavchasno", "Нагадувати заздалегідь"],
   ["tykho", "Тихі години"],
   ["misce", "Дім чи робота"],
@@ -546,6 +548,23 @@ function stylePickText(current, saved){
   if(saved) return "✅ <b>Вигляд: "+html(styleLabel(current))+"</b>\nЗмінити можна кнопками нижче.";
   return "🎨 <b>Оберіть вигляд графіка</b>\nПоточний: "+html(styleLabel(current))+"\nНатисніть кнопку нижче.";
 }
+function oneTheme(raw){
+  var k = String(raw || "").trim().toLowerCase();
+  if(["light", "svitla", "світла"].indexOf(k) >= 0) return "light";
+  if(["dark", "temna", "темна"].indexOf(k) >= 0) return "dark";
+  return null;
+}
+function themeKeyboard(current){
+  return { inline_keyboard: [[
+    { text:(current === "light" ? "" : "✅ ") + "🌙 Темна", callback_data:"theme:dark" },
+    { text:(current === "light" ? "✅ " : "") + "☀️ Світла", callback_data:"theme:light" }
+  ]] };
+}
+function themePickText(current, saved){
+  var name = current === "light" ? "світла" : "темна";
+  if(saved) return "✅ <b>Тема: " + name + "</b>\nЗмінити можна кнопками нижче.";
+  return "🌓 <b>Тема картки</b>\nПоточна: " + name + "\nНатисніть кнопку нижче.";
+}
 function keyboard(){
   return {
     inline_keyboard: [
@@ -577,6 +596,9 @@ function settingsKeyboard(){
       [
         { text:"⏰ Заздалегідь", callback_data:"menu:lead" },
         { text:"🌙 Тихі години", callback_data:"menu:quiet" }
+      ],
+      [
+        { text:"🌓 Тема картки", callback_data:"menu:theme" }
       ]
     ]
   };
@@ -672,7 +694,7 @@ module.exports = {
   accessAskText: accessAskText, accessOwnerText: accessOwnerText, usersText: usersText, broadcastText: broadcastText,
   shortHash: shortHash, debugText: debugText,
   captionToday: captionToday, captionTomorrow: captionTomorrow, captionWeek: captionWeek, captionTest: captionTest,
-  keyboard: keyboard, settingsKeyboard: settingsKeyboard, settingsText: settingsText, menuCommands: menuCommands, MENU: MENU, COMMANDS: COMMANDS, queueKeyboard: queueKeyboard, queuePickText: queuePickText, leadKeyboard: leadKeyboard, leadOf: leadOf, leadPickText: leadPickText, quietKeyboard: quietKeyboard, quietFromCallback: quietFromCallback, quietOf: quietOf, quietPickText: quietPickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
+  keyboard: keyboard, oneTheme: oneTheme, themeKeyboard: themeKeyboard, themePickText: themePickText, settingsKeyboard: settingsKeyboard, settingsText: settingsText, menuCommands: menuCommands, MENU: MENU, COMMANDS: COMMANDS, queueKeyboard: queueKeyboard, queuePickText: queuePickText, leadKeyboard: leadKeyboard, leadOf: leadOf, leadPickText: leadPickText, quietKeyboard: quietKeyboard, quietFromCallback: quietFromCallback, quietOf: quietOf, quietPickText: quietPickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
   parseQuietSpec: parseQuietSpec, parsePlace: parsePlace, parseCommand: parseCommand, mentionedOther: mentionedOther,
   changeAffectsSoon: changeAffectsSoon, weekdayKyiv: weekdayKyiv, weekDays: weekDays, weekdayName: weekdayName, stateEmoji: stateEmoji
 };
