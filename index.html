@@ -575,7 +575,7 @@ function summarySentence(s){
   return "Перемикання до "+t+": світла може не бути.";
 }
 function hourCaption(a,b){
-  if(a==="none"||b==="none") return "немає";
+  if(a==="none"||b==="none") return "—"; // немає даних: не «немає», щоб не читалось як «немає світла»
   if(a===b) return a==="on"?"є":a==="off"?"немає":"перем.";
   if(a==="on") return "до :30";
   return "з :30";
@@ -590,7 +590,7 @@ function renderHours(s){
     html+='<button type="button" class="hcol" data-h="'+h+'" aria-pressed="false">'+
       '<span class="hname">'+(i===0?"Зараз":pad(hh))+'</span>'+
       '<span class="dot'+(split?" split":"")+'"><i data-state="'+a+'"></i>'+(split?'<i data-state="'+b+'"></i>':"")+'</span>'+
-      '<span class="hcap">'+hourCaption(a,b)+(day&&a==="none"?" завтра":"")+'</span></button>';
+      '<span class="hcap">'+(day&&a==="none"&&!split?"завтра":hourCaption(a,b))+'</span></button>'; // без даних на завтра: штрихований кружок і саме «завтра»
   }
   $("hours").innerHTML=html;
 }
