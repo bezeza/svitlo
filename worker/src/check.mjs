@@ -238,8 +238,8 @@ var ctx2 = { env: env2, tg: tg2, now: now, schedule: schedule() };
 // /start у власника: картка старту і одразу вибір черги
 await handleUpdate({ message: { text: "/start", chat: { id: 5, type: "private" }, from: { id: 5 } } }, ctx2);
 var sends = tg2.calls.filter(function(c){ return c[0] === "send"; });
-assert.strictEqual(sends.length, 2, "start + вибір черги");
-var picker = sends[1][1];
+assert.strictEqual(sends.length, 3, "start + кнопки внизу + вибір черги");
+var picker = sends[2][1];
 assert.ok(picker.text.indexOf("Оберіть свою чергу") >= 0, picker.text);
 var kb = picker.markup.inline_keyboard;
 assert.strictEqual(kb.length, 3);
@@ -266,7 +266,7 @@ assert.ok(edit[1].markup.inline_keyboard[0].some(function(b){ return b.text === 
 // друга /start вже не питає чергу
 tg2.calls.length = 0;
 await handleUpdate({ message: { text: "/start", chat: { id: 5, type: "private" }, from: { id: 5 } } }, ctx2);
-assert.strictEqual(tg2.calls.filter(function(c){ return c[0] === "send"; }).length, 1);
+assert.strictEqual(tg2.calls.filter(function(c){ return c[0] === "send"; }).length, 2);
 
 // /cherha без аргументу показує кнопки, з аргументом зберігає
 tg2.calls.length = 0;
@@ -323,6 +323,16 @@ for(var mi of ["menu:queue", "menu:style", "menu:lead", "menu:quiet", "settings"
   assert.ok(tg.calls.some(function(c){ return c[0] === "send" && c[1].markup; }), "кнопка " + mi);
 }
 
+// ---- кнопки внизу чату ----
+Object.keys(T2.BUTTONS).forEach(function(t){ assert.ok(T2.parseCommand(t).cmd, "кнопка без команди: " + t); });
+assert.strictEqual(T2.parseCommand("constructor"), null);
+tg.calls.length = 0;
+await handleUpdate({ message: { text: "/start", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
+assert.ok(tg.calls.some(function(c){ return c[0]==="send" && c[1].markup && c[1].markup.keyboard; }), "нижні кнопки після /start");
+tg.calls.length = 0;
+await handleUpdate({ message: { text: "🕐 Зараз", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
+assert.ok(tg.calls.some(function(c){ return c[0]==="send"; }), "кнопка Зараз унизу");
+
 // ---- тема картки ----
 tg.calls.length = 0;
 await handleUpdate({ message: { text: "/tema svitla", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
@@ -343,7 +353,8 @@ tg.calls.length = 0;
 await handleUpdate({ message: { text: "/vyhlyad", chat: { id: 5, type: "private" }, from: { id: 1 } } }, ctx);
 var sp = tg.calls.find(function(c){ return c[0]==="send" && c[1].markup; });
 assert.ok(sp, "picker");
-assert.strictEqual(sp[1].markup.inline_keyboard.length, 2);
+assert.strictEqual(sp[1].markup.inline_keyboard.length, 3);
+assert.strictEqual(sp[1].markup.inline_keyboard[2][1].callback_data, "theme:light");
 assert.strictEqual(sp[1].markup.inline_keyboard[0].length, 2);
 assert.strictEqual(sp[1].markup.inline_keyboard[1][1].callback_data, "style:matrix");
 assert.ok(sp[1].markup.inline_keyboard[0][0].text.indexOf("✅") === 0);

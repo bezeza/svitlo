@@ -354,8 +354,8 @@ async function handleStylePick(ctx, cq, id){
     await ctx.tg.editMessage({
       chat: chat.id,
       message_id: cq.message.message_id,
-      text: T.stylePickText(row.style, true),
-      markup: T.styleKeyboard(row.style)
+      text: T.stylePickText(row.style, true, row.theme),
+      markup: T.styleKeyboard(row.style, row.theme)
     });
   }
   await sendPreview(ctx, chat.id, row);
@@ -374,7 +374,7 @@ async function handleThemePick(ctx, cq, id){
   await saveChat(ctx.env, chat.id, row);
   await ctx.tg.answerCallback({ id: cq.id, text: "Готово" });
   if(cq.message.message_id != null){
-    await ctx.tg.editMessage({ chat: chat.id, message_id: cq.message.message_id, text: T.themePickText(id, true), markup: T.themeKeyboard(id) });
+    await ctx.tg.editMessage({ chat: chat.id, message_id: cq.message.message_id, text: T.stylePickText(row.style || "strip", true, id), markup: T.styleKeyboard(row.style || "strip", id) });
   }
   await sendPreview(ctx, chat.id, row);
 }
@@ -521,6 +521,7 @@ export async function handleUpdate(update, ctx){
         chat: target,
         text: ok ? startReply(row, ctx.env, target) : "❗️ Доступ не підтверджено."
       });
+      if(ok && Number(target) > 0) await ctx.tg.sendMessage({ chat: target, text: T.bottomText(), markup: T.bottomKeyboard() });
       if(ok && !row.queueSet) await askQueue(ctx, target, row);
       await ctx.tg.sendMessage({ chat: cid, text: (ok ? "🟢 " : "🔴 ") + "Чат " + target, markup: false });
       return;
@@ -573,12 +574,7 @@ export async function handleUpdate(update, ctx){
     if(data === "menu:queue"){ await askQueue(ctx, cid, settings); return; }
     if(data === "menu:style"){
       var cs = settings.style || "strip";
-      await ctx.tg.sendMessage({ chat: cid, text: T.stylePickText(cs), markup: T.styleKeyboard(cs) });
-      return;
-    }
-    if(data === "menu:theme"){
-      var ct = settings.theme || "dark";
-      await ctx.tg.sendMessage({ chat: cid, text: T.themePickText(ct), markup: T.themeKeyboard(ct) });
+      await ctx.tg.sendMessage({ chat: cid, text: T.stylePickText(cs, false, settings.theme), markup: T.styleKeyboard(cs, settings.theme) });
       return;
     }
     if(data === "menu:lead"){
@@ -687,6 +683,7 @@ export async function handleUpdate(update, ctx){
       if(isOwner(ctx.env, chat.id, from.id)) cur.owner = true;
       await saveChat(ctx.env, chat.id, cur);
       await ctx.tg.sendMessage({ chat: chat.id, text: startReply(cur, ctx.env, chat.id) });
+      if(chat.type === "private") await ctx.tg.sendMessage({ chat: chat.id, text: T.bottomText(), markup: T.bottomKeyboard() });
       if(!cur.queueSet) await askQueue(ctx, chat.id, cur);
       return;
     }
@@ -747,11 +744,11 @@ export async function handleUpdate(update, ctx){
     if(want){
       srow.style = want;
       await saveChat(ctx.env, chat.id, srow);
-      await ctx.tg.sendMessage({ chat: chat.id, text: T.stylePickText(want, true), markup: T.styleKeyboard(want) });
+      await ctx.tg.sendMessage({ chat: chat.id, text: T.stylePickText(want, true, srow.theme), markup: T.styleKeyboard(want, srow.theme) });
       await sendPreview(ctx, chat.id, srow);
     } else {
       await saveChat(ctx.env, chat.id, srow);
-      await ctx.tg.sendMessage({ chat: chat.id, text: T.stylePickText(srow.style || "strip"), markup: T.styleKeyboard(srow.style || "strip") });
+      await ctx.tg.sendMessage({ chat: chat.id, text: T.stylePickText(srow.style || "strip", false, srow.theme), markup: T.styleKeyboard(srow.style || "strip", srow.theme) });
     }
     return;
   }
@@ -838,7 +835,7 @@ export async function handleUpdate(update, ctx){
       await saveChat(ctx.env, chat.id, settings);
     }
     var shown = settings.theme || "dark";
-    await ctx.tg.sendMessage({ chat: chat.id, text: T.themePickText(shown, !!wantTheme), markup: T.themeKeyboard(shown) });
+    await ctx.tg.sendMessage({ chat: chat.id, text: T.stylePickText(settings.style || "strip", !!wantTheme, shown), markup: T.styleKeyboard(settings.style || "strip", shown) });
     if(wantTheme) await sendPreview(ctx, chat.id, settings);
     return;
   }
