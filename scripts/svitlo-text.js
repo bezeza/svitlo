@@ -532,21 +532,26 @@ function oneStyle(raw){
   var k = String(raw == null ? "" : raw).trim().toLowerCase();
   return STYLE_ALIASES[k] || null;
 }
-function styleKeyboard(current){
+function styleKeyboard(current, theme){
   var btns = STYLES.map(function(st){
     return { text:(st.id === current ? "✅ " : "") + st.label, callback_data:"style:" + st.id };
   });
   var rows = [];
   for(var i = 0; i < btns.length; i += 2) rows.push(btns.slice(i, i + 2));
+  rows.push([
+    { text:(theme === "light" ? "" : "✅ ") + "🌙 Темна", callback_data:"theme:dark" },
+    { text:(theme === "light" ? "✅ " : "") + "☀️ Світла", callback_data:"theme:light" }
+  ]);
   return { inline_keyboard: rows };
 }
 function styleLabel(id){
   for(var i = 0; i < STYLES.length; i++) if(STYLES[i].id === id) return STYLES[i].label;
   return STYLES[0].label;
 }
-function stylePickText(current, saved){
-  if(saved) return "✅ <b>Вигляд: "+html(styleLabel(current))+"</b>\nЗмінити можна кнопками нижче.";
-  return "🎨 <b>Оберіть вигляд графіка</b>\nПоточний: "+html(styleLabel(current))+"\nНатисніть кнопку нижче.";
+function stylePickText(current, saved, theme){
+  var now = html(styleLabel(current)) + " · " + (theme === "light" ? "світла" : "темна");
+  if(saved) return "✅ <b>Вигляд: "+now+"</b>\nЗмінити можна кнопками нижче.";
+  return "🎨 <b>Вигляд і тема картки</b>\nЗараз: "+now+"\nОберіть кнопками нижче.";
 }
 function oneTheme(raw){
   var k = String(raw || "").trim().toLowerCase();
@@ -554,17 +559,16 @@ function oneTheme(raw){
   if(["dark", "temna", "темна"].indexOf(k) >= 0) return "dark";
   return null;
 }
-function themeKeyboard(current){
-  return { inline_keyboard: [[
-    { text:(current === "light" ? "" : "✅ ") + "🌙 Темна", callback_data:"theme:dark" },
-    { text:(current === "light" ? "✅ " : "") + "☀️ Світла", callback_data:"theme:light" }
-  ]] };
+/** Кнопки внизу чату (лише приват): натиск надсилає текст, який parseCommand розуміє як команду. */
+var BUTTONS = {
+  "🕐 Зараз":"zaraz", "📅 Сьогодні":"sohodni", "📅 Завтра":"zavtra",
+  "📈 Тиждень":"tyzhden", "🎨 Вигляд":"vyhlyad", "⚙️ Налаштування":"nalashtuvannia"
+};
+function bottomKeyboard(){
+  var names = Object.keys(BUTTONS).map(function(t){ return { text:t }; });
+  return { keyboard: [names.slice(0, 3), names.slice(3)], resize_keyboard: true, is_persistent: true };
 }
-function themePickText(current, saved){
-  var name = current === "light" ? "світла" : "темна";
-  if(saved) return "✅ <b>Тема: " + name + "</b>\nЗмінити можна кнопками нижче.";
-  return "🌓 <b>Тема картки</b>\nПоточна: " + name + "\nНатисніть кнопку нижче.";
-}
+function bottomText(){ return "👇 Кнопки внизу екрана: графік, вигляд і налаштування в один дотик."; }
 function keyboard(){
   return {
     inline_keyboard: [
@@ -581,6 +585,7 @@ function keyboard(){
         { text:"⚙️ Налаштування", callback_data:"settings" }
       ],
       [
+        { text:"🎨 Вигляд і тема", callback_data:"menu:style" },
         { text:"Відкрити сайт", url:"https://bezeza.github.io/svitlo" }
       ]
     ]
@@ -591,14 +596,11 @@ function settingsKeyboard(){
     inline_keyboard: [
       [
         { text:"🔢 Черга", callback_data:"menu:queue" },
-        { text:"🎨 Вигляд", callback_data:"menu:style" }
+        { text:"🎨 Вигляд і тема", callback_data:"menu:style" }
       ],
       [
         { text:"⏰ Заздалегідь", callback_data:"menu:lead" },
         { text:"🌙 Тихі години", callback_data:"menu:quiet" }
-      ],
-      [
-        { text:"🌓 Тема картки", callback_data:"menu:theme" }
       ]
     ]
   };
@@ -639,7 +641,9 @@ function parsePlace(raw){
   return null;
 }
 function parseCommand(text){
-  var m = String(text||"").trim().match(/^\/([^\s@]+)(?:@([^\s]+))?(?:\s+([\s\S]*))?$/);
+  var raw = String(text||"").trim();
+  if(Object.prototype.hasOwnProperty.call(BUTTONS, raw)) raw = "/" + BUTTONS[raw];
+  var m = raw.match(/^\/([^\s@]+)(?:@([^\s]+))?(?:\s+([\s\S]*))?$/);
   if(!m) return null;
   var name = m[1].toLowerCase();
   return { cmd: COMMANDS[name] || null, name:name, at:m[2]||"", arg:(m[3]||"").trim() };
@@ -694,7 +698,7 @@ module.exports = {
   accessAskText: accessAskText, accessOwnerText: accessOwnerText, usersText: usersText, broadcastText: broadcastText,
   shortHash: shortHash, debugText: debugText,
   captionToday: captionToday, captionTomorrow: captionTomorrow, captionWeek: captionWeek, captionTest: captionTest,
-  keyboard: keyboard, oneTheme: oneTheme, themeKeyboard: themeKeyboard, themePickText: themePickText, settingsKeyboard: settingsKeyboard, settingsText: settingsText, menuCommands: menuCommands, MENU: MENU, COMMANDS: COMMANDS, queueKeyboard: queueKeyboard, queuePickText: queuePickText, leadKeyboard: leadKeyboard, leadOf: leadOf, leadPickText: leadPickText, quietKeyboard: quietKeyboard, quietFromCallback: quietFromCallback, quietOf: quietOf, quietPickText: quietPickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
+  keyboard: keyboard, oneTheme: oneTheme, bottomKeyboard: bottomKeyboard, bottomText: bottomText, BUTTONS: BUTTONS, settingsKeyboard: settingsKeyboard, settingsText: settingsText, menuCommands: menuCommands, MENU: MENU, COMMANDS: COMMANDS, queueKeyboard: queueKeyboard, queuePickText: queuePickText, leadKeyboard: leadKeyboard, leadOf: leadOf, leadPickText: leadPickText, quietKeyboard: quietKeyboard, quietFromCallback: quietFromCallback, quietOf: quietOf, quietPickText: quietPickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
   parseQuietSpec: parseQuietSpec, parsePlace: parsePlace, parseCommand: parseCommand, mentionedOther: mentionedOther,
   changeAffectsSoon: changeAffectsSoon, weekdayKyiv: weekdayKyiv, weekDays: weekDays, weekdayName: weekdayName, stateEmoji: stateEmoji
 };
