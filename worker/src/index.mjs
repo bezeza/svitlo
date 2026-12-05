@@ -489,7 +489,7 @@ async function askQueue(ctx, chatId, row){
 }
 function startReply(row, env, chatId){
   var text = T.startText(row);
-  if(isOwner(env, chatId)) text += "\n/users — список\n/vidkliuchyty ID — вимкнути доступ\n/vidnovyty ID — повернути доступ\n/broadcast текст — розсилка\n/eksport — файл з налаштуваннями чатів\n/import — відновити з файлу (файл із підписом /import)\n/debug — остання перевірка";
+  if(isOwner(env, chatId)) text += "\n/users — список\n/vidkliuchyty ID — вимкнути доступ\n/vidnovyty ID — повернути доступ\n/broadcast текст — розсилка\n/eksport — файл з налаштуваннями чатів\n/import — відновити з файлу (файл із підписом /import)\n/debug — остання перевірка\n/kanal — опублікувати графік у канал зараз";
   return text;
 }
 
@@ -610,9 +610,19 @@ export async function handleUpdate(update, ctx){
     await ctx.tg.sendMessage({ chat: chat.id, text: deny() });
     return;
   }
-  if(parsed.cmd === "users" || parsed.cmd === "broadcast" || parsed.cmd === "debug" || parsed.cmd === "revoke" || parsed.cmd === "unrevoke" || parsed.cmd === "export" || parsed.cmd === "import"){
+  if(parsed.cmd === "users" || parsed.cmd === "broadcast" || parsed.cmd === "debug" || parsed.cmd === "revoke" || parsed.cmd === "unrevoke" || parsed.cmd === "export" || parsed.cmd === "import" || parsed.cmd === "channel"){
     if(!isOwner(ctx.env, chat.id, from.id)){
       await ctx.tg.sendMessage({ chat: chat.id, text: "❗️ Лише власник." });
+      return;
+    }
+    if(parsed.cmd === "channel"){
+      var answer;
+      if(!ctx.env.CHANNEL_ID) answer = "❗️ Канал не налаштований (CHANNEL_ID).";
+      else try {
+        var sent = await postChannel(ctx, await scheduleOf(ctx), T.kyivParts(ctx.now || new Date()), true);
+        answer = sent ? "🟢 Опубліковано в канал: " + sent : "❗️ Графіка ще немає.";
+      } catch(e){ answer = "❗️ Не вдалося: " + T.html(String(e && e.message || e).slice(0, 180)); }
+      await ctx.tg.sendMessage({ chat: chat.id, text: answer, markup: false });
       return;
     }
     if(parsed.cmd === "debug"){
@@ -993,6 +1003,46 @@ async function alertOwner(ctx, key, ttl, text){
     await ctx.tg.sendMessage({ chat: owner, text: text, markup: false });
   } catch(e){}
 }
+/** Пост із графіком усіх черг у канал (CHANNEL_ID): новий графік або зміна. Записи в KV лише при подіях. */
+async function postChannel(ctx, json, kp, force){
+  var env = ctx.env, channel = String(env.CHANNEL_ID || "");
+  if(!channel) return 0;
+  var nowMs = (ctx.now || new Date()).getTime(), nowMin = kp.h * 60 + kp.m, posted = 0;
+  var dates = [["today", kp.date], ["tom", T.shiftDate(kp.date, 1)]];
+  for(var i = 0; i < dates.length; i++){
+    var kind = dates[i][0], date = dates[i][1], all = {};
+    T.QUEUES.forEach(function(q){ var d = T.daysForQueue(json, q)[date]; if(d) all[q] = d; });
+    if(Object.keys(all).length < T.QUEUES.length) continue; // неповний графік не публікуємо
+    var key = "chan:" + date, hash = JSON.stringify(all);
+    var raw = await env.CHATS.get(key), rec = raw ? JSON.parse(raw) : null;
+    var changed = null;
+    if(rec && !force){
+      if(rec.hash === hash){
+        if(rec.since){ delete rec.since; await env.CHATS.put(key, JSON.stringify(rec), { expirationTtl: 4 * 86400 }); }
+        continue;
+      }
+      if(!rec.since || nowMs - rec.since < T.DEBOUNCE_MS){ // чекаємо, доки зміна встоїться
+        if(!rec.since){ rec.since = nowMs; await env.CHATS.put(key, JSON.stringify(rec), { expirationTtl: 4 * 86400 }); }
+        continue;
+      }
+      var old = JSON.parse(rec.hash);
+      changed = T.QUEUES.filter(function(q){ return JSON.stringify(old[q]) !== JSON.stringify(all[q]); });
+    } else if(!force && kind === "today" && nowMin < T.dailyAtMinutes(env.SEND_DAILY_AT || "07:00")) continue;
+    var png = await renderScheduleCardPng({
+      style: "matrix", theme: env.CHANNEL_THEME || "dark", all: all, queue: "",
+      date: T.weekdayName(date) + " " + T.shortDate(date) + "." + date.slice(0, 4), slots: [], nowFrac: null
+    });
+    var links = [{ text: "Відкрити сайт", url: "https://bezeza.github.io/svitlo" }];
+    if(env.BOT_USERNAME) links.unshift({ text: "Моя черга в боті", url: "https://t.me/" + env.BOT_USERNAME });
+    await ctx.tg.sendPhoto({
+      chat: channel, png: png, caption: T.channelCaption(kind, date, changed, env.BOT_USERNAME),
+      markup: { inline_keyboard: [links] }, silent: kp.h >= 22 || kp.h < 7
+    });
+    await env.CHATS.put(key, JSON.stringify({ hash: hash }), { expirationTtl: 4 * 86400 });
+    posted++;
+  }
+  return posted;
+}
 export async function runCron(ctx0){
   var max = parseInt((ctx0.env && ctx0.env.SUBREQ_BUDGET) || "38", 10) || 38;
   var bg = ctx0.env && ctx0.env.CHATS ? budgeted(ctx0, max) : { b: { n: 0, max: max }, ctx: ctx0 };
@@ -1027,6 +1077,8 @@ export async function runCron(ctx0){
   var summaryAt = T.dailyAtMinutes(env.SUMMARY_AT || "23:30");
   var weeklyAt = T.dailyAtMinutes(env.WEEKLY_AT || "18:30");
   var urgentOk = env.QUIET_URGENT !== "0";
+  try { await postChannel(ctx, json, kp, false); }
+  catch(e){ await alertOwner(ctx, "alert:channel", 6 * 3600, "⚠️ Не вдалося опублікувати графік у канал: " + String(e && e.message || e).slice(0, 180)); }
   var ids = await listChatIds(env);
   var start = await env.CHATS.get("cron:image-cursor") || "";
   var startIdx = 0;

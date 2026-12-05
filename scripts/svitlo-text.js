@@ -41,7 +41,8 @@ var COMMANDS = {
   broadcast:"broadcast", "розсилка":"broadcast",
   eksport:"export", export:"export", "експорт":"export",
   import:"import", "імпорт":"import",
-  debug:"debug"
+  debug:"debug",
+  kanal:"channel", "канал":"channel"
 };
 
 /** Меню команд Telegram (setMyCommands). Кожна назва має бути в COMMANDS. */
@@ -568,6 +569,16 @@ function bottomKeyboard(){
   var names = Object.keys(BUTTONS).map(function(t){ return { text:t }; });
   return { keyboard: [names.slice(0, 3), names.slice(3)], resize_keyboard: true, is_persistent: true };
 }
+/** Підпис поста в каналі. changed — номери черг, у яких графік змінився. */
+function channelCaption(kind, iso, changed, bot){
+  var when = (kind === "tom" ? "на завтра" : "на сьогодні") + ", " + weekdayName(iso) + " " + shortDate(iso);
+  var lines = [changed && changed.length
+    ? "⚡️ <b>Графік " + when + " змінився</b>\nЧерги: " + changed.join(", ")
+    : "📅 <b>Графік відключень " + when + "</b>"];
+  if(bot) lines.push("Своя черга й нагадування: @" + html(bot));
+  lines.push("Неофіційний канал. Дані з poe.pl.ua.");
+  return lines.join("\n");
+}
 function bottomText(){ return "👇 Кнопки внизу екрана: графік, вигляд і налаштування в один дотик."; }
 function keyboard(){
   return {
@@ -698,7 +709,7 @@ module.exports = {
   accessAskText: accessAskText, accessOwnerText: accessOwnerText, usersText: usersText, broadcastText: broadcastText,
   shortHash: shortHash, debugText: debugText,
   captionToday: captionToday, captionTomorrow: captionTomorrow, captionWeek: captionWeek, captionTest: captionTest,
-  keyboard: keyboard, oneTheme: oneTheme, bottomKeyboard: bottomKeyboard, bottomText: bottomText, BUTTONS: BUTTONS, settingsKeyboard: settingsKeyboard, settingsText: settingsText, menuCommands: menuCommands, MENU: MENU, COMMANDS: COMMANDS, queueKeyboard: queueKeyboard, queuePickText: queuePickText, leadKeyboard: leadKeyboard, leadOf: leadOf, leadPickText: leadPickText, quietKeyboard: quietKeyboard, quietFromCallback: quietFromCallback, quietOf: quietOf, quietPickText: quietPickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
+  keyboard: keyboard, oneTheme: oneTheme, channelCaption: channelCaption, bottomKeyboard: bottomKeyboard, bottomText: bottomText, BUTTONS: BUTTONS, settingsKeyboard: settingsKeyboard, settingsText: settingsText, menuCommands: menuCommands, MENU: MENU, COMMANDS: COMMANDS, queueKeyboard: queueKeyboard, queuePickText: queuePickText, leadKeyboard: leadKeyboard, leadOf: leadOf, leadPickText: leadPickText, quietKeyboard: quietKeyboard, quietFromCallback: quietFromCallback, quietOf: quietOf, quietPickText: quietPickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
   parseQuietSpec: parseQuietSpec, parsePlace: parsePlace, parseCommand: parseCommand, mentionedOther: mentionedOther,
   changeAffectsSoon: changeAffectsSoon, weekdayKyiv: weekdayKyiv, weekDays: weekDays, weekdayName: weekdayName, stateEmoji: stateEmoji
 };

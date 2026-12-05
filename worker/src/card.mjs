@@ -288,7 +288,7 @@ async function renderMatrix(opts){
     if(!bad && run >= 0){ periods.push(T.hhmm(run) + " - " + T.hhmm(pi)); run = -1; }
   }
   var perLine = 5, lines = Math.max(1, Math.ceil(periods.length / perLine));
-  var periodsY = bottom + 66, legendY = periodsY + 40 + lines * 52 + 24;
+  var periodsY = bottom + 66, legendY = mine ? periodsY + 40 + lines * 52 + 24 : periodsY;
   var H = legendY + 50;
   var cv = createCanvas(W, H);
   cv.fill(0, 0, W, H, BG);
@@ -349,7 +349,7 @@ async function renderMatrix(opts){
     cv.fill(nx - 2, top - 12, 4, bottom - top + 18, MARK);
   }
 
-  drawText(cv, "Черга " + mine + ": без світла або перемикання", pad, periodsY, 5, SOFT);
+  if(mine) drawText(cv, "Черга " + mine + ": без світла або перемикання", pad, periodsY, 5, SOFT);
   var px = pad;
   periods.forEach(function(t, i){
     if(i % perLine === 0) px = pad;
@@ -359,7 +359,7 @@ async function renderMatrix(opts){
     drawText(cv, t, px + 22, py + 7, 6, INK);
     px += bw + 14;
   });
-  if(!periods.length) drawText(cv, mine48.length ? "відключень немає" : "графіка ще немає", pad, periodsY + 46, 6, INK);
+  if(mine && !periods.length) drawText(cv, mine48.length ? "відключень немає" : "графіка ще немає", pad, periodsY + 46, 6, INK);
 
   var lx = pad;
   [[CALM, "є світло"], [OFF, "немає"], [MAYBE, "перемикання, світла може не бути"]].forEach(function(it){
