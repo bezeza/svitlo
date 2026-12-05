@@ -22,4 +22,4 @@ ACCESS_MODE = "allowlist"
 BOT_USERNAME = ""
 IMAGE_BATCH = "2"
 # Канал для постів із графіком (бот має бути адміністратором). Порожньо — вимкнено.
-CHANNEL_ID = ""
+CHANNEL_ID = "@poltaobl"
