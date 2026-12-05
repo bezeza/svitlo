@@ -323,6 +323,28 @@ for(var mi of ["menu:queue", "menu:style", "menu:lead", "menu:quiet", "settings"
   assert.ok(tg.calls.some(function(c){ return c[0] === "send" && c[1].markup; }), "кнопка " + mi);
 }
 
+// ---- канал ----
+var chKv = memoryKv(), chTg = api(), chSched = schedule();
+var chEnv = { CHATS: chKv, CHANNEL_ID: "@test", BOT_USERNAME: "SvitloBot", SEND_DAILY_AT: "07:00" };
+var chRun = function(t){ return runCron({ env: chEnv, tg: chTg, now: new Date(now.getTime() + t * 60000), schedule: chSched }); };
+var chPosts = function(){ return chTg.calls.filter(function(c){ return c[0] === "photo" && c[1].chat === "@test"; }); };
+await chRun(0);
+var firstPosts = chPosts().length;
+assert.ok(firstPosts >= 1, "перший пост у канал");
+assert.ok(chPosts()[0][1].caption.indexOf("Неофіційний канал") >= 0);
+assert.ok(chPosts()[0][1].markup.inline_keyboard[0].every(function(b){ return b.url; }), "у каналі лише посилання");
+await chRun(1);
+assert.strictEqual(chPosts().length, firstPosts, "без змін не повторює");
+Object.keys(chSched.fact.data).forEach(function(k){ var g = chSched.fact.data[k]["GPV1.1"]; if(g) Object.keys(g).forEach(function(h){ g[h] = g[h] === "no" ? "yes" : "no"; }); });
+await chRun(2);
+assert.strictEqual(chPosts().length, firstPosts, "зміна чекає, доки встоїться");
+await chRun(14);
+assert.ok(chPosts().length > firstPosts, "зміну опубліковано");
+assert.ok(chPosts()[chPosts().length - 1][1].caption.indexOf("Черги: 1.1") >= 0, chPosts()[chPosts().length - 1][1].caption);
+var before = chPosts().length;
+await handleUpdate({ message: { text: "/kanal", chat: { id: 5, type: "private" }, from: { id: 5 } } }, { env: Object.assign({ ADMIN_CHAT_ID: "5" }, chEnv), tg: chTg, now: now, schedule: chSched });
+assert.ok(chPosts().length > before, "/kanal публікує одразу");
+
 // ---- кнопки внизу чату ----
 Object.keys(T2.BUTTONS).forEach(function(t){ assert.ok(T2.parseCommand(t).cmd, "кнопка без команди: " + t); });
 assert.strictEqual(T2.parseCommand("constructor"), null);
