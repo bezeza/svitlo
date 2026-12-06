@@ -27,8 +27,8 @@ function api(){
     files: files,
     async sendMessage(p){ calls.push(["send", p]); return seq++; },
     async editMessage(p){ calls.push(["edit", p]); return p.message_id; },
-    async sendPhoto(p){ calls.push(["photo", p]); return seq++; },
-    async editPhoto(p){ calls.push(["edit", p]); return p.message_id; },
+    async sendPhoto(p){ calls.push(["photo", p]); if(p.out && p.png) p.out.fileId = "FID" + seq; return seq++; },
+    async editPhoto(p){ calls.push(["edit", p]); if(p.out && p.png) p.out.fileId = "FID" + seq; return p.message_id; },
     async sendDocument(p){ calls.push(["doc", p]); return seq++; },
     async downloadFile(id){ return files[id]; },
     async answerCallback(p){ calls.push(["ack", p]); },
@@ -324,6 +324,28 @@ for(var mi of ["menu:queue", "menu:style", "menu:lead", "menu:quiet", "settings"
   await handleUpdate({ callback_query: { id: "m" + mi, data: mi, from: { id: 1 }, message: { message_id: 1, chat: { id: 5, type: "private" } } } }, ctx);
   assert.ok(tg.calls.some(function(c){ return c[0] === "send" && c[1].markup; }), "кнопка " + mi);
 }
+
+// ---- кеш готових карток ----
+var ckKv = memoryKv(), ckTg = api();
+var ckCtx = { env: { CHATS: ckKv, DEFAULT_QUEUE: "6.2", ADMIN_CHAT_ID: "999", ACCESS_MODE: "open" }, tg: ckTg, now: now, schedule: schedule() };
+var askCard = async function(chatId){
+  await handleUpdate({ message: { text: "/start", chat: { id: chatId, type: "private" }, from: { id: chatId } } }, ckCtx);
+  allCalls = allCalls.concat(ckTg.calls);
+  ckTg.calls.length = 0;
+  await handleUpdate({ message: { text: "/sohodni", chat: { id: chatId, type: "private" }, from: { id: chatId } } }, ckCtx);
+};
+var allCalls = [];
+var cardCalls = function(){ return allCalls.concat(ckTg.calls).filter(function(c){ return c[0] === "photo"; }); };
+await askCard(901);
+assert.ok(cardCalls()[0][1].png && cardCalls()[0][1].png.length > 2000, "перша картка малюється");
+await askCard(902);
+assert.ok(cardCalls()[1][1].fileId && !cardCalls()[1][1].png, "друга така ж картка йде за file_id без малювання");
+assert.ok([...ckKv.dump.keys()].some(function(k){ return k.indexOf("img:") === 0; }), "file_id запамʼятовано");
+var okSend = ckTg.sendPhoto;
+ckTg.sendPhoto = async function(p){ if(p.fileId) throw new Error("wrong file identifier"); return okSend(p); };
+await askCard(903);
+assert.ok(cardCalls()[cardCalls().length - 1][1].png, "після відмови file_id малює заново");
+ckTg.sendPhoto = okSend;
 
 // ---- читання KV на чат за запуск ----
 var rdKv = memoryKv(), rdTg = api(), rdSched = schedule();

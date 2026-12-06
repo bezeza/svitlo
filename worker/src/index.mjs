@@ -106,6 +106,14 @@ export function telegramApi(token, pace){
     },
     async sendPhoto(p){
       await gate();
+      if(p.fileId){
+        var jb = await tgCall(token, "sendPhoto", {
+          chat_id: p.chat, photo: p.fileId, caption: String(p.caption || "").slice(0, 1000), parse_mode: "HTML",
+          disable_notification: !!p.silent, reply_markup: replyMarkup(p)
+        });
+        if(!jb.ok) throw new Error(jb.description || "sendPhoto");
+        return jb.result.message_id;
+      }
       var fd = new FormData();
       fd.append("chat_id", String(p.chat));
       fd.append("caption", String(p.caption || "").slice(0, 1000));
@@ -117,10 +125,21 @@ export function telegramApi(token, pace){
       var r = await fetch("https://api.telegram.org/bot" + token + "/sendPhoto", { method: "POST", body: fd });
       var json = await r.json();
       if(!json.ok) throw new Error(json.description || "sendPhoto");
+      if(p.out && json.result.photo && json.result.photo.length) p.out.fileId = json.result.photo[json.result.photo.length - 1].file_id;
       return json.result.message_id;
     },
     async editPhoto(p){
       await gate();
+      if(p.fileId){
+        var je = await tgCall(token, "editMessageMedia", {
+          chat_id: p.chat, message_id: p.message_id,
+          media: { type: "photo", media: p.fileId, caption: String(p.caption || "").slice(0, 1000), parse_mode: "HTML" },
+          reply_markup: T.keyboard()
+        });
+        if(je.ok) return p.message_id;
+        if((je.description || "").indexOf("not modified") >= 0) return p.message_id;
+        return null;
+      }
       var fd = new FormData();
       fd.append("chat_id", String(p.chat));
       fd.append("message_id", String(p.message_id));
@@ -134,7 +153,10 @@ export function telegramApi(token, pace){
       fd.append("photo", new Blob([p.png], { type: "image/png" }), "svitlo.png");
       var r = await fetch("https://api.telegram.org/bot" + token + "/editMessageMedia", { method: "POST", body: fd });
       var json = await r.json();
-      if(json.ok) return p.message_id;
+      if(json.ok){
+        if(p.out && json.result.photo && json.result.photo.length) p.out.fileId = json.result.photo[json.result.photo.length - 1].file_id;
+        return p.message_id;
+      }
       if((json.description || "").indexOf("not modified") >= 0) return p.message_id;
       return null;
     },
@@ -251,11 +273,11 @@ function cardOpts(kind, date, slots, kp, settings){
   return {
     queue: settings.queue,
     date: T.weekdayName(date) + " " + T.shortDate(date) + "." + String(date).slice(0, 4),
-    time: T.pad(kp.h) + ":" + T.pad(kp.m),
+    time: "", // без годинника й позначки «зараз»: картку можна віддати готовою (кеш), актуальний стан дає кнопка «Зараз»
     slots: slots,
     style: settings.style || "strip",
     theme: settings.theme || "dark",
-    nowFrac: today ? (kp.h * 3600 + kp.m * 60 + kp.s) / 86400 : null
+    nowFrac: null
   };
 }
 async function cardOptsFor(ctx, kind, date, slots, kp, settings){
@@ -271,14 +293,39 @@ async function cardOptsFor(ctx, kind, date, slots, kp, settings){
   }
   return o;
 }
+/** Ключ готової картки: лише те, що змінює вигляд (вигляд, тема, черга, доба, самі графіки). */
+async function cardKey(opts){
+  var raw = JSON.stringify([opts.style, opts.theme, opts.queue, opts.date, opts.slots, opts.all || null]);
+  var buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+  return "img:" + Array.from(new Uint8Array(buf).slice(0, 12)).map(function(b){ return (b < 16 ? "0" : "") + b.toString(16); }).join("");
+}
+/** Надсилає (kind "send") чи міняє (kind "edit") картку. Готову картку Telegram віддає за file_id, без малювання й завантаження;
+ * малюємо лише коли графік або вигляд новий, і запамʼятовуємо file_id. */
+async function deliverCard(ctx, kind, p, opts){
+  var env = ctx.env, key = env.CHATS ? await cardKey(opts) : null;
+  async function go(src){
+    var out = {}, args = Object.assign({}, p, src, { out: out });
+    var r = kind === "edit" ? await ctx.tg.editPhoto(args) : await ctx.tg.sendPhoto(args);
+    return { r: r, out: out };
+  }
+  var fid = key ? await env.CHATS.get(key) : null;
+  if(fid){
+    try {
+      var hit = await go({ fileId: fid });
+      return hit.r;
+    } catch(e){ /* file_id більше не діє: малюємо заново */ }
+  }
+  var res = await go({ png: await renderScheduleCardPng(opts) });
+  if(key && res.out.fileId) await env.CHATS.put(key, res.out.fileId, { expirationTtl: 3 * 86400 });
+  return res.r;
+}
 async function sendDayPhoto(ctx, chatId, settings, kind, date, slots, kp){
   if(!slots){
     await ctx.tg.sendMessage({ chat: chatId, text: T.dayText(kind, date, settings.queue, null, settings.place) });
     return;
   }
-  var png = await renderScheduleCardPng(await cardOptsFor(ctx, kind, date, slots, kp, settings));
   var cap = kind === "tom" ? T.captionTomorrow(settings.queue, settings.place) : T.captionToday(settings.queue, settings.place);
-  await ctx.tg.sendPhoto({ chat: chatId, png: png, caption: T.withSite(cap) });
+  await deliverCard(ctx, "send", { chat: chatId, caption: T.withSite(cap) }, await cardOptsFor(ctx, kind, date, slots, kp, settings));
 }
 async function replyNow(ctx, chatId, settings){
   var json = await scheduleOf(ctx);
@@ -909,13 +956,13 @@ async function syncPhoto(ctx, chatId, settings, kind, date, slots, kp){
   var snap = raw ? JSON.parse(raw) : null;
   var hash = JSON.stringify(slots);
   var nowMs = (ctx.now || new Date()).getTime();
-  var png = async function(){ return renderScheduleCardPng(await cardOptsFor(ctx, kind, date, slots, kp, settings)); };
+  var opts = async function(){ return cardOptsFor(ctx, kind, date, slots, kp, settings); };
   if(!snap){
     var nowMin = kp.h * 60 + kp.m;
     var dailyAt = T.dailyAtMinutes(env.SEND_DAILY_AT || "07:00");
     if(kind === "today" && nowMin < dailyAt) return 0;
     var cap0 = kind === "tom" ? T.captionTomorrow(settings.queue, settings.place) : T.captionToday(settings.queue, settings.place);
-    var id = await ctx.tg.sendPhoto({ chat: chatId, png: await png(), caption: T.withSite(cap0) });
+    var id = await deliverCard(ctx, "send", { chat: chatId, caption: T.withSite(cap0) }, await opts());
     await env.CHATS.put(snapKey, JSON.stringify({ message_id: id, hash: hash, slots: slots }), { expirationTtl: 4 * 86400 });
     settings.messages[kind + ":" + date] = id;
     await saveChat(env, chatId, settings);
@@ -938,9 +985,9 @@ async function syncPhoto(ctx, chatId, settings, kind, date, slots, kp){
   var caption = T.withSite(text);
   var mid = snap.message_id;
   try {
-    var pic = await png();
-    var edited = await ctx.tg.editPhoto({ chat: chatId, message_id: snap.message_id, png: pic, caption: caption });
-    if(edited == null) mid = await ctx.tg.sendPhoto({ chat: chatId, png: pic, caption: caption, silent: true });
+    var cardO = await opts();
+    var edited = await deliverCard(ctx, "edit", { chat: chatId, message_id: snap.message_id, caption: caption }, cardO);
+    if(edited == null) mid = await deliverCard(ctx, "send", { chat: chatId, caption: caption, silent: true }, cardO);
     else mid = edited;
   } catch(e){
     await env.CHATS.put("meta:cron-error", String(e && e.message || e).slice(0, 180));
@@ -1028,16 +1075,16 @@ async function postChannel(ctx, json, kp, force){
       var old = JSON.parse(rec.hash);
       changed = T.QUEUES.filter(function(q){ return JSON.stringify(old[q]) !== JSON.stringify(all[q]); });
     } else if(!force && kind === "today" && nowMin < T.dailyAtMinutes(env.SEND_DAILY_AT || "07:00")) continue;
-    var png = await renderScheduleCardPng({
+    var cardOpts = {
       style: "matrix", theme: env.CHANNEL_THEME || "dark", all: all, queue: "",
       date: T.weekdayName(date) + " " + T.shortDate(date) + "." + date.slice(0, 4), slots: [], nowFrac: null
-    });
+    };
     var links = [{ text: "Відкрити сайт", url: "https://bezeza.github.io/svitlo" }];
     if(env.BOT_USERNAME) links.unshift({ text: "Моя черга в боті", url: "https://t.me/" + env.BOT_USERNAME });
-    await ctx.tg.sendPhoto({
-      chat: channel, png: png, caption: T.channelCaption(kind, date, changed, env.BOT_USERNAME),
+    await deliverCard(ctx, "send", {
+      chat: channel, caption: T.channelCaption(kind, date, changed, env.BOT_USERNAME),
       markup: { inline_keyboard: [links] }, silent: kp.h >= 22 || kp.h < 7
-    });
+    }, cardOpts);
     await env.CHATS.put(key, JSON.stringify({ hash: hash }), { expirationTtl: 4 * 86400 });
     posted++;
   }
