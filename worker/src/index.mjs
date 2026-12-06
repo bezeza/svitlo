@@ -979,11 +979,11 @@ async function debugReport(ctx, chatId){
   });
 }
 function budgeted(ctx, max){
-  var b = { n: 0, max: max, r: 0, w: 0, d: 0, l: 0 };
+  var b = { n: 0, max: max, r: 0, w: 0, d: 0, l: 0, wp: {} };
   var kv = ctx.env.CHATS;
   var wrapped = {
     get: function(k, o){ b.n++; b.r++; return kv.get(k, o); },
-    put: function(k, v, o){ b.n++; b.w++; return kv.put(k, v, o); },
+    put: function(k, v, o){ b.n++; b.w++; var pre = String(k).split(":")[0].slice(0, 12); b.wp[pre] = (b.wp[pre] || 0) + 1; return kv.put(k, v, o); },
     delete: function(k){ b.n++; b.d++; return kv.delete(k); },
     list: function(o){ b.n++; b.l++; return kv.list(o); }
   };
@@ -1057,7 +1057,7 @@ export async function runCron(ctx0){
     var prevMeta = JSON.parse(await env.CHATS.get("meta:cron") || "{}");
     if(prevMeta.usage && prevMeta.usage.day === day) usage = prevMeta.usage;
   } catch(e){}
-  var base = { r: bg.b.r, w: bg.b.w, d: bg.b.d, l: bg.b.l };
+  var base = { r: bg.b.r, w: bg.b.w, d: bg.b.d, l: bg.b.l, wp: Object.assign({}, bg.b.wp) };
   try {
   await ensureOwner(env);
   await drainBroadcast(ctx);
@@ -1136,8 +1136,11 @@ export async function runCron(ctx0){
     r: usage.r + bg.b.r - base.r,
     w: usage.w + bg.b.w - base.w + 1, // +1: цей запис
     d: usage.d + bg.b.d - base.d,
-    l: usage.l + bg.b.l - base.l
+    l: usage.l + bg.b.l - base.l,
+    p: Object.assign({}, usage.p) // записи за типами ключів (chat, snap, pend, hist, ...)
   };
+  Object.keys(bg.b.wp).forEach(function(k){ meta.usage.p[k] = (meta.usage.p[k] || 0) + bg.b.wp[k] - (base.wp[k] || 0); });
+  meta.usage.p.meta = (meta.usage.p.meta || 0) + 1; // підсумковий запис meta:cron нижче
   try { await env.CHATS.put("meta:cron", JSON.stringify(meta)); } catch(e){}
 }
 

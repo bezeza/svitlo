@@ -160,6 +160,8 @@ var us = JSON.parse(cronKv.dump.get("meta:cron")).usage;
 assert.strictEqual(us.day, new Date().toISOString().slice(0, 10));
 assert.ok(us.w >= 4 && us.r > 0, "лічильник KV: " + JSON.stringify(us));
 console.log("KV за 2 запуски:", JSON.stringify(us));
+assert.ok(us.p && us.p.chat > 0 && us.p.meta > 0, "розбивка за типами: " + JSON.stringify(us.p));
+assert.ok(T.debugText({ usage: us }).indexOf("Записи за типами") >= 0);
 assert.ok(T2dbg(us).indexOf("записів " + us.w + " з 1000") >= 0, "debug показує лічильник");
 // запуск без змін робить один запис у KV (підсумковий meta:cron)
 cronCtx.now = new Date(now.getTime() + 12 * 60 * 1000);

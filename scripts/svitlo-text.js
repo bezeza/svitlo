@@ -494,6 +494,8 @@ function debugText(info){
   if(info.usage){
     var u = info.usage;
     lines.push("KV за "+html(u.day)+" (UTC, лише перевірки за розкладом): записів "+u.w+" з 1000, читань "+u.r+" зі 100000"+(u.w >= 800 ? " ⚠️ близько до ліміту" : ""));
+    var parts = Object.keys(u.p || {}).filter(function(k){ return u.p[k] > 0; }).sort(function(a, b){ return u.p[b] - u.p[a]; }).slice(0, 8);
+    if(parts.length) lines.push("Записи за типами: "+parts.map(function(k){ return html(k)+" "+u.p[k]; }).join(", "));
   }
   if(info.error) lines.push("Помилка: "+html(info.error));
   return lines.join("\n");
