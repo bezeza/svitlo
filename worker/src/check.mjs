@@ -325,6 +325,28 @@ for(var mi of ["menu:queue", "menu:style", "menu:lead", "menu:quiet", "settings"
   assert.ok(tg.calls.some(function(c){ return c[0] === "send" && c[1].markup; }), "кнопка " + mi);
 }
 
+// ---- захист від спаму ----
+var abKv = memoryKv(), abTg = api();
+var abCtx = { env: { CHATS: abKv, THROTTLE_SECONDS: "60", NEW_CHATS_PER_DAY: "2", ADMIN_CHAT_ID: "999", ACCESS_MODE: "open" }, tg: abTg, now: now, schedule: schedule() };
+for(var ni = 1; ni <= 3; ni++){
+  await handleUpdate({ message: { text: "/start", chat: { id: 700 + ni, type: "private" }, from: { id: 700 + ni, first_name: "u" + ni } } }, abCtx);
+}
+assert.ok(abKv.dump.has("chat:701") && abKv.dump.has("chat:702"), "перші два нових чати прийняті");
+assert.ok(!abKv.dump.has("chat:703"), "третій новий чат понад ліміт не створено");
+assert.ok(abTg.calls.some(function(c){ return c[0] === "send" && c[1].chat === 703 && c[1].text.indexOf("завтра") >= 0; }), "пояснення про ліміт");
+abTg.calls.length = 0;
+await handleUpdate({ message: { text: "/sohodni", chat: { id: 701, type: "private" }, from: { id: 701 } } }, abCtx);
+var firstCards = abTg.calls.length;
+await handleUpdate({ message: { text: "/sohodni", chat: { id: 701, type: "private" }, from: { id: 701 } } }, abCtx);
+assert.ok(firstCards > 0 && abTg.calls.length === firstCards, "повторна важка дія в межах вікна ігнорується");
+await handleUpdate({ callback_query: { id: "th1", data: "day:today", from: { id: 701 }, message: { message_id: 1, chat: { id: 701, type: "private" } } } }, abCtx);
+assert.ok(abTg.calls.some(function(c){ return c[0] === "ack" && c[1].text && c[1].text.indexOf("Зачекайте") >= 0; }), "кнопка в межах вікна");
+// власник не обмежується
+abTg.calls.length = 0;
+await handleUpdate({ message: { text: "/sohodni", chat: { id: 999, type: "private" }, from: { id: 999 } } }, abCtx);
+await handleUpdate({ message: { text: "/sohodni", chat: { id: 999, type: "private" }, from: { id: 999 } } }, abCtx);
+assert.ok(abTg.calls.length >= 2, "власник без обмеження");
+
 // ---- читання KV на чат за запуск ----
 var rdKv = memoryKv(), rdTg = api(), rdSched = schedule();
 await rdKv.put("chat:5", JSON.stringify({ queue: "6.2", quiet: "23:00-07:00", place: "home", messages: {}, status: "active", approved: true }));
