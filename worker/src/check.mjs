@@ -325,6 +325,18 @@ for(var mi of ["menu:queue", "menu:style", "menu:lead", "menu:quiet", "settings"
   assert.ok(tg.calls.some(function(c){ return c[0] === "send" && c[1].markup; }), "кнопка " + mi);
 }
 
+// ---- читання KV на чат за запуск ----
+var rdKv = memoryKv(), rdTg = api(), rdSched = schedule();
+await rdKv.put("chat:5", JSON.stringify({ queue: "6.2", quiet: "23:00-07:00", place: "home", messages: {}, status: "active", approved: true }));
+var rdCtx = { env: { CHATS: rdKv, SEND_DAILY_AT: "07:00", LEAD_MINUTES: "30" }, tg: rdTg, now: new Date(now.getTime() + 3 * 3600000), schedule: rdSched };
+await runCron(rdCtx);
+await runCron(rdCtx);
+var rd1 = JSON.parse(rdKv.dump.get("meta:cron")).usage.r;
+await runCron(rdCtx);
+var rdPerRun = JSON.parse(rdKv.dump.get("meta:cron")).usage.r - rd1;
+assert.ok(rdPerRun <= 10, "читань за простий запуск з одним чатом: " + rdPerRun);
+console.log("читань за простий запуск (1 чат):", rdPerRun);
+
 // ---- канал ----
 var chKv = memoryKv(), chTg = api(), chSched = schedule();
 var chEnv = { CHATS: chKv, CHANNEL_ID: "@test", BOT_USERNAME: "SvitloBot", SEND_DAILY_AT: "07:00" };

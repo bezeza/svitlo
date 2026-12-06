@@ -1155,10 +1155,14 @@ async function cronChat(ctx, id, json, kp, now, lead, summaryAt, weeklyAt, urgen
   var used = 0;
   if(today){
     var hours = T.hoursOf(today);
-    var hk = "hist:" + id + ":" + kp.date;
-    var prev = await ctx.env.CHATS.get(hk);
+    // історія за день: порівнюємо з відбитком у рядку чату (він уже прочитаний), без окремого читання KV
     var cur = JSON.stringify(hours);
-    if(prev !== cur) await ctx.env.CHATS.put(hk, cur, { expirationTtl: 21 * 86400 });
+    var histMark = kp.date + "|" + T.shortHash(cur);
+    if(settings.histMark !== histMark){
+      await ctx.env.CHATS.put("hist:" + id + ":" + kp.date, cur, { expirationTtl: 21 * 86400 });
+      settings.histMark = histMark;
+      await saveChat(ctx.env, id, settings);
+    }
     if(imageBudget > used) used += await syncPhoto(ctx, id, settings, "today", kp.date, today, kp);
   }
   if(tom && imageBudget > used) used += await syncPhoto(ctx, id, settings, "tom", tomDate, tom, kp);
@@ -1169,9 +1173,9 @@ async function cronChat(ctx, id, json, kp, now, lead, summaryAt, weeklyAt, urgen
       var ev = evs[i];
       var ms = T.eventMs(ev.date, ev.slot, kp, now.getTime());
       var sid = "sent:" + id + ":" + ev.kind + "|" + ev.date + "|" + T.hhmm(ev.slot);
-      if(await seen(ctx.env, sid)) continue;
       var hit = ev.kind === "out" ? T.inWarnWindow(now.getTime(), ms, T.leadOf(settings, lead)) : T.inBackWindow(now.getTime(), ms);
-      if(!hit) continue;
+      if(!hit) continue; // спершу дешева перевірка вікна, і лише потім читання «вже надіслано»
+      if(await seen(ctx.env, sid)) continue;
       var quiet = T.inQuiet(kp, T.quietOf(settings));
       var soon = ev.kind === "out" && (ms - now.getTime()) <= 30 * 60 * 1000;
       var silent = quiet && !(soon && urgentOk);
