@@ -72,6 +72,30 @@ function replyMarkup(p){
   if(p.markup === false) return undefined;
   return T.keyboard();
 }
+/** Захист від спаму важких дій (картки, зміна вигляду): не частіше ніж раз на THROTTLE_SECONDS на користувача. Памʼять воркера, без записів у KV. */
+var lastHeavy = new Map();
+function throttled(ctx, userId){
+  var sec = parseInt((ctx.env && ctx.env.THROTTLE_SECONDS) || "0", 10);
+  if(!sec || userId == null || isOwner(ctx.env, userId, userId)) return false;
+  var now = Date.now(), prev = lastHeavy.get(userId);
+  if(prev && now - prev < sec * 1000) return true;
+  if(lastHeavy.size > 2000) lastHeavy.clear();
+  lastHeavy.set(userId, now);
+  return false;
+}
+/** Ліміт нових чатів за добу (UTC), щоб наплив не з'їв ліміт записів KV. Власник поза лімітом. */
+async function newChatAllowed(ctx){
+  var limit = parseInt((ctx.env && ctx.env.NEW_CHATS_PER_DAY) || "0", 10);
+  if(!limit || !ctx.env.CHATS) return true;
+  var key = "newchats:" + new Date(ctx.now || Date.now()).toISOString().slice(0, 10);
+  var n = parseInt(await ctx.env.CHATS.get(key) || "0", 10) || 0;
+  if(n >= limit){
+    await alertOwner(ctx, "alert:newchats:" + key, 86400, "⚠️ Сьогодні вже " + n + " нових чатів (ліміт " + limit + "). Нових бот поки не приймає до завтра.");
+    return false;
+  }
+  await ctx.env.CHATS.put(key, String(n + 1), { expirationTtl: 2 * 86400 });
+  return true;
+}
 export function telegramApi(token, pace){
   async function gate(){ if(pace) await pace(); }
   return {
@@ -502,6 +526,10 @@ export async function handleUpdate(update, ctx){
   if(update.callback_query){
     var cq = update.callback_query;
     var data = cq.data || "";
+    if(/^(day:|week$|style:|theme:)/.test(data) && throttled(ctx, cq.from && cq.from.id)){
+      await ctx.tg.answerCallback({ id: cq.id, text: "Зачекайте кілька секунд" });
+      return;
+    }
     var cid = cq.message && cq.message.chat && cq.message.chat.id;
     var access = data.match(/^access:(ok|no):(-?\d+)$/);
     if(access){
@@ -605,6 +633,7 @@ export async function handleUpdate(update, ctx){
     await ctx.tg.sendMessage({ chat: chat.id, text: "Команда невідома. Надішліть /start." });
     return;
   }
+  if((parsed.cmd === "today" || parsed.cmd === "tom" || parsed.cmd === "summary" || parsed.cmd === "style" || parsed.cmd === "theme") && throttled(ctx, from.id)) return;
   var setting = parsed.cmd === "queue" || parsed.cmd === "quiet" || parsed.cmd === "place" || parsed.cmd === "style" || parsed.cmd === "theme" || parsed.cmd === "lead" || parsed.cmd === "start" || parsed.cmd === "stop";
   if(setting && !(await isGroupAdmin(ctx, chat, from))){
     await ctx.tg.sendMessage({ chat: chat.id, text: deny() });
@@ -679,7 +708,12 @@ export async function handleUpdate(update, ctx){
     return;
   }
   if(parsed.cmd === "start"){
-    var cur = (await loadChat(ctx.env, chat.id)) || defaults(ctx.env);
+    var prior = await loadChat(ctx.env, chat.id);
+    if(!prior && !isOwner(ctx.env, chat.id, from.id) && !(await newChatAllowed(ctx))){
+      await ctx.tg.sendMessage({ chat: chat.id, text: "Сьогодні бот приймає багато нових користувачів і поки не встигає. Спробуйте, будь ласка, завтра.", markup: false });
+      return;
+    }
+    var cur = prior || defaults(ctx.env);
     cur.type = chat.type;
     cur.title = chat.title || "";
     if(cur.blocked && !isOwner(ctx.env, chat.id, from.id)){
@@ -1142,6 +1176,7 @@ export async function runCron(ctx0){
   Object.keys(bg.b.wp).forEach(function(k){ meta.usage.p[k] = (meta.usage.p[k] || 0) + bg.b.wp[k] - (base.wp[k] || 0); });
   meta.usage.p.meta = (meta.usage.p.meta || 0) + 1; // підсумковий запис meta:cron нижче
   try { await env.CHATS.put("meta:cron", JSON.stringify(meta)); } catch(e){}
+  if(meta.usage && meta.usage.w >= 800) await alertOwner(ctx, "alert:kv:" + day, 86400, "⚠️ Записів у KV за добу вже " + meta.usage.w + " з 1000. Нові налаштування можуть перестати зберігатись.");
 }
 
 async function cronChat(ctx, id, json, kp, now, lead, summaryAt, weeklyAt, urgentOk, imageBudget){
