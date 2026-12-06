@@ -415,7 +415,7 @@ function leadOf(row, fallback){
 }
 function leadPickText(current, saved){
   if(saved) return "✅ <b>Попереджаю за "+current+" хв</b> до відключення.\nЗмінити можна кнопками нижче.";
-  return "⏰ <b>За скільки попереджати?</b>\nПоточно: за "+current+" хв до відключення.";
+  return "⏰ <b>За скільки попереджати?</b>\nЗараз: за "+current+" хв до відключення.";
 }
 function placeText(place, q){
   if(place==="home") return "🏠 Дім · "+queueMark(q);
@@ -432,10 +432,10 @@ function startText(s){
     "/sohodni — графік на сьогодні",
     "/zavtra — графік на завтра",
     "/cherha — обрати чергу кнопками (або /cherha 6.2)",
-    "/vyhlyad — вигляд графіка: смужки, кружок, стовпчики, усі черги",
+    "/vyhlyad — вигляд графіка: смужки, коло, стовпчики, усі черги",
     "/zavchasno — за скільки хвилин попереджати",
     "/tykho — вибрати тихі години кнопками (або /tykho 23-07)",
-    "/pidsumok — підсумок дня і тиждень",
+    "/pidsumok — підсумок дня й тижня",
     "/misce dim — дім, /misce robota — робота",
     "/stop — вимкнути нагадування"
   ].join("\n");
@@ -521,7 +521,7 @@ function queuePickText(current, saved){
 }
 var STYLES = [
   { id:"strip", label:"▬ Смужки" },
-  { id:"ring", label:"◔ Кружок" },
+  { id:"ring", label:"◔ Коло" },
   { id:"bars", label:"▮ Стовпчики" },
   { id:"matrix", label:"▦ Усі черги" }
 ];
