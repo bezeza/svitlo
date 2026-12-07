@@ -55,6 +55,9 @@ sed -e "s/REPLACE_WITH_KV_ID/${ID}/" \
 
 printf '%s' "$TELEGRAM_BOT_TOKEN" | npx --yes wrangler@4 secret put TELEGRAM_BOT_TOKEN
 printf '%s' "$TELEGRAM_CHAT_ID" | npx --yes wrangler@4 secret put ADMIN_CHAT_ID
+if [ -n "${VIBER_TOKEN:-}" ]; then
+  printf '%s' "$VIBER_TOKEN" | npx --yes wrangler@4 secret put VIBER_TOKEN
+fi
 if [ -z "${WEBHOOK_SECRET:-}" ]; then
   WEBHOOK_SECRET=$(openssl rand -hex 32)
 fi
@@ -145,3 +148,8 @@ curl -fsS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setMyCommands" \
   --data-binary @"$CMD" >/dev/null
 rm -f "$CMD"
 echo "Режим доступу: ${MODE}. Власник автодозволений."
+
+# Viber: вебхук і перевірка токена. Йде останнім, щоб помилка тут не заважала Telegram.
+if [ -n "${VIBER_TOKEN:-}" ]; then
+  URL="$URL" node viber-setup.mjs
+fi
