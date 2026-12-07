@@ -8,7 +8,7 @@ function memoryKv(){
   var m = new Map();
   return {
     async get(k){ return m.has(k) ? m.get(k) : null; },
-    async put(k, v){ m.set(k, String(v)); },
+    async put(k, v){ m.set(k, v instanceof Uint8Array ? v : String(v)); },
     async delete(k){ m.delete(k); },
     async list(opts){
       var prefix = (opts && opts.prefix) || "";
@@ -380,6 +380,41 @@ assert.ok(chPosts()[chPosts().length - 1][1].caption.indexOf("Черги: 1.1") 
 var before = chPosts().length;
 await handleUpdate({ message: { text: "/kanal", chat: { id: 5, type: "private" }, from: { id: 5 } } }, { env: Object.assign({ ADMIN_CHAT_ID: "5" }, chEnv), tg: chTg, now: now, schedule: chSched });
 assert.ok(chPosts().length > before, "/kanal публікує одразу");
+
+// ---- Viber ----
+var vbKv = memoryKv(), vbTg = api(), vbCalls = [], vbFail = false;
+var vbViber = async function(method, body){
+  vbCalls.push([method, body]);
+  if(vbFail) return { status: 12, status_message: "tooManyRequests" };
+  return method === "get_account_info" ? { status: 0, members: [{ id: "adm", role: "admin" }, { id: "boss", role: "superadmin" }] } : { status: 0 };
+};
+var vbEnv = { CHATS: vbKv, CHANNEL_ID: "@test", BOT_USERNAME: "SvitloBot", SEND_DAILY_AT: "07:00", WORKER_URL: "https://w.example/", ADMIN_CHAT_ID: "5" };
+var vbRun = function(t){ return runCron({ env: vbEnv, tg: vbTg, viber: vbViber, now: new Date(now.getTime() + t * 60000), schedule: schedule() }); };
+var vbPosts = function(){ return vbCalls.filter(function(c){ return c[0] === "post"; }); };
+var vbTgPosts = function(){ return vbTg.calls.filter(function(c){ return c[0] === "photo" && c[1].chat === "@test"; }).length; };
+vbFail = true;
+await vbRun(0);
+var tgAfterFail = vbTgPosts();
+assert.ok(tgAfterFail >= 1, "збій Viber не заважає Telegram");
+assert.ok(vbTg.calls.some(function(c){ return c[0] === "send" && c[1].text.indexOf("Viber") >= 0; }), "власник дізнається про збій Viber");
+vbFail = false; vbCalls.length = 0;
+await vbRun(1);
+assert.strictEqual(vbTgPosts(), tgAfterFail, "повтор Viber не дублює Telegram");
+assert.ok(vbPosts().length >= 1, "пост у Viber");
+var vp = vbPosts()[0][1];
+assert.strictEqual(vp.from, "boss");
+assert.strictEqual(vp.type, "picture");
+assert.ok(vp.text.length <= 768 && vp.text.indexOf("<") < 0 && vp.text.indexOf("Неофіційний канал") >= 0, vp.text);
+assert.ok(/^https:\/\/w\.example\/img\/\d{4}-\d{2}-\d{2}-[0-9a-f]{8}\.jpeg$/.test(vp.media), vp.media);
+var vbImg = await handleRequest(new Request(vp.media), vbEnv);
+assert.strictEqual(vbImg.headers.get("content-type"), "image/jpeg");
+var vbBytes = new Uint8Array(await vbImg.arrayBuffer());
+assert.ok(vbBytes[0] === 0xff && vbBytes[1] === 0xd8 && vbBytes.length < 1000000, "JPEG до 1 МБ: " + vbBytes.length);
+assert.strictEqual((await handleRequest(new Request("https://w.example/img/2000-01-01-00000000.jpeg"), vbEnv)).status, 404);
+assert.strictEqual((await handleRequest(new Request("https://w.example/viber", { method: "POST", body: "{}" }), vbEnv)).status, 200);
+var vbCount = vbPosts().length;
+await vbRun(2);
+assert.strictEqual(vbPosts().length, vbCount, "без змін Viber не повторює");
 
 // ---- кнопки внизу чату ----
 Object.keys(T2.BUTTONS).forEach(function(t){ assert.ok(T2.parseCommand(t).cmd, "кнопка без команди: " + t); });

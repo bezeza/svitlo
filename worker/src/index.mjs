@@ -1,6 +1,8 @@
 import * as T from "../../scripts/svitlo-text.js";
 import { renderWeekChartPng } from "./chart.mjs";
 import { renderScheduleCardPng } from "./card.mjs";
+import { encodeJpeg } from "./jpeg.mjs";
+import { viberApi, sendViberPicture, shortId } from "./viber.mjs";
 
 function defaults(env){
   return {
@@ -645,13 +647,17 @@ export async function handleUpdate(update, ctx){
       return;
     }
     if(parsed.cmd === "channel"){
-      var answer;
-      if(!ctx.env.CHANNEL_ID) answer = "❗️ Канал не налаштований (CHANNEL_ID).";
-      else try {
-        var sent = await postChannel(ctx, await scheduleOf(ctx), T.kyivParts(ctx.now || new Date()), true);
-        answer = sent ? "🟢 Опубліковано в канал: " + sent : "❗️ Графіка ще немає.";
-      } catch(e){ answer = "❗️ Не вдалося: " + T.html(String(e && e.message || e).slice(0, 180)); }
-      await ctx.tg.sendMessage({ chat: chat.id, text: answer, markup: false });
+      var answers = [];
+      var targets = [];
+      if(ctx.env.CHANNEL_ID) targets.push(["Telegram", postChannel]);
+      if(viberOn(ctx)) targets.push(["Viber", postViber]);
+      for(var ti = 0; ti < targets.length; ti++){
+        try {
+          var sent = await targets[ti][1](ctx, await scheduleOf(ctx), T.kyivParts(ctx.now || new Date()), true);
+          answers.push(sent ? "🟢 " + targets[ti][0] + ": опубліковано " + sent : "❗️ " + targets[ti][0] + ": графіка ще немає.");
+        } catch(e){ answers.push("❗️ " + targets[ti][0] + ": " + T.html(String(e && e.message || e).slice(0, 180))); }
+      }
+      await ctx.tg.sendMessage({ chat: chat.id, text: answers.join("\n") || "❗️ Канали не налаштовані.", markup: false });
       return;
     }
     if(parsed.cmd === "debug"){
@@ -1026,7 +1032,8 @@ function budgeted(ctx, max){
     var f = ctx.tg[k];
     tg[k] = typeof f === "function" ? function(){ b.n++; return f.apply(ctx.tg, arguments); } : f;
   });
-  return { b: b, ctx: Object.assign({}, ctx, { env: Object.assign({}, ctx.env, { CHATS: wrapped }), tg: tg }) };
+  var viber = ctx.viber && function(method, body){ b.n++; return ctx.viber(method, body); };
+  return { b: b, ctx: Object.assign({}, ctx, { env: Object.assign({}, ctx.env, { CHATS: wrapped }), tg: tg, viber: viber }) };
 }
 async function alertOwner(ctx, key, ttl, text){
   var owner = adminId(ctx.env);
@@ -1037,17 +1044,22 @@ async function alertOwner(ctx, key, ttl, text){
     await ctx.tg.sendMessage({ chat: owner, text: text, markup: false });
   } catch(e){}
 }
-/** Пост із графіком усіх черг у канал (CHANNEL_ID): новий графік або зміна. Записи в KV лише при подіях. */
-async function postChannel(ctx, json, kp, force){
-  var env = ctx.env, channel = String(env.CHANNEL_ID || "");
-  if(!channel) return 0;
+/** Пост із графіком усіх черг: новий графік або зміна. Telegram і Viber мають окремі записи в KV, тож збій одного не повторює пости в іншому. */
+function channelCard(env, all, date, encode){
+  return renderScheduleCardPng({
+    style: "matrix", theme: env.CHANNEL_THEME || "dark", all: all, queue: "",
+    date: T.weekdayName(date) + " " + T.shortDate(date) + "." + date.slice(0, 4), slots: [], nowFrac: null, encode: encode
+  });
+}
+async function publishSchedule(ctx, json, kp, force, prefix, send){
+  var env = ctx.env;
   var nowMs = (ctx.now || new Date()).getTime(), nowMin = kp.h * 60 + kp.m, posted = 0;
   var dates = [["today", kp.date], ["tom", T.shiftDate(kp.date, 1)]];
   for(var i = 0; i < dates.length; i++){
     var kind = dates[i][0], date = dates[i][1], all = {};
     T.QUEUES.forEach(function(q){ var d = T.daysForQueue(json, q)[date]; if(d) all[q] = d; });
     if(Object.keys(all).length < T.QUEUES.length) continue; // неповний графік не публікуємо
-    var key = "chan:" + date, hash = JSON.stringify(all);
+    var key = prefix + ":" + date, hash = JSON.stringify(all);
     var raw = await env.CHATS.get(key), rec = raw ? JSON.parse(raw) : null;
     var changed = null;
     if(rec && !force){
@@ -1062,20 +1074,35 @@ async function postChannel(ctx, json, kp, force){
       var old = JSON.parse(rec.hash);
       changed = T.QUEUES.filter(function(q){ return JSON.stringify(old[q]) !== JSON.stringify(all[q]); });
     } else if(!force && kind === "today" && nowMin < T.dailyAtMinutes(env.SEND_DAILY_AT || "07:00")) continue;
-    var png = await renderScheduleCardPng({
-      style: "matrix", theme: env.CHANNEL_THEME || "dark", all: all, queue: "",
-      date: T.weekdayName(date) + " " + T.shortDate(date) + "." + date.slice(0, 4), slots: [], nowFrac: null
-    });
-    var links = [{ text: "Відкрити сайт", url: "https://bezeza.github.io/svitlo" }];
-    if(env.BOT_USERNAME) links.unshift({ text: "Моя черга в боті", url: "https://t.me/" + env.BOT_USERNAME });
-    await ctx.tg.sendPhoto({
-      chat: channel, png: png, caption: T.channelCaption(kind, date, changed, env.BOT_USERNAME),
-      markup: { inline_keyboard: [links] }, silent: kp.h >= 22 || kp.h < 7
-    });
+    await send(kind, date, changed, all);
     await env.CHATS.put(key, JSON.stringify({ hash: hash }), { expirationTtl: 4 * 86400 });
     posted++;
   }
   return posted;
+}
+async function postChannel(ctx, json, kp, force){
+  var env = ctx.env, channel = String(env.CHANNEL_ID || "");
+  if(!channel) return 0;
+  return publishSchedule(ctx, json, kp, force, "chan", async function(kind, date, changed, all){
+    var links = [{ text: "Відкрити сайт", url: "https://bezeza.github.io/svitlo" }];
+    if(env.BOT_USERNAME) links.unshift({ text: "Моя черга в боті", url: "https://t.me/" + env.BOT_USERNAME });
+    await ctx.tg.sendPhoto({
+      chat: channel, png: await channelCard(env, all, date), caption: T.channelCaption(kind, date, changed, env.BOT_USERNAME),
+      markup: { inline_keyboard: [links] }, silent: kp.h >= 22 || kp.h < 7
+    });
+  });
+}
+function viberOn(ctx){ return !!(ctx.viber && ctx.env.WORKER_URL); }
+async function postViber(ctx, json, kp, force){
+  var env = ctx.env;
+  if(!viberOn(ctx)) return 0;
+  return publishSchedule(ctx, json, kp, force, "vchan", async function(kind, date, changed, all){
+    var jpeg = await channelCard(env, all, date, encodeJpeg);
+    // Viber забирає картинку за посиланням, тому вона тиждень лежить у KV
+    var name = date + "-" + await shortId(jpeg) + ".jpeg";
+    await env.CHATS.put("vimg:" + name, jpeg, { expirationTtl: 7 * 86400 });
+    await sendViberPicture(ctx.viber, String(env.WORKER_URL).replace(/\/$/, "") + "/img/" + name, T.viberCaption(kind, date, changed, env.BOT_USERNAME));
+  });
 }
 export async function runCron(ctx0){
   var max = parseInt((ctx0.env && ctx0.env.SUBREQ_BUDGET) || "38", 10) || 38;
@@ -1156,6 +1183,9 @@ export async function runCron(ctx0){
     meta.hash = T.shortHash(JSON.stringify(odays[kp.date]||[])+"|"+JSON.stringify(odays[T.shiftDate(kp.date,1)]||[]));
     meta.queue = ownerRow.queue;
   }
+  // Viber наприкінці: кодування JPEG найважче для процесора, тож нагадування вже мають бути надіслані
+  try { await postViber(ctx, json, kp, false); }
+  catch(e){ await alertOwner(ctx, "alert:viber", 6 * 3600, "⚠️ Не вдалося опублікувати графік у Viber: " + T.html(String(e && e.message || e).slice(0, 180))); }
   meta.phase = "ok";
   meta.requests = bg.b.n;
   if(skipped) meta.skipped = skipped;
@@ -1262,7 +1292,15 @@ export async function handleRequest(req, env, deps){
   if(req.method === "GET" && (url.pathname === "/" || url.pathname === "/health")){
     return new Response("ok");
   }
+  var img = req.method === "GET" && url.pathname.match(/^\/img\/(\d{4}-\d{2}-\d{2}-[0-9a-f]{8}\.jpeg)$/);
+  if(img){
+    var data = env.CHATS && await env.CHATS.get("vimg:" + img[1], { type: "arrayBuffer" });
+    if(!data) return new Response("not found", { status: 404 });
+    return new Response(data, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=604800" } });
+  }
   if(req.method !== "POST") return new Response("method", { status: 405 });
+  // Viber вимагає вебхук, щоб дозволити пости; події нам не потрібні, тіло не читаємо
+  if(url.pathname === "/viber") return new Response("ok");
   var secret = env.WEBHOOK_SECRET || "";
   if(!secret || req.headers.get("X-Telegram-Bot-Api-Secret-Token") !== secret){
     return new Response("unauthorized", { status: 401 });
@@ -1273,6 +1311,7 @@ export async function handleRequest(req, env, deps){
   var ctx = {
     env: env,
     tg: (deps && deps.tg) || telegramApi(env.TELEGRAM_BOT_TOKEN || "", createPacer(20)),
+    viber: (deps && deps.viber) || viberApi(env.VIBER_TOKEN),
     now: deps && deps.now,
     schedule: deps && deps.schedule
   };
@@ -1283,7 +1322,7 @@ export async function handleRequest(req, env, deps){
 export default {
   fetch: function(req, env){ return handleRequest(req, env); },
   scheduled: function(event, env, ctx){
-    var run = runCron({ env: env, tg: telegramApi(env.TELEGRAM_BOT_TOKEN || "", createPacer(20)) });
+    var run = runCron({ env: env, tg: telegramApi(env.TELEGRAM_BOT_TOKEN || "", createPacer(20)), viber: viberApi(env.VIBER_TOKEN) });
     if(ctx && ctx.waitUntil) ctx.waitUntil(run);
     return run;
   }

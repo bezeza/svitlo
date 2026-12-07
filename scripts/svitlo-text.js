@@ -581,6 +581,17 @@ function channelCaption(kind, iso, changed, bot){
   lines.push("Неофіційний канал. Дані з poe.pl.ua.");
   return lines.join("\n");
 }
+/** Підпис у Viber: без HTML, посилання повними адресами (кнопок там немає). */
+function viberCaption(kind, iso, changed, bot){
+  var when = (kind === "tom" ? "на завтра" : "на сьогодні") + ", " + weekdayName(iso) + " " + shortDate(iso);
+  var lines = [changed && changed.length
+    ? "⚡️ Графік " + when + " змінився\nЧерги: " + changed.join(", ")
+    : "📅 Графік відключень " + when];
+  lines.push("Сайт: https://bezeza.github.io/svitlo/");
+  if(bot) lines.push("Своя черга й нагадування в Telegram: https://t.me/" + bot);
+  lines.push("Неофіційний канал. Дані з poe.pl.ua.");
+  return lines.join("\n");
+}
 function bottomText(){ return "👇 Кнопки внизу екрана: графік, вигляд і налаштування в один дотик."; }
 function keyboard(){
   return {
@@ -711,7 +722,7 @@ module.exports = {
   accessAskText: accessAskText, accessOwnerText: accessOwnerText, usersText: usersText, broadcastText: broadcastText,
   shortHash: shortHash, debugText: debugText,
   captionToday: captionToday, captionTomorrow: captionTomorrow, captionWeek: captionWeek, captionTest: captionTest,
-  keyboard: keyboard, oneTheme: oneTheme, channelCaption: channelCaption, bottomKeyboard: bottomKeyboard, bottomText: bottomText, BUTTONS: BUTTONS, settingsKeyboard: settingsKeyboard, settingsText: settingsText, menuCommands: menuCommands, MENU: MENU, COMMANDS: COMMANDS, queueKeyboard: queueKeyboard, queuePickText: queuePickText, leadKeyboard: leadKeyboard, leadOf: leadOf, leadPickText: leadPickText, quietKeyboard: quietKeyboard, quietFromCallback: quietFromCallback, quietOf: quietOf, quietPickText: quietPickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
+  keyboard: keyboard, oneTheme: oneTheme, channelCaption: channelCaption, viberCaption: viberCaption, bottomKeyboard: bottomKeyboard, bottomText: bottomText, BUTTONS: BUTTONS, settingsKeyboard: settingsKeyboard, settingsText: settingsText, menuCommands: menuCommands, MENU: MENU, COMMANDS: COMMANDS, queueKeyboard: queueKeyboard, queuePickText: queuePickText, leadKeyboard: leadKeyboard, leadOf: leadOf, leadPickText: leadPickText, quietKeyboard: quietKeyboard, quietFromCallback: quietFromCallback, quietOf: quietOf, quietPickText: quietPickText, STYLES: STYLES, oneStyle: oneStyle, styleKeyboard: styleKeyboard, stylePickText: stylePickText, inQuiet: inQuiet, inClockWindow: inClockWindow,
   parseQuietSpec: parseQuietSpec, parsePlace: parsePlace, parseCommand: parseCommand, mentionedOther: mentionedOther,
   changeAffectsSoon: changeAffectsSoon, weekdayKyiv: weekdayKyiv, weekDays: weekDays, weekdayName: weekdayName, stateEmoji: stateEmoji
 };

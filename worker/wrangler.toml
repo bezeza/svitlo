@@ -23,6 +23,8 @@ BOT_USERNAME = ""
 IMAGE_BATCH = "2"
 # Канал для постів із графіком (бот має бути адміністратором). Порожньо — вимкнено.
 CHANNEL_ID = "@poltaobl"
+# Адреса воркера: Viber забирає з неї картинки. Пости у Viber вмикає секрет VIBER_TOKEN.
+WORKER_URL = "https://svitlo.bezeza-svitlo.workers.dev"
 # Захист від спаму: важкі дії не частіше ніж раз на N секунд на користувача; нових чатів за добу
 THROTTLE_SECONDS = "5"
 NEW_CHATS_PER_DAY = "30"

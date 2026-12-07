@@ -370,5 +370,5 @@ async function renderMatrix(opts){
     cv.fill(lx + 4, legendY - 3, 4, 28, MARK);
     drawText(cv, "зараз", lx + 20, legendY + 1, 5, SOFT);
   }
-  return encodePng(cv);
+  return (opts.encode || encodePng)(cv);
 }
