@@ -2,6 +2,13 @@
 
 Графік відключень за чергами. Сторінка працює в браузері без збірки.
 
+- 🌐 Сайт: https://bezeza.github.io/svitlo/
+- 📢 Telegram-канал: https://t.me/poltaobl
+- 🔔 Telegram-бот із нагадуваннями для своєї черги: https://t.me/bezeza_ohliad_bot
+- 💬 [Viber-канал](https://invite.viber.com/?g2=AQBMZVt33lVogleUA9prNJKaWLBBlX2e5veT6OjLgnaohTIYpxoxVHsHRn0TXpMw)
+
+Проєкт неофіційний, не повʼязаний з обленерго.
+
 ## Нагадування в Telegram
 
 Два способи доставки, один набір текстів (HTML):
