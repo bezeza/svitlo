@@ -25,7 +25,7 @@ umask 077; printf '%s\n' "$TOKEN" > /etc/svitlo.token
 echo "4/5 Завантажую скрипт…"
 curl -fsS "$REPO_RAW" -o /root/svitlo-poe.sh && chmod +x /root/svitlo-poe.sh || { echo "❌ Не вдалося завантажити скрипт"; exit 1; }
 echo "   Пробний запуск:"; /root/svitlo-poe.sh
-echo "5/5 Ставлю розклад кожні 10 хвилин…"
-( crontab -l 2>/dev/null | grep -v svitlo-poe; echo '*/10 * * * * /root/svitlo-poe.sh >/tmp/svitlo-poe.log 2>&1' ) | crontab -
+echo "5/5 Ставлю розклад кожні 5 хвилин…"
+( crontab -l 2>/dev/null | grep -v svitlo-poe; echo '*/5 * * * * /root/svitlo-poe.sh >/tmp/svitlo-poe.log 2>&1' ) | crontab -
 /etc/init.d/cron enable; /etc/init.d/cron start
 echo "✅ Готово. Журнал: /tmp/svitlo-poe.log"
