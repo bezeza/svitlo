@@ -98,6 +98,42 @@ public class ScheduleTest {
     }
 
     @Test
+    public void maybeOnBothSidesIsNotLost() throws Exception {
+        Schedule.Outage o = day(DAY, 10, "second", 11, "msecond", 12, "mfirst").outages(0).get(0);
+        assertEquals("можуть вимкнути", day(DAY, 5, "maybe").outages(0).get(0).note());
+        assertEquals("можливо до 11:30", o.note());
+        Schedule.Outage both = day(DAY, 10, "yes_msecond", 11, "no", 12, "mfirst").outages(0).get(0);
+        assertEquals("можливо 09:30–11:30", both.note());
+    }
+
+    /** Шість відключень: о 0, 4, 8, 12, 16 і 20 годині. */
+    private static List<Schedule.Outage> six() throws Exception {
+        return day(DAY, 1, "no", 5, "no", 9, "no", 13, "no", 17, "no", 21, "no").outages(0);
+    }
+
+    @Test
+    public void everythingShownWhenItFits() throws Exception {
+        Schedule.Shown shown = Schedule.fitRows(six(), 6, 26);
+        assertEquals(6, shown.rows.size());
+        assertTrue(shown.later.isEmpty());
+    }
+
+    @Test
+    public void pastOutagesAreHiddenFirst() throws Exception {
+        Schedule.Shown shown = Schedule.fitRows(six(), 3, 26); // 13:00, три вже минули або тривають
+        assertEquals("12:00", Schedule.time(shown.rows.get(0).from));
+        assertEquals(3, shown.rows.size());
+        assertTrue(shown.later.isEmpty());
+    }
+
+    @Test
+    public void farOutagesCollapseIntoOneLine() throws Exception {
+        Schedule.Shown shown = Schedule.fitRows(six(), 3, -1);
+        assertEquals(2, shown.rows.size());
+        assertEquals(4, shown.later.size());
+    }
+
+    @Test
     public void ownSourceWinsWhileFresh() {
         long now = 100 * 3600_000L, hour = 3600_000L;
         assertEquals(0, Store.pick(new long[]{now - 2 * hour, now}, now));

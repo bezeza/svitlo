@@ -10,6 +10,7 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Малює весь віджет картинкою: так вигляд однаковий на всіх лаунчерах. Одиниці — dp. */
@@ -99,7 +100,7 @@ final class Painter {
         fit(till, 14, w - pad * 2 - used - 28, true);
         text(till, w - pad, top + 16, p.getTextSize(), stale ? t.maybe : t.accent, true, Paint.Align.RIGHT);
         bar(s, 0, now, pad, top + 28, w - pad * 2, 16);
-        String times = times(s, 0);
+        String times = times(s, Schedule.slotOf(now));
         fit(times, 13, w - pad * 2, true);
         text(times, w / 2, top + 76, p.getTextSize(), t.soft, true, Paint.Align.CENTER);
     }
@@ -112,12 +113,21 @@ final class Painter {
         boolean big = h >= 260;
 
         float head = 48;
-        float day = 38 + rowsHeight(today);
-        float next = big ? 26 + (known ? 38 + rowsHeight(tomorrow) : 4) : 0;
         float foot = 16;
-        float total = head + day + next + foot;
-        // якщо не вміщується, зменшуємо все разом, а не обрізаємо години
         float room = h - 20;
+        boolean tomorrowRows = big && known;
+        // скільки рядків влізає майже без зменшення шрифту
+        float fixed = head + 40 + foot + (big ? 26 : 0) + (tomorrowRows ? 40 : 4);
+        int max = (int) ((room / 0.9f - fixed) / (ROW_H + ROW_GAP));
+        int forTomorrow = tomorrowRows ? Math.max(2, Math.min(tomorrow.size(), max / 2)) : 0;
+        int nowSlot = Schedule.slotOf(now);
+        Schedule.Shown first = Schedule.fitRows(today, max - forTomorrow, nowSlot);
+        Schedule.Shown second = Schedule.fitRows(tomorrow, forTomorrow, -1);
+
+        float day = 38 + rowsHeight(first);
+        float next = big ? 26 + (known ? 38 + rowsHeight(second) : 4) : 0;
+        float total = head + day + next + foot;
+        // якщо все одно не вміщується, зменшуємо все разом, а не обрізаємо години
         cv.save();
         if (total > room) {
             float k = room / total;
@@ -144,13 +154,13 @@ final class Painter {
 
         float y = head;
         bar(s, 0, now, pad, y, inner, 18);
-        rows(today, s.known(0), pad, y + 37, inner, Schedule.slotOf(now));
+        rows(first, s.known(0), pad, y + 37, inner, nowSlot);
         y += day;
         if (big) {
             text(known ? "Завтра" : "Завтра: графіка ще нема", pad, y + 17, 13, t.accent, true, Paint.Align.LEFT);
             if (known) {
                 bar(s, 48, null, pad, y + 24, inner, 18);
-                rows(tomorrow, allTomorrow, pad, y + 61, inner, -1);
+                rows(second, allTomorrow, pad, y + 61, inner, -1);
             }
             y += next;
         }
@@ -189,9 +199,16 @@ final class Painter {
         p.setShader(new LinearGradient(0, y, 0, y + height, 0x40FFFFFF, 0x1A000000, Shader.TileMode.CLAMP));
         cv.drawRect(x, y, x + width, y + height, p);
         p.setShader(null);
-        p.setColor(0x33000000);
-        for (int hour = 2; hour < 24; hour += 2) cv.drawRect(x + hour * 2 * cell - 0.5f, y, x + hour * 2 * cell + 0.5f, y + height, p);
+        for (int hour = 1; hour < 24; hour++) {
+            p.setColor(hour % 2 == 0 ? 0x44000000 : 0x2E000000);
+            cv.drawRect(x + hour * 2 * cell - 0.5f, y, x + hour * 2 * cell + 0.5f, y + height, p);
+        }
         cv.restore();
+        // непарні години без цифр позначаємо рискою
+        p.setColor(t.faint);
+        for (int hour = 1; hour < 24; hour += 2) {
+            cv.drawRect(x + hour * 2 * cell - 0.5f, y + height + 3, x + hour * 2 * cell + 0.5f, y + height + 8, p);
+        }
 
         if (now != null) {
             float at = x + (now.getHour() * 60 + now.getMinute()) / 1440f * width;
@@ -208,12 +225,14 @@ final class Painter {
 
     private static final float ROW_H = 23, ROW_GAP = 4;
 
-    private static float rowsHeight(List<Schedule.Outage> list) {
-        return Math.max(1, list.size()) * (ROW_H + ROW_GAP) + 2;
+    private static float rowsHeight(Schedule.Shown shown) {
+        int count = shown.rows.size() + (shown.later.isEmpty() ? 0 : 1);
+        return Math.max(1, count) * (ROW_H + ROW_GAP) + 2;
     }
 
     /** Кожне відключення окремим рядком: з котрої до котрої і скільки триває. now — поточна півгодина або -1. */
-    private void rows(List<Schedule.Outage> list, boolean known, float x, float y, float width, int now) {
+    private void rows(Schedule.Shown shown, boolean known, float x, float y, float width, int now) {
+        List<Schedule.Outage> list = shown.rows;
         if (list.isEmpty()) {
             text(nothing(known), x + width / 2, y + 17, 13, t.soft, true, Paint.Align.CENTER);
             return;
@@ -240,32 +259,44 @@ final class Painter {
             String range = o.sure() ? range(o.offFrom, o.offTo) : range(o.from, o.to);
             text(range, x + 19, top + 16.5f, 14.5f, past ? t.faint : t.text, true, Paint.Align.LEFT);
             float used = 19 + p.measureText(range) + 10;
-            String note = note(o);
+            String note = o.note();
             fit(note, 12, width - used - 8, false);
             text(note, x + width - 9, top + 16, p.getTextSize(), past ? t.faint : t.soft, false, Paint.Align.RIGHT);
         }
+        if (!shown.later.isEmpty()) {
+            float top = y + list.size() * (ROW_H + ROW_GAP);
+            p.setColor(t.chip);
+            cv.drawRoundRect(new RectF(x, top, x + width, top + ROW_H), 8, 8, p);
+            String more = "ще: " + join(shown.later, ",  ");
+            fit(more, 13.5f, width - 18, true);
+            text(more, x + width / 2, top + 16, p.getTextSize(), t.soft, true, Paint.Align.CENTER);
+        }
     }
 
-    private static String note(Schedule.Outage o) {
-        if (!o.sure()) return "можуть вимкнути";
-        if (o.to > o.offTo) return "можливо до " + Schedule.time(o.to);
-        if (o.from < o.offFrom) return "можливо з " + Schedule.time(o.from);
-        return Schedule.length(o.offTo - o.offFrom);
+    private static String join(List<Schedule.Outage> list, String between) {
+        StringBuilder b = new StringBuilder();
+        for (Schedule.Outage o : list) {
+            if (b.length() > 0) b.append(between);
+            b.append(Schedule.time(o.sure() ? o.offFrom : o.from)).append("–")
+                .append(Schedule.time(o.sure() ? o.offTo : o.to));
+        }
+        return b.toString();
     }
 
     private static String range(int from, int to) {
         return "з " + Schedule.time(from) + " до " + Schedule.time(to);
     }
 
-    /** Лише справжні відключення одним рядком, для вузької смужки. */
-    private String times(Schedule s, int start) {
-        StringBuilder b = new StringBuilder();
-        for (Schedule.Outage o : s.outages(start)) {
-            if (!o.sure()) continue;
-            if (b.length() > 0) b.append("   ");
-            b.append(Schedule.time(o.offFrom)).append("–").append(Schedule.time(o.offTo));
+    /** Справжні відключення сьогодні одним рядком, для вузької смужки. Якщо їх понад три, минулі не показуємо. */
+    private String times(Schedule s, int now) {
+        List<Schedule.Outage> sure = new ArrayList<>();
+        for (Schedule.Outage o : s.outages(0)) {
+            if (o.sure()) sure.add(o);
         }
-        return b.length() == 0 ? nothing(s.known(start)) : "Нема: " + b;
+        if (sure.isEmpty()) return nothing(s.known(0));
+        while (sure.size() > 3 && sure.get(0).offTo <= now) sure.remove(0);
+        String more = sure.size() > 3 ? "  +" + (sure.size() - 3) : "";
+        return "Нема: " + join(sure.subList(0, Math.min(3, sure.size())), "   ") + more;
     }
 
     private static String nothing(boolean known) {

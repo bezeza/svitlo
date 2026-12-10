@@ -68,6 +68,16 @@ final class Schedule {
         boolean sure() {
             return offTo > offFrom;
         }
+
+        /** Підпис праворуч у рядку: де ще «можливо», а коли такого нема — скільки триває. */
+        String note() {
+            if (!sure()) return "можуть вимкнути";
+            boolean before = from < offFrom, after = to > offTo;
+            if (before && after) return "можливо " + time(from) + "–" + time(to);
+            if (after) return "можливо до " + time(to);
+            if (before) return "можливо з " + time(from);
+            return length(offTo - offFrom);
+        }
     }
 
     /** Відключення в добі, що починається з start (0 — сьогодні, 48 — завтра). */
@@ -99,6 +109,29 @@ final class Schedule {
             if (slots[i] == NONE) return false;
         }
         return true;
+    }
+
+    /** Які відключення показати рядками, а які лише перелічити одним рядком нижче. */
+    static final class Shown {
+        final List<Outage> rows, later;
+
+        Shown(List<Outage> rows, List<Outage> later) {
+            this.rows = rows;
+            this.later = later;
+        }
+    }
+
+    /**
+     * Вкладає список у max рядків (не менше двох): спершу ховає ті, що вже минули,
+     * потім найдальші згортає в останній рядок. now — поточна півгодина або -1.
+     */
+    static Shown fitRows(List<Outage> all, int max, int now) {
+        max = Math.max(2, max);
+        int start = 0;
+        while (all.size() - start > max && now >= 0 && all.get(start).to <= now) start++;
+        List<Outage> rest = all.subList(start, all.size());
+        if (rest.size() <= max) return new Shown(rest, new ArrayList<>());
+        return new Shown(rest.subList(0, max - 1), rest.subList(max - 1, rest.size()));
     }
 
     private static boolean dark(int state) {
