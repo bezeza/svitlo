@@ -53,17 +53,53 @@ final class Schedule {
         }
     }
 
-    /** Проміжки без світла в добі, що починається з from: {початок, кінець, OFF або MAYBE}, у півгодинах доби. */
-    List<int[]> outages(int from) {
-        List<int[]> out = new ArrayList<>();
+    /** Одне відключення разом із «можливо» навколо нього. Час у півгодинах доби. */
+    static final class Outage {
+        final int from, to;       // увесь проміжок, коли світла може не бути
+        final int offFrom, offTo; // коли його точно нема; однакові, якщо весь проміжок лише «можливо»
+
+        Outage(int from, int to, int offFrom, int offTo) {
+            this.from = from;
+            this.to = to;
+            this.offFrom = offFrom;
+            this.offTo = offTo;
+        }
+
+        boolean sure() {
+            return offTo > offFrom;
+        }
+    }
+
+    /** Відключення в добі, що починається з start (0 — сьогодні, 48 — завтра). */
+    List<Outage> outages(int start) {
+        List<Outage> out = new ArrayList<>();
         int i = 0;
         while (i < 48) {
-            int state = slots[from + i], j = i + 1;
-            while (j < 48 && slots[from + j] == state) j++;
-            if (state == OFF || state == MAYBE) out.add(new int[]{i, j, state});
+            if (!dark(slots[start + i])) {
+                i++;
+                continue;
+            }
+            int j = i, offFrom = -1, offTo = -1;
+            while (j < 48 && dark(slots[start + j])) {
+                if (slots[start + j] == OFF) {
+                    if (offFrom < 0) offFrom = j;
+                    offTo = j + 1;
+                }
+                j++;
+            }
+            out.add(new Outage(i, j, offFrom < 0 ? i : offFrom, offFrom < 0 ? i : offTo));
             i = j;
         }
         return out;
+    }
+
+    private static boolean dark(int state) {
+        return state == OFF || state == MAYBE;
+    }
+
+    /** «3 год 30 хв» для кількості півгодин. */
+    static String length(int slots) {
+        return duration(slots * 30);
     }
 
     /** Півгодина доби як «09:30»; кінець доби — «24:00». */

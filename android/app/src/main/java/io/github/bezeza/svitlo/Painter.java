@@ -93,13 +93,13 @@ final class Painter {
 
     private void full(Schedule s, ZonedDateTime now, String queue, String updated) {
         float pad = 18, inner = w - pad * 2;
-        List<int[]> today = s.outages(0), tomorrow = s.outages(48);
+        List<Schedule.Outage> today = s.outages(0), tomorrow = s.outages(48);
         boolean known = s.slots[48] != Schedule.NONE;
         boolean big = h >= 260;
 
         float head = 48;
-        float day = 40 + chipsHeight(today, inner);
-        float next = big ? 26 + (known ? 40 + chipsHeight(tomorrow, inner) : 4) : 0;
+        float day = 38 + rowsHeight(today);
+        float next = big ? 26 + (known ? 38 + rowsHeight(tomorrow) : 4) : 0;
         float foot = 16;
         float total = head + day + next + foot;
         // якщо не вміщується, зменшуємо все разом, а не обрізаємо години
@@ -130,13 +130,13 @@ final class Painter {
 
         float y = head;
         bar(s, 0, now, pad, y, inner, 18);
-        chips(today, pad, y + 40, inner, now.getHour() * 2 + now.getMinute() / 30);
+        rows(today, pad, y + 37, inner, Schedule.slotOf(now));
         y += day;
         if (big) {
             text(known ? "Завтра" : "Завтра: графіка ще нема", pad, y + 17, 13, t.accent, true, Paint.Align.LEFT);
             if (known) {
                 bar(s, 48, null, pad, y + 24, inner, 18);
-                chips(tomorrow, pad, y + 64, inner, -1);
+                rows(tomorrow, pad, y + 61, inner, -1);
             }
             y += next;
         }
@@ -175,7 +175,7 @@ final class Painter {
         cv.drawRect(x, y, x + width, y + height, p);
         p.setShader(null);
         p.setColor(0x33000000);
-        for (int hour = 3; hour < 24; hour += 3) cv.drawRect(x + hour * 2 * cell - 0.5f, y, x + hour * 2 * cell + 0.5f, y + height, p);
+        for (int hour = 2; hour < 24; hour += 2) cv.drawRect(x + hour * 2 * cell - 0.5f, y, x + hour * 2 * cell + 0.5f, y + height, p);
         cv.restore();
 
         if (now != null) {
@@ -185,38 +185,30 @@ final class Painter {
             p.setColor(t.accent);
             cv.drawRoundRect(new RectF(at - 1.5f, y - 3, at + 1.5f, y + height + 3), 1.5f, 1.5f, p);
         }
-        for (int hour = 0; hour <= 24; hour += 3) {
+        for (int hour = 0; hour <= 24; hour += 2) {
             Paint.Align align = hour == 0 ? Paint.Align.LEFT : hour == 24 ? Paint.Align.RIGHT : Paint.Align.CENTER;
-            text(String.valueOf(hour), x + hour * 2 * cell, y + height + 13, 10, t.faint, false, align);
+            text(String.valueOf(hour), x + hour * 2 * cell, y + height + 13, 10, t.soft, false, align);
         }
     }
 
-    private static final float CHIP_H = 22, CHIP_GAP = 5;
+    private static final float ROW_H = 23, ROW_GAP = 4;
 
-    private static int columns(float width) {
-        return width >= 270 ? 3 : 2;
+    private static float rowsHeight(List<Schedule.Outage> list) {
+        return Math.max(1, list.size()) * (ROW_H + ROW_GAP) + 2;
     }
 
-    private static float chipsHeight(List<int[]> list, float width) {
-        int rows = Math.max(1, (list.size() + columns(width) - 1) / columns(width));
-        return rows * (CHIP_H + CHIP_GAP) + 4;
-    }
-
-    /** Точні години відключень плитками; минулі бліді. now — поточна півгодина або -1. */
-    private void chips(List<int[]> list, float x, float y, float width, int now) {
+    /** Кожне відключення окремим рядком: з котрої до котрої і скільки триває. now — поточна півгодина або -1. */
+    private void rows(List<Schedule.Outage> list, float x, float y, float width, int now) {
         if (list.isEmpty()) {
             text("Відключень не заплановано", x + width / 2, y + 17, 13, t.soft, true, Paint.Align.CENTER);
             return;
         }
-        int cols = columns(width);
-        float cw = (width - CHIP_GAP * (cols - 1)) / cols;
         for (int i = 0; i < list.size(); i++) {
-            int[] o = list.get(i);
-            float left = x + (i % cols) * (cw + CHIP_GAP);
-            float top = y + (i / cols) * (CHIP_H + CHIP_GAP);
-            boolean past = now >= 0 && o[1] <= now;
-            boolean current = now >= o[0] && now < o[1];
-            RectF r = new RectF(left, top, left + cw, top + CHIP_H);
+            Schedule.Outage o = list.get(i);
+            float top = y + i * (ROW_H + ROW_GAP);
+            boolean past = now >= 0 && o.to <= now;
+            boolean current = now >= o.from && now < o.to;
+            RectF r = new RectF(x, top, x + width, top + ROW_H);
             p.setColor(t.chip);
             cv.drawRoundRect(r, 8, 8, p);
             if (current) {
@@ -226,28 +218,39 @@ final class Painter {
                 cv.drawRoundRect(r, 8, 8, p);
                 p.setStyle(Paint.Style.FILL);
             }
-            int mark = o[2] == Schedule.OFF ? t.off : t.maybe;
+            int mark = o.sure() ? t.off : t.maybe;
             p.setColor(past ? mark & 0x00FFFFFF | 0x66000000 : mark);
-            cv.drawRoundRect(new RectF(left + 6, top + 6, left + 9.5f, top + CHIP_H - 6), 2, 2, p);
-            String label = range(o);
-            fit(label, 12.5f, cw - 18, true);
-            text(label, left + cw / 2 + 4, top + 15.5f, p.getTextSize(), past ? t.faint : t.text, true, Paint.Align.CENTER);
+            cv.drawRoundRect(new RectF(x + 7, top + 6, x + 11, top + ROW_H - 6), 2, 2, p);
+
+            String range = o.sure() ? range(o.offFrom, o.offTo) : range(o.from, o.to);
+            text(range, x + 19, top + 16.5f, 14.5f, past ? t.faint : t.text, true, Paint.Align.LEFT);
+            float used = 19 + p.measureText(range) + 10;
+            String note = note(o);
+            fit(note, 12, width - used - 8, false);
+            text(note, x + width - 9, top + 16, p.getTextSize(), past ? t.faint : t.soft, false, Paint.Align.RIGHT);
         }
     }
 
-    private static String range(int[] o) {
-        return Schedule.time(o[0]) + "–" + Schedule.time(o[1]);
+    private static String note(Schedule.Outage o) {
+        if (!o.sure()) return "можуть вимкнути";
+        if (o.to > o.offTo) return "можливо до " + Schedule.time(o.to);
+        if (o.from < o.offFrom) return "можливо з " + Schedule.time(o.from);
+        return Schedule.length(o.offTo - o.offFrom);
+    }
+
+    private static String range(int from, int to) {
+        return "з " + Schedule.time(from) + " до " + Schedule.time(to);
     }
 
     /** Лише справжні відключення одним рядком, для вузької смужки. */
-    private String times(Schedule s, int from) {
+    private String times(Schedule s, int start) {
         StringBuilder b = new StringBuilder();
-        for (int[] o : s.outages(from)) {
-            if (o[2] != Schedule.OFF) continue;
+        for (Schedule.Outage o : s.outages(start)) {
+            if (!o.sure()) continue;
             if (b.length() > 0) b.append("   ");
-            b.append(range(o));
+            b.append(Schedule.time(o.offFrom)).append("–").append(Schedule.time(o.offTo));
         }
-        return b.length() == 0 ? "Відключень не заплановано" : b.toString();
+        return b.length() == 0 ? "Відключень не заплановано" : "Нема: " + b;
     }
 
     private void font(float size, boolean bold) {
