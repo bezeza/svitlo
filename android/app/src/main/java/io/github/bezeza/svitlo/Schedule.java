@@ -64,19 +64,46 @@ final class Schedule {
         }
     }
 
+    static String shortStatus(int state) {
+        switch (state) {
+            case ON: return "💡 Є";
+            case OFF: return "🔴 Нема";
+            case MAYBE: return "🟡 Можливо";
+            default: return "—";
+        }
+    }
+
+    /** До котрої триває поточний стан, наприклад «до 13:00». */
+    String shortNext(ZonedDateTime now) {
+        int cur = slotOf(now);
+        if (slots[cur] == NONE) return "даних ще нема";
+        int i = change(cur);
+        if (i == slots.length || slots[i] == NONE) return "без змін";
+        return "до " + (i >= 48 ? "завтра " : "") + clock(i);
+    }
+
+    private int change(int cur) {
+        int i = cur + 1;
+        while (i < slots.length && slots[i] == slots[cur]) i++;
+        return i;
+    }
+
+    private static String clock(int slot) {
+        return String.format("%02d:%02d", (slot % 48) / 2, (slot % 2) * 30);
+    }
+
     /** Що буде далі, наприклад «Вимкнуть о 15:00 · через 2 год 10 хв». */
     String next(ZonedDateTime now) {
         int cur = slotOf(now);
         if (slots[cur] == NONE) return "На сьогодні даних ще нема";
-        int i = cur + 1;
-        while (i < slots.length && slots[i] == slots[cur]) i++;
+        int i = change(cur);
         if (i == slots.length || slots[i] == NONE) {
             return i <= 48 ? "До кінця доби без змін" : "До кінця завтра без змін";
         }
         String verb = slots[i] == ON ? "Увімкнуть" : slots[i] == OFF ? "Вимкнуть"
             : slots[cur] == OFF ? "Можуть увімкнути" : "Можуть вимкнути";
         int mins = i * 30 - (now.getHour() * 60 + now.getMinute());
-        String when = (i >= 48 ? "завтра " : "") + "о " + String.format("%02d:%02d", (i % 48) / 2, (i % 2) * 30);
+        String when = (i >= 48 ? "завтра " : "") + "о " + clock(i);
         return verb + " " + when + " · через " + duration(mins);
     }
 
