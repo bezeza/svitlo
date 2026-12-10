@@ -10,4 +10,4 @@
 
 Готовий файл: `app/build/outputs/apk/debug/app-debug.apk`. Віджет додається довгим натиском на головному екрані → «Віджети» → «Світло Полтавщина».
 
-Що далі: [PLAN.md](PLAN.md).
+Що далі: [PLAN.md](PLAN.md). Аудит: [AUDIT.md](AUDIT.md).
