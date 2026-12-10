@@ -93,7 +93,7 @@ public class ScheduleTest {
     @Test
     public void saysWhenLightGoesOff() throws Exception {
         Schedule s = day(DAY, 16, "no");
-        assertEquals("Вимкнуть о 15:00 · через 2 год 10 хв", s.next(at(12, 50)));
+        assertEquals("Вимкнуть о 15:00", s.next(at(12, 50)));
         assertEquals("до 15:00", s.shortNext(at(12, 50)));
     }
 
@@ -131,6 +131,22 @@ public class ScheduleTest {
         Schedule.Shown shown = Schedule.fitRows(six(), 3, -1);
         assertEquals(2, shown.rows.size());
         assertEquals(4, shown.later.size());
+    }
+
+    @Test
+    public void onlyMaybeIsNeverCalledNoOutages() throws Exception {
+        assertEquals("Можливо: 04:00–05:00", day(DAY, 5, "maybe").summary(0));
+    }
+
+    @Test
+    public void maybeIsMarkedNextToSureOutage() throws Exception {
+        assertEquals("Нема: 01:00–02:00   04:00–05:00?", day(DAY, 2, "no", 5, "maybe").summary(0));
+    }
+
+    @Test
+    public void summaryTellsWhenThereAreNoOutagesOrNoData() throws Exception {
+        assertEquals("Відключень не заплановано", day(DAY).summary(0));
+        assertEquals("Графіка ще нема", day(DAY.minusDays(1)).summary(0));
     }
 
     @Test

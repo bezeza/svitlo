@@ -134,6 +134,33 @@ final class Schedule {
         return new Shown(rest.subList(0, max - 1), rest.subList(max - 1, rest.size()));
     }
 
+    static String nothing(boolean known) {
+        return known ? "Відключень не заплановано" : "Графіка ще нема";
+    }
+
+    /** Проміжки одним рядком. Знак «?» — світло лише можуть вимкнути. */
+    static String join(List<Outage> list, String between) {
+        StringBuilder b = new StringBuilder();
+        for (Outage o : list) {
+            if (b.length() > 0) b.append(between);
+            if (o.sure()) b.append(time(o.offFrom)).append("–").append(time(o.offTo));
+            else b.append(time(o.from)).append("–").append(time(o.to)).append("?");
+        }
+        return b.toString();
+    }
+
+    /** Відключення сьогодні одним рядком, для вузької смужки. Якщо їх понад три, минулі не показуємо. */
+    String summary(int now) {
+        List<Outage> list = new ArrayList<>(outages(0));
+        if (list.isEmpty()) return nothing(known(0));
+        while (list.size() > 3 && list.get(0).to <= now) list.remove(0);
+        boolean anySure = false;
+        for (Outage o : list) anySure |= o.sure();
+        String more = list.size() > 3 ? "  +" + (list.size() - 3) : "";
+        String line = join(list.subList(0, Math.min(3, list.size())), "   ") + more;
+        return anySure ? "Нема: " + line : "Можливо: " + line.replace("?", "");
+    }
+
     private static boolean dark(int state) {
         return state == OFF || state == MAYBE;
     }
@@ -189,7 +216,10 @@ final class Schedule {
         return String.format("%02d:%02d", (slot % 48) / 2, (slot % 2) * 30);
     }
 
-    /** Що буде далі, наприклад «Вимкнуть о 15:00 · через 2 год 10 хв». */
+    /**
+     * Що буде далі, наприклад «Вимкнуть о 15:00». Без «через 2 год»: віджет перемальовується
+     * раз на пів години, і такий відлік брехав би.
+     */
     String next(ZonedDateTime now) {
         int cur = slotOf(now);
         if (slots[cur] == NONE) return "На сьогодні даних ще нема";
@@ -199,9 +229,7 @@ final class Schedule {
         }
         String verb = slots[i] == ON ? "Увімкнуть" : slots[i] == OFF ? "Вимкнуть"
             : slots[cur] == OFF ? "Можуть увімкнути" : "Можуть вимкнути";
-        int mins = i * 30 - (now.getHour() * 60 + now.getMinute());
-        String when = (i >= 48 ? "завтра " : "") + "о " + clock(i);
-        return verb + " " + when + " · через " + duration(mins);
+        return verb + (i >= 48 ? " завтра" : "") + " о " + clock(i);
     }
 
     private static String duration(int mins) {

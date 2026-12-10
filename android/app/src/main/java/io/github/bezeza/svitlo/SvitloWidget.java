@@ -57,7 +57,7 @@ public class SvitloWidget extends AppWidgetProvider {
         JSONObject json = Store.cached(c);
         Schedule s = null;
         try {
-            if (json != null) s = Schedule.of(json, queue, now.toLocalDate());
+            if (json != null && queue != null) s = Schedule.of(json, queue, now.toLocalDate());
         } catch (Exception ignored) {
             // зіпсований кеш: покажемо «немає даних»
         }

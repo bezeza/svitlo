@@ -10,7 +10,6 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.List;
 
 /** Малює весь віджет картинкою: так вигляд однаковий на всіх лаунчерах. Одиниці — dp. */
@@ -41,9 +40,10 @@ final class Painter {
         painter.updated = updated;
         painter.stale = stale;
         painter.background();
-        if (s == null) painter.empty(queue);
+        if (queue == null) painter.message("Оберіть чергу", "натисніть тут");
+        else if (s == null) painter.message("Немає даних", "Черга " + queue + " · натисніть тут");
         else if (widthDp < 230) painter.small(s, now, queue);
-        else if (heightDp < 140) painter.strip(s, now);
+        else if (heightDp < 140) painter.strip(s, now, queue);
         else painter.full(s, now, queue);
         return bmp;
     }
@@ -60,9 +60,11 @@ final class Painter {
         p.setStyle(Paint.Style.FILL);
     }
 
-    private void empty(String queue) {
-        text("Немає даних", w / 2, h / 2 - 2, 17, t.text, true, Paint.Align.CENTER);
-        text("Черга " + queue + " · натисніть тут", w / 2, h / 2 + 18, 12, t.soft, false, Paint.Align.CENTER);
+    private void message(String title, String hint) {
+        fit(title, 17, w - 16, true);
+        text(title, w / 2, h / 2 - 2, p.getTextSize(), t.text, true, Paint.Align.CENTER);
+        fit(hint, 12, w - 16, false);
+        text(hint, w / 2, h / 2 + 18, p.getTextSize(), t.soft, false, Paint.Align.CENTER);
     }
 
     private void small(Schedule s, ZonedDateTime now, String queue) {
@@ -82,25 +84,29 @@ final class Painter {
             text("⚠️ дані застаріли", w / 2, y + 22, 13, t.maybe, true, Paint.Align.CENTER);
             return;
         }
-        text(s.shortNext(now), w / 2, y + 22, 15, t.accent, true, Paint.Align.CENTER);
+        // коли третього рядка нема, черга стоїть поруч із часом
+        String till = third ? s.shortNext(now) : queue + " · " + s.shortNext(now);
+        fit(till, 15, w - 16, true);
+        text(till, w / 2, y + 22, p.getTextSize(), t.accent, true, Paint.Align.CENTER);
         if (third) {
-            String last = stale ? "⚠️ дані застаріли" : "Черга " + queue;
+            String last = stale ? "⚠️ дані застаріли" : "Черга " + queue + " · за графіком";
+            if (!stale && w < 150) last = "Черга " + queue;
             text(last, w / 2, y + 40, 11, stale ? t.maybe : t.faint, stale, Paint.Align.CENTER);
         }
     }
 
-    private void strip(Schedule s, ZonedDateTime now) {
+    private void strip(Schedule s, ZonedDateTime now, String queue) {
         float pad = 16;
         float top = Math.max(8, (h - 80) / 2);
         int state = s.slots[Schedule.slotOf(now)];
         dot(pad + 5, top + 10, state);
         text(word(state), pad + 18, top + 16, 16, t.text, true, Paint.Align.LEFT);
         float used = p.measureText(word(state));
-        String till = stale ? "⚠️ дані застаріли" : s.shortNext(now);
+        String till = stale ? "⚠️ дані застаріли" : "черга " + queue + " · " + s.shortNext(now);
         fit(till, 14, w - pad * 2 - used - 28, true);
         text(till, w - pad, top + 16, p.getTextSize(), stale ? t.maybe : t.accent, true, Paint.Align.RIGHT);
         bar(s, 0, now, pad, top + 28, w - pad * 2, 16);
-        String times = times(s, Schedule.slotOf(now));
+        String times = s.summary(Schedule.slotOf(now));
         fit(times, 13, w - pad * 2, true);
         text(times, w / 2, top + 76, p.getTextSize(), t.soft, true, Paint.Align.CENTER);
     }
@@ -234,7 +240,7 @@ final class Painter {
     private void rows(Schedule.Shown shown, boolean known, float x, float y, float width, int now) {
         List<Schedule.Outage> list = shown.rows;
         if (list.isEmpty()) {
-            text(nothing(known), x + width / 2, y + 17, 13, t.soft, true, Paint.Align.CENTER);
+            text(Schedule.nothing(known), x + width / 2, y + 17, 13, t.soft, true, Paint.Align.CENTER);
             return;
         }
         for (int i = 0; i < list.size(); i++) {
@@ -267,40 +273,14 @@ final class Painter {
             float top = y + list.size() * (ROW_H + ROW_GAP);
             p.setColor(t.chip);
             cv.drawRoundRect(new RectF(x, top, x + width, top + ROW_H), 8, 8, p);
-            String more = "ще: " + join(shown.later, ",  ");
+            String more = "ще: " + Schedule.join(shown.later, ",  ");
             fit(more, 13.5f, width - 18, true);
             text(more, x + width / 2, top + 16, p.getTextSize(), t.soft, true, Paint.Align.CENTER);
         }
     }
 
-    private static String join(List<Schedule.Outage> list, String between) {
-        StringBuilder b = new StringBuilder();
-        for (Schedule.Outage o : list) {
-            if (b.length() > 0) b.append(between);
-            b.append(Schedule.time(o.sure() ? o.offFrom : o.from)).append("–")
-                .append(Schedule.time(o.sure() ? o.offTo : o.to));
-        }
-        return b.toString();
-    }
-
     private static String range(int from, int to) {
         return "з " + Schedule.time(from) + " до " + Schedule.time(to);
-    }
-
-    /** Справжні відключення сьогодні одним рядком, для вузької смужки. Якщо їх понад три, минулі не показуємо. */
-    private String times(Schedule s, int now) {
-        List<Schedule.Outage> sure = new ArrayList<>();
-        for (Schedule.Outage o : s.outages(0)) {
-            if (o.sure()) sure.add(o);
-        }
-        if (sure.isEmpty()) return nothing(s.known(0));
-        while (sure.size() > 3 && sure.get(0).offTo <= now) sure.remove(0);
-        String more = sure.size() > 3 ? "  +" + (sure.size() - 3) : "";
-        return "Нема: " + join(sure.subList(0, Math.min(3, sure.size())), "   ") + more;
-    }
-
-    private static String nothing(boolean known) {
-        return known ? "Відключень не заплановано" : "Графіка ще нема";
     }
 
     private void font(float size, boolean bold) {

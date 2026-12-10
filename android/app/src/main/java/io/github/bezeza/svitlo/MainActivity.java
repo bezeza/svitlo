@@ -101,6 +101,7 @@ public class MainActivity extends Activity {
 
         RefreshJob.schedule(this);
         refresh();
+        if (saved == null && Store.queue(this) == null) chooseQueue();
     }
 
     private int dp(int v) {
@@ -160,7 +161,7 @@ public class MainActivity extends Activity {
     private void show() {
         String queue = Store.queue(this);
         Theme theme = Store.theme(this);
-        queueButton.setText("Черга " + queue);
+        queueButton.setText(queue == null ? "Обрати чергу" : "Черга " + queue);
         for (int i = 0; i < swatches.length; i++) {
             Theme t = Theme.ALL[i];
             GradientDrawable dot = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -173,7 +174,7 @@ public class MainActivity extends Activity {
         JSONObject json = Store.cached(this);
         Schedule s = null;
         try {
-            if (json != null) s = Schedule.of(json, queue, now.toLocalDate());
+            if (json != null && queue != null) s = Schedule.of(json, queue, now.toLocalDate());
         } catch (Exception ignored) {
             // покажемо «немає даних»
         }

@@ -26,8 +26,9 @@ final class Store {
         return c.getSharedPreferences("svitlo", Context.MODE_PRIVATE);
     }
 
+    /** Обрана черга або null, поки людина її не обрала: чужий графік гірший, ніж ніякого. */
     static String queue(Context c) {
-        return prefs(c).getString("queue", "6.2");
+        return prefs(c).getString("queue", null);
     }
 
     static Theme theme(Context c) {
