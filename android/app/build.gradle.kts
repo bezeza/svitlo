@@ -17,6 +17,19 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // Ключ лежить поза репозиторієм; шлях і пароль передає release.sh
+    val keystore = System.getenv("SVITLO_KEYSTORE")
+    val password = System.getenv("SVITLO_PASSWORD")
+    if (keystore != null && password != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = password
+            keyAlias = "svitlo"
+            keyPassword = password
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
+    }
 }
 
 dependencies {
