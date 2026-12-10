@@ -430,10 +430,11 @@ body.wall .hero-now{margin-left:0}
     <button type="button" data-lead="15" aria-pressed="false">за 15 хв</button>
     <button type="button" data-lead="30" aria-pressed="true">за 30 хв</button>
   </div>
-  <p id="notifyHint">Сповіщення приходять, лише поки сайт відкритий або щойно був відкритий. Для надійної доставки краще Telegram — як підключити, написано в README.</p>
+  <p id="notifyHint">Сповіщення приходять, лише поки сайт відкритий або щойно був відкритий. Надійніше — кнопка «Сповіщення в Telegram».</p>
   <a class="tgbot" href="https://t.me/poltaobl" target="_blank" rel="noopener">📢 Telegram-канал</a>
   <a class="tgbot" href="https://invite.viber.com/?g2=AQBMZVt33lVogleUA9prNJKaWLBBlX2e5veT6OjLgnaohTIYpxoxVHsHRn0TXpMw" target="_blank" rel="noopener">💬 Viber-канал</a>
-  <a class="tgbot" href="https://github.com/bezeza/svitlo/releases/latest/download/svitlo.apk">📱 Віджет для Android</a>
+  <a class="tgbot" id="apk" href="https://github.com/bezeza/svitlo/releases/latest/download/svitlo.apk">📱 Віджет для Android</a>
+  <script>if(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)) document.getElementById("apk").hidden=true;</script>
 </section>
 
 <div class="theme" role="group" aria-label="Тема">
@@ -1152,7 +1153,7 @@ function openOnboard(sel){
     renderFoot(); render();
   });
   $("notifyBtn").addEventListener("click", function(){
-    if(!window.Notification){ $("notifyHint").textContent="Цей браузер не вміє сповіщення. Для нагадувань підключіть Telegram — інструкція в README."; return; }
+    if(!window.Notification){ $("notifyHint").textContent="Цей браузер не вміє сповіщення. Натисніть «Сповіщення в Telegram»."; return; }
     Notification.requestPermission().then(syncNotifyUI);
   });
   document.querySelectorAll("#leads button").forEach(function(b){
