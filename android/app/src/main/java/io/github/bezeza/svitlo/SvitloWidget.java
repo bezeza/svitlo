@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.widget.RemoteViews;
 
@@ -84,7 +85,14 @@ public class SvitloWidget extends AppWidgetProvider {
 
         long halfHour = 1800_000L;
         long at = (System.currentTimeMillis() / halfHour + 1) * halfHour + 2000;
-        c.getSystemService(AlarmManager.class).set(AlarmManager.RTC, at, tick(c));
+        AlarmManager alarms = c.getSystemService(AlarmManager.class);
+        // Будильник точний: звичайний Android відкладає на десятки хвилин, і віджет брехав би.
+        // RTC не будить телефон: якщо екран вимкнений, спрацює, щойно його ввімкнуть.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) {
+            alarms.setExact(AlarmManager.RTC, at, tick(c));
+        } else {
+            alarms.set(AlarmManager.RTC, at, tick(c));
+        }
     }
 
     static boolean stale(JSONObject json) {

@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.bezeza.svitlo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.6"
+        versionCode = 8
+        versionName = "1.6.1"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
