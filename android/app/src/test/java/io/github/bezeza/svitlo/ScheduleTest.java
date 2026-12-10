@@ -151,6 +151,16 @@ public class ScheduleTest {
     }
 
     @Test
+    public void olderDataNeverReplacesNewer() {
+        long now = 100 * 3600_000L;
+        assertFalse(Store.replaces(now - 12 * 3600_000L, now - 60_000L, now));
+        assertTrue(Store.replaces(now, now - 60_000L, now));
+        assertTrue(Store.replaces(now, now, now));
+        assertTrue(Store.replaces(1, 0, now));
+        assertTrue(Store.replaces(now, now + 24 * 3600_000L, now));
+    }
+
+    @Test
     public void tellsOnlyAboutNewerVersion() {
         assertEquals("1.8", Store.newer("{\"code\": 10, \"name\": \"1.8\"}", 9));
         assertNull(Store.newer("{\"code\": 9, \"name\": \"1.7\"}", 9));

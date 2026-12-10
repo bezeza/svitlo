@@ -76,6 +76,14 @@ final class Store {
         return best;
     }
 
+    /**
+     * Чи можна замінити збережені дані завантаженими: старіші не пишемо поверх новіших.
+     * Позначка з майбутнього — помилка джерела, її не бережемо.
+     */
+    static boolean replaces(long loaded, long saved, long now) {
+        return loaded >= saved || saved > now + 3600_000L;
+    }
+
     /** Назва новішої версії або null, якщо новішої нема. */
     static String newVersion(Context c) {
         return newer(prefs(c).getString("latest", ""), BuildConfig.VERSION_CODE);
@@ -123,7 +131,8 @@ final class Store {
             if (i == 0 && stamps[0] > 0 && fresh(stamps[0], System.currentTimeMillis())) break;
         }
         int best = pick(stamps, System.currentTimeMillis());
-        if (best < 0) return false;
+        // свого джерела на мить нема, а резервне відстає: лишаємо те, що вже маємо
+        if (best < 0 || !replaces(stamps[best], stamp(cached(c)), System.currentTimeMillis())) return false;
         prefs(c).edit().putString("json", texts[best]).apply();
         return true;
     }
