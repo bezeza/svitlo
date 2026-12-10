@@ -1,0 +1,35 @@
+package io.github.bezeza.svitlo;
+
+/** Кольори віджета. Порядок у ALL зберігається в налаштуваннях, нові теми додавати в кінець. */
+final class Theme {
+    final String name;
+    final int top, bottom, edge, text, soft, faint, accent, on, off, maybe, unknown, chip;
+
+    private Theme(String name, int top, int bottom, int edge, int text, int soft, int faint, int accent,
+                  int on, int off, int maybe, int unknown, int chip) {
+        this.name = name;
+        this.top = top;
+        this.bottom = bottom;
+        this.edge = edge;
+        this.text = text;
+        this.soft = soft;
+        this.faint = faint;
+        this.accent = accent;
+        this.on = on;
+        this.off = off;
+        this.maybe = maybe;
+        this.unknown = unknown;
+        this.chip = chip;
+    }
+
+    static final Theme[] ALL = {
+        new Theme("Графіт і золото", 0xFF1C1E24, 0xFF0B0C0F, 0x59D9B877, 0xFFF7F3EA, 0xFFC9C3B6, 0xFF8A857A,
+            0xFFD9B877, 0xFFEDE8DC, 0xFFE0525A, 0xFFF2B84B, 0xFF383A40, 0x14FFFFFF),
+        new Theme("Перлина", 0xFFFFFFFF, 0xFFF0EDE6, 0x40A8843F, 0xFF16181D, 0xFF4A4E57, 0xFF868A93,
+            0xFFA8843F, 0xFFD5D9E0, 0xFFD93D47, 0xFFEBA417, 0xFFE9E9EC, 0x0F000000),
+        new Theme("Північ", 0xFF17284A, 0xFF080E1F, 0x4D7FB2FF, 0xFFF2F6FF, 0xFFB9C8E6, 0xFF7C8DB0,
+            0xFF6FD3FF, 0xFFE6EEFF, 0xFFFF5D6C, 0xFFFFC857, 0xFF2A3858, 0x1AFFFFFF),
+        new Theme("Скло", 0x99202228, 0x99101114, 0x33FFFFFF, 0xFFFFFFFF, 0xFFE2E4E8, 0xFFB4B8C0,
+            0xFFFFFFFF, 0xFFF4F5F7, 0xFFFF5A5F, 0xFFFFC53D, 0x55FFFFFF, 0x24FFFFFF),
+    };
+}

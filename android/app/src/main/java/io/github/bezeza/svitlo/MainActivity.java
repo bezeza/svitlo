@@ -1,0 +1,196 @@
+package io.github.bezeza.svitlo;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.time.ZonedDateTime;
+
+/** Маленьке вікно знизу поверх головного екрана: графік, черга, тема. */
+public class MainActivity extends Activity {
+    private ImageView preview;
+    private TextView problem;
+    private Button queueButton;
+    private Button download;
+    private final View[] swatches = new View[Theme.ALL.length];
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setPadding(dp(16), dp(16), dp(16), dp(14));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF15161B);
+        bg.setCornerRadius(dp(26));
+        bg.setStroke(dp(1), 0x33D9B877);
+        sheet.setBackground(bg);
+        sheet.setClickable(true); // дотик по вікну не закриває його
+
+        preview = new ImageView(this);
+        preview.setAdjustViewBounds(true);
+        sheet.addView(preview, new LinearLayout.LayoutParams(-1, -2));
+
+        problem = new TextView(this);
+        problem.setText("⚠️ Не вдалося оновити, перевірте інтернет");
+        problem.setTextColor(0xFFFFC53D);
+        problem.setGravity(Gravity.CENTER);
+        problem.setVisibility(View.GONE);
+        sheet.addView(problem);
+
+        LinearLayout themes = row(sheet);
+        for (int i = 0; i < Theme.ALL.length; i++) {
+            final int index = i;
+            View dot = new View(this);
+            dot.setContentDescription("Тема " + Theme.ALL[i].name);
+            dot.setOnClickListener(v -> {
+                Store.prefs(this).edit().putInt("theme", index).apply();
+                show();
+                SvitloWidget.draw(this);
+            });
+            swatches[i] = dot;
+            LinearLayout cell = new LinearLayout(this);
+            cell.setGravity(Gravity.CENTER);
+            cell.addView(dot, new LinearLayout.LayoutParams(dp(38), dp(38)));
+            themes.addView(cell, new LinearLayout.LayoutParams(0, dp(44), 1));
+        }
+
+        LinearLayout buttons = row(sheet);
+        queueButton = button(buttons, "", v -> chooseQueue());
+        button(buttons, "Оновити", v -> refresh());
+        button(buttons, "Сайт",
+            v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://bezeza.github.io/svitlo/"))));
+
+        download = button(row(sheet), "",
+            v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Store.DOWNLOAD))));
+        download.setTextColor(0xFFD9B877);
+
+        AppWidgetManager manager = getSystemService(AppWidgetManager.class);
+        if (manager.isRequestPinAppWidgetSupported()) {
+            button(row(sheet), "Додати віджет на екран",
+                v -> manager.requestPinAppWidget(new ComponentName(this, SvitloWidget.class), null, null));
+        }
+
+        TextView note = new TextView(this);
+        note.setText("Неофіційний застосунок, графік з poe.pl.ua");
+        note.setTextColor(0xFF7E848E);
+        note.setTextSize(11);
+        note.setGravity(Gravity.CENTER);
+        note.setPadding(0, dp(10), 0, 0);
+        sheet.addView(note);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(sheet);
+        FrameLayout screen = new FrameLayout(this);
+        screen.setFitsSystemWindows(true);
+        screen.setOnClickListener(v -> finish()); // дотик повз вікно закриває
+        FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        bottom.setMargins(dp(8), dp(8), dp(8), dp(8));
+        screen.addView(scroll, bottom);
+        setContentView(screen);
+
+        RefreshJob.schedule(this);
+        refresh();
+        if (saved == null && Store.queue(this) == null) chooseQueue();
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private LinearLayout row(LinearLayout parent) {
+        LinearLayout r = new LinearLayout(this);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(10);
+        parent.addView(r, lp);
+        return r;
+    }
+
+    private Button button(LinearLayout row, String label, View.OnClickListener click) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextColor(0xFFF7F3EA);
+        b.setTextSize(14);
+        b.setStateListAnimator(null);
+        b.setPadding(dp(4), 0, dp(4), 0);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF23252C);
+        bg.setCornerRadius(dp(13));
+        b.setBackground(bg);
+        b.setOnClickListener(click);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1);
+        if (row.getChildCount() > 0) lp.leftMargin = dp(8);
+        row.addView(b, lp);
+        return b;
+    }
+
+    private void chooseQueue() {
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Ваша черга")
+            .setItems(Store.QUEUES, (d, i) -> {
+                Store.prefs(this).edit().putString("queue", Store.QUEUES[i]).apply();
+                show();
+                SvitloWidget.draw(this);
+            })
+            .show();
+    }
+
+    private void refresh() {
+        show();
+        new Thread(() -> {
+            boolean ok = Store.refresh(this);
+            SvitloWidget.draw(getApplicationContext());
+            runOnUiThread(() -> {
+                show();
+                problem.setVisibility(ok ? View.GONE : View.VISIBLE);
+            });
+        }).start();
+    }
+
+    private void show() {
+        String queue = Store.queue(this);
+        Theme theme = Store.theme(this);
+        queueButton.setText(queue == null ? "Обрати чергу" : "Черга " + queue);
+        for (int i = 0; i < swatches.length; i++) {
+            Theme t = Theme.ALL[i];
+            GradientDrawable dot = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{t.top | 0xFF000000, t.accent});
+            dot.setShape(GradientDrawable.OVAL);
+            dot.setStroke(dp(t == theme ? 3 : 1), t == theme ? 0xFFFFFFFF : 0x44FFFFFF);
+            swatches[i].setBackground(dot);
+        }
+        ZonedDateTime now = ZonedDateTime.now(Schedule.KYIV);
+        JSONObject json = Store.cached(this);
+        Schedule s = null;
+        try {
+            if (json != null && queue != null) s = Schedule.of(json, queue, now.toLocalDate());
+        } catch (Exception ignored) {
+            // покажемо «немає даних»
+        }
+        String newVersion = Store.newVersion(this);
+        download.setVisibility(newVersion == null ? View.GONE : View.VISIBLE);
+        if (newVersion != null) download.setText("Завантажити нову версію " + newVersion);
+        float density = getResources().getDisplayMetrics().density;
+        int width = Math.round(getResources().getDisplayMetrics().widthPixels / density) - 48;
+        int rows = s == null ? 1 : Math.max(1, s.outages(0).size());
+        preview.setImageBitmap(
+            Painter.draw(width, 128 + rows * 27, density, theme, s, now, queue,
+                SvitloWidget.updated(json), SvitloWidget.stale(json), newVersion));
+    }
+}
