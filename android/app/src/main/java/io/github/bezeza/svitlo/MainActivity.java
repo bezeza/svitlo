@@ -181,6 +181,7 @@ public class MainActivity extends Activity {
         int width = Math.round(getResources().getDisplayMetrics().widthPixels / density) - 48;
         int rows = s == null ? 1 : Math.max(1, s.outages(0).size());
         preview.setImageBitmap(
-            Painter.draw(width, 128 + rows * 27, density, theme, s, now, queue, SvitloWidget.updated(json)));
+            Painter.draw(width, 128 + rows * 27, density, theme, s, now, queue,
+                SvitloWidget.updated(json), SvitloWidget.stale(json)));
     }
 }

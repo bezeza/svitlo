@@ -26,19 +26,24 @@ final class Painter {
         this.h = h;
     }
 
-    /** s == null, коли даних немає взагалі. */
+    private String updated = "";
+    private boolean stale;
+
+    /** s == null, коли даних немає взагалі. stale — дані давно не оновлювались. */
     static Bitmap draw(int widthDp, int heightDp, float density, Theme theme, Schedule s, ZonedDateTime now,
-                       String queue, String updated) {
+                       String queue, String updated, boolean stale) {
         float scale = Math.min(density, 3f);
         Bitmap bmp = Bitmap.createBitmap(Math.round(widthDp * scale), Math.round(heightDp * scale), Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(bmp);
         cv.scale(scale, scale);
         Painter painter = new Painter(cv, theme, widthDp, heightDp);
+        painter.updated = updated;
+        painter.stale = stale;
         painter.background();
         if (s == null) painter.empty(queue);
         else if (widthDp < 230) painter.small(s, now, queue);
         else if (heightDp < 140) painter.strip(s, now);
-        else painter.full(s, now, queue, updated);
+        else painter.full(s, now, queue);
         return bmp;
     }
 
@@ -71,8 +76,16 @@ final class Painter {
         float y = tall ? mid - 6 : mid - 3;
         dot(x + 5, y - size * 0.34f, state);
         text(word, x + 16, y, size, t.text, true, Paint.Align.LEFT);
+        boolean third = tall && h >= 100;
+        if (stale && !third) {
+            text("⚠️ дані застаріли", w / 2, y + 22, 13, t.maybe, true, Paint.Align.CENTER);
+            return;
+        }
         text(s.shortNext(now), w / 2, y + 22, 15, t.accent, true, Paint.Align.CENTER);
-        if (tall && h >= 100) text("Черга " + queue, w / 2, y + 40, 11, t.faint, false, Paint.Align.CENTER);
+        if (third) {
+            String last = stale ? "⚠️ дані застаріли" : "Черга " + queue;
+            text(last, w / 2, y + 40, 11, stale ? t.maybe : t.faint, stale, Paint.Align.CENTER);
+        }
     }
 
     private void strip(Schedule s, ZonedDateTime now) {
@@ -82,19 +95,20 @@ final class Painter {
         dot(pad + 5, top + 10, state);
         text(word(state), pad + 18, top + 16, 16, t.text, true, Paint.Align.LEFT);
         float used = p.measureText(word(state));
-        String till = s.shortNext(now);
+        String till = stale ? "⚠️ дані застаріли" : s.shortNext(now);
         fit(till, 14, w - pad * 2 - used - 28, true);
-        text(till, w - pad, top + 16, p.getTextSize(), t.accent, true, Paint.Align.RIGHT);
+        text(till, w - pad, top + 16, p.getTextSize(), stale ? t.maybe : t.accent, true, Paint.Align.RIGHT);
         bar(s, 0, now, pad, top + 28, w - pad * 2, 16);
         String times = times(s, 0);
         fit(times, 13, w - pad * 2, true);
         text(times, w / 2, top + 76, p.getTextSize(), t.soft, true, Paint.Align.CENTER);
     }
 
-    private void full(Schedule s, ZonedDateTime now, String queue, String updated) {
+    private void full(Schedule s, ZonedDateTime now, String queue) {
         float pad = 18, inner = w - pad * 2;
         List<Schedule.Outage> today = s.outages(0), tomorrow = s.outages(48);
         boolean known = s.slots[48] != Schedule.NONE;
+        boolean allTomorrow = s.known(48);
         boolean big = h >= 260;
 
         float head = 48;
@@ -130,17 +144,18 @@ final class Painter {
 
         float y = head;
         bar(s, 0, now, pad, y, inner, 18);
-        rows(today, pad, y + 37, inner, Schedule.slotOf(now));
+        rows(today, s.known(0), pad, y + 37, inner, Schedule.slotOf(now));
         y += day;
         if (big) {
             text(known ? "Завтра" : "Завтра: графіка ще нема", pad, y + 17, 13, t.accent, true, Paint.Align.LEFT);
             if (known) {
                 bar(s, 48, null, pad, y + 24, inner, 18);
-                rows(tomorrow, pad, y + 61, inner, -1);
+                rows(tomorrow, allTomorrow, pad, y + 61, inner, -1);
             }
             y += next;
         }
-        text("за графіком · " + updated, w / 2, y + 12, 10, t.faint, false, Paint.Align.CENTER);
+        text(stale ? updated : "за графіком · " + updated, w / 2, y + 12, stale ? 11 : 10, stale ? t.maybe : t.faint, stale,
+            Paint.Align.CENTER);
         cv.restore();
     }
 
@@ -198,9 +213,9 @@ final class Painter {
     }
 
     /** Кожне відключення окремим рядком: з котрої до котрої і скільки триває. now — поточна півгодина або -1. */
-    private void rows(List<Schedule.Outage> list, float x, float y, float width, int now) {
+    private void rows(List<Schedule.Outage> list, boolean known, float x, float y, float width, int now) {
         if (list.isEmpty()) {
-            text("Відключень не заплановано", x + width / 2, y + 17, 13, t.soft, true, Paint.Align.CENTER);
+            text(nothing(known), x + width / 2, y + 17, 13, t.soft, true, Paint.Align.CENTER);
             return;
         }
         for (int i = 0; i < list.size(); i++) {
@@ -250,7 +265,11 @@ final class Painter {
             if (b.length() > 0) b.append("   ");
             b.append(Schedule.time(o.offFrom)).append("–").append(Schedule.time(o.offTo));
         }
-        return b.length() == 0 ? "Відключень не заплановано" : "Нема: " + b;
+        return b.length() == 0 ? nothing(s.known(start)) : "Нема: " + b;
+    }
+
+    private static String nothing(boolean known) {
+        return known ? "Відключень не заплановано" : "Графіка ще нема";
     }
 
     private void font(float size, boolean bold) {

@@ -51,25 +51,45 @@ final class Store {
         }
     }
 
-    /** Бере найсвіжіше з усіх джерел. Викликати не з головного потоку. */
+    static final long STALE_AFTER = 6 * 3600_000L;
+
+    static boolean fresh(long stamp, long now) {
+        return now - stamp <= STALE_AFTER;
+    }
+
+    /**
+     * Яке джерело брати: власне (перше), поки воно свіже, інакше найновіше з усіх.
+     * stamps — позначки часу джерел, 0 коли джерело не відповіло. Повертає номер або -1.
+     */
+    static int pick(long[] stamps, long now) {
+        if (stamps[0] > 0 && fresh(stamps[0], now)) return 0;
+        int best = -1;
+        for (int i = 0; i < stamps.length; i++) {
+            if (stamps[i] > 0 && (best < 0 || stamps[i] > stamps[best])) best = i;
+        }
+        return best;
+    }
+
+    /** Завантажує графік. Викликати не з головного потоку. */
     static boolean refresh(Context c) {
-        JSONObject best = null;
-        String bestText = null;
-        for (String url : URLS) {
+        String[] texts = new String[URLS.length];
+        long[] stamps = new long[URLS.length];
+        for (int i = 0; i < URLS.length; i++) {
             try {
-                String text = get(url + "?t=" + System.currentTimeMillis());
+                String text = get(URLS[i] + "?t=" + System.currentTimeMillis());
                 JSONObject json = new JSONObject(text);
                 json.getJSONObject("fact").getJSONObject("data");
-                if (best == null || stamp(json) > stamp(best)) {
-                    best = json;
-                    bestText = text;
-                }
+                texts[i] = text;
+                // без позначки часу джерело все одно краще, ніж нічого
+                stamps[i] = Math.max(1, stamp(json));
             } catch (Exception ignored) {
                 // пробуємо наступне джерело
             }
+            if (i == 0 && stamps[0] > 0 && fresh(stamps[0], System.currentTimeMillis())) break;
         }
-        if (best == null) return false;
-        prefs(c).edit().putString("json", bestText).apply();
+        int best = pick(stamps, System.currentTimeMillis());
+        if (best < 0) return false;
+        prefs(c).edit().putString("json", texts[best]).apply();
         return true;
     }
 

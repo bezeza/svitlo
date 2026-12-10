@@ -5,6 +5,7 @@
 Зібрати (потрібні JDK 17 і Android SDK, шлях до нього в `local.properties`):
 
 ```sh
+./gradlew testDebugUnitTest
 ./gradlew assembleDebug
 ```
 

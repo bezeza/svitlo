@@ -93,6 +93,14 @@ final class Schedule {
         return out;
     }
 
+    /** Чи відомий графік на всю добу. Без цього не можна казати, що відключень нема. */
+    boolean known(int start) {
+        for (int i = start; i < start + 48; i++) {
+            if (slots[i] == NONE) return false;
+        }
+        return true;
+    }
+
     private static boolean dark(int state) {
         return state == OFF || state == MAYBE;
     }

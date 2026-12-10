@@ -73,9 +73,10 @@ public class SvitloWidget extends AppWidgetProvider {
             if (height <= 0) height = 180;
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
             v.setImageViewBitmap(R.id.picture,
-                Painter.draw(width, height, density, Store.theme(c), s, now, queue, updated));
+                Painter.draw(width, height, density, Store.theme(c), s, now, queue, updated, stale(json)));
             if (s != null) {
-                v.setContentDescription(R.id.picture, Schedule.status(s.slots[Schedule.slotOf(now)]) + ". " + s.next(now));
+                v.setContentDescription(R.id.picture, (stale(json) ? "Дані застаріли. " : "")
+                    + Schedule.status(s.slots[Schedule.slotOf(now)]) + ". " + s.next(now));
             }
             v.setOnClickPendingIntent(R.id.root, tap);
             manager.updateAppWidget(id, v);
@@ -86,10 +87,14 @@ public class SvitloWidget extends AppWidgetProvider {
         c.getSystemService(AlarmManager.class).set(AlarmManager.RTC, at, tick(c));
     }
 
+    static boolean stale(JSONObject json) {
+        return json != null && !Store.fresh(Store.stamp(json), System.currentTimeMillis());
+    }
+
     static String updated(JSONObject json) {
         if (json == null) return "";
         long stamp = Store.stamp(json);
-        boolean old = System.currentTimeMillis() - stamp > 6 * 3600_000L;
+        boolean old = stale(json);
         return (old ? "⚠️ дані від " : "оновлено ")
             + Instant.ofEpochMilli(stamp).atZone(Schedule.KYIV).format(DateTimeFormatter.ofPattern(old ? "dd.MM HH:mm" : "HH:mm"));
     }
