@@ -7,8 +7,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.List;
 
 /** Графік однієї черги: 48 півгодин на сьогодні й 48 на завтра. Коди ті самі, що в scripts/svitlo-text.js. */
 final class Schedule {
@@ -49,6 +51,24 @@ final class Schedule {
             case "maybe": return new int[]{MAYBE, MAYBE};
             default: return new int[]{NONE, NONE};
         }
+    }
+
+    /** Проміжки без світла в добі, що починається з from: {початок, кінець, OFF або MAYBE}, у півгодинах доби. */
+    List<int[]> outages(int from) {
+        List<int[]> out = new ArrayList<>();
+        int i = 0;
+        while (i < 48) {
+            int state = slots[from + i], j = i + 1;
+            while (j < 48 && slots[from + j] == state) j++;
+            if (state == OFF || state == MAYBE) out.add(new int[]{i, j, state});
+            i = j;
+        }
+        return out;
+    }
+
+    /** Півгодина доби як «09:30»; кінець доби — «24:00». */
+    static String time(int slot) {
+        return String.format("%02d:%02d", slot / 2, (slot % 2) * 30);
     }
 
     static int slotOf(ZonedDateTime now) {

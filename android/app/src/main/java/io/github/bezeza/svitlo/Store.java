@@ -30,6 +30,11 @@ final class Store {
         return prefs(c).getString("queue", "6.2");
     }
 
+    static Theme theme(Context c) {
+        int i = prefs(c).getInt("theme", 0);
+        return Theme.ALL[i >= 0 && i < Theme.ALL.length ? i : 0];
+    }
+
     static JSONObject cached(Context c) {
         try {
             return new JSONObject(prefs(c).getString("json", ""));
