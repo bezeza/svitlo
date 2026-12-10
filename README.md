@@ -6,6 +6,7 @@
 - 📢 Telegram-канал: https://t.me/poltaobl
 - 🔔 Telegram-бот із нагадуваннями для своєї черги: https://t.me/bezeza_ohliad_bot
 - 💬 [Viber-канал](https://invite.viber.com/?g2=AQBMZVt33lVogleUA9prNJKaWLBBlX2e5veT6OjLgnaohTIYpxoxVHsHRn0TXpMw)
+- 📱 [Віджет для Android](https://github.com/bezeza/svitlo/releases/latest/download/svitlo.apk) (APK, [як поставити](https://github.com/bezeza/svitlo/releases/latest))
 
 Проєкт неофіційний, не повʼязаний з обленерго.
 
