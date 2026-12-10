@@ -74,7 +74,8 @@ public class SvitloWidget extends AppWidgetProvider {
             if (height <= 0) height = 180;
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
             v.setImageViewBitmap(R.id.picture,
-                Painter.draw(width, height, density, Store.theme(c), s, now, queue, updated, stale(json)));
+                Painter.draw(width, height, density, Store.theme(c), s, now, queue, updated, stale(json),
+                    Store.newVersion(c)));
             if (s != null) {
                 v.setContentDescription(R.id.picture, (stale(json) ? "Дані застаріли. " : "")
                     + Schedule.status(s.slots[Schedule.slotOf(now)]) + ". " + s.next(now));

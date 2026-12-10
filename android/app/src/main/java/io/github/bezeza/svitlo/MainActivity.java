@@ -26,6 +26,7 @@ public class MainActivity extends Activity {
     private ImageView preview;
     private TextView problem;
     private Button queueButton;
+    private Button download;
     private final View[] swatches = new View[Theme.ALL.length];
 
     @Override
@@ -74,6 +75,10 @@ public class MainActivity extends Activity {
         button(buttons, "Оновити", v -> refresh());
         button(buttons, "Сайт",
             v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://bezeza.github.io/svitlo/"))));
+
+        download = button(row(sheet), "",
+            v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Store.DOWNLOAD))));
+        download.setTextColor(0xFFD9B877);
 
         AppWidgetManager manager = getSystemService(AppWidgetManager.class);
         if (manager.isRequestPinAppWidgetSupported()) {
@@ -178,11 +183,14 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {
             // покажемо «немає даних»
         }
+        String newVersion = Store.newVersion(this);
+        download.setVisibility(newVersion == null ? View.GONE : View.VISIBLE);
+        if (newVersion != null) download.setText("Завантажити нову версію " + newVersion);
         float density = getResources().getDisplayMetrics().density;
         int width = Math.round(getResources().getDisplayMetrics().widthPixels / density) - 48;
         int rows = s == null ? 1 : Math.max(1, s.outages(0).size());
         preview.setImageBitmap(
             Painter.draw(width, 128 + rows * 27, density, theme, s, now, queue,
-                SvitloWidget.updated(json), SvitloWidget.stale(json)));
+                SvitloWidget.updated(json), SvitloWidget.stale(json), newVersion));
     }
 }

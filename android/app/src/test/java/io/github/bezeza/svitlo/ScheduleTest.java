@@ -3,6 +3,7 @@ package io.github.bezeza.svitlo;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.json.JSONObject;
@@ -147,6 +148,14 @@ public class ScheduleTest {
     public void summaryTellsWhenThereAreNoOutagesOrNoData() throws Exception {
         assertEquals("Відключень не заплановано", day(DAY).summary(0));
         assertEquals("Графіка ще нема", day(DAY.minusDays(1)).summary(0));
+    }
+
+    @Test
+    public void tellsOnlyAboutNewerVersion() {
+        assertEquals("1.8", Store.newer("{\"code\": 10, \"name\": \"1.8\"}", 9));
+        assertNull(Store.newer("{\"code\": 9, \"name\": \"1.7\"}", 9));
+        assertNull(Store.newer("404: Not Found", 9));
+        assertNull(Store.newer("", 9));
     }
 
     @Test

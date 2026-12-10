@@ -22,6 +22,11 @@ final class Store {
         "https://raw.githubusercontent.com/findme88/poltava-outage-data/main/data/Poltavaoblenergo.json",
     };
 
+    private static final String VERSION_URL =
+        "https://raw.githubusercontent.com/bezeza/svitlo/main/android/version.json";
+    /** Звідки качати нову версію. Адреса зашита в застосунок, а не береться з мережі. */
+    static final String DOWNLOAD = "https://github.com/bezeza/svitlo/releases/latest";
+
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("svitlo", Context.MODE_PRIVATE);
     }
@@ -71,8 +76,37 @@ final class Store {
         return best;
     }
 
+    /** Назва новішої версії або null, якщо новішої нема. */
+    static String newVersion(Context c) {
+        return newer(prefs(c).getString("latest", ""), BuildConfig.VERSION_CODE);
+    }
+
+    /** text — вміст version.json, наприклад {"code": 9, "name": "1.7"}. */
+    static String newer(String text, int current) {
+        try {
+            JSONObject json = new JSONObject(text);
+            return json.getInt("code") > current ? json.getString("name") : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Раз на 6 годин дивиться, чи не вийшла нова версія. */
+    private static void checkVersion(Context c) {
+        long now = System.currentTimeMillis();
+        if (now - prefs(c).getLong("versionChecked", 0) < 6 * 3600_000L) return;
+        try {
+            String text = get(VERSION_URL + "?t=" + now);
+            new JSONObject(text).getInt("code");
+            prefs(c).edit().putString("latest", text).putLong("versionChecked", now).apply();
+        } catch (Exception ignored) {
+            // спробуємо наступного разу
+        }
+    }
+
     /** Завантажує графік. Викликати не з головного потоку. */
     static boolean refresh(Context c) {
+        checkVersion(c);
         String[] texts = new String[URLS.length];
         long[] stamps = new long[URLS.length];
         for (int i = 0; i < URLS.length; i++) {

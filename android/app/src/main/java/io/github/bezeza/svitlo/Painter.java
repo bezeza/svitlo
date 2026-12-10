@@ -28,10 +28,12 @@ final class Painter {
 
     private String updated = "";
     private boolean stale;
+    private String newVersion;
 
     /** s == null, коли даних немає взагалі. stale — дані давно не оновлювались. */
     static Bitmap draw(int widthDp, int heightDp, float density, Theme theme, Schedule s, ZonedDateTime now,
-                       String queue, String updated, boolean stale) {
+                       String queue, String updated, boolean stale,
+                       String newVersion) {
         float scale = Math.min(density, 3f);
         Bitmap bmp = Bitmap.createBitmap(Math.round(widthDp * scale), Math.round(heightDp * scale), Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(bmp);
@@ -39,6 +41,7 @@ final class Painter {
         Painter painter = new Painter(cv, theme, widthDp, heightDp);
         painter.updated = updated;
         painter.stale = stale;
+        painter.newVersion = newVersion;
         painter.background();
         if (queue == null) painter.message("Оберіть чергу", "натисніть тут");
         else if (s == null) painter.message("Немає даних", "Черга " + queue + " · натисніть тут");
@@ -170,8 +173,11 @@ final class Painter {
             }
             y += next;
         }
-        text(stale ? updated : "за графіком · " + updated, w / 2, y + 12, stale ? 11 : 10, stale ? t.maybe : t.faint, stale,
+        // попередження про старі дані важливіше за нову версію
+        if (stale) text(updated, w / 2, y + 12, 11, t.maybe, true, Paint.Align.CENTER);
+        else if (newVersion != null) text("Є нова версія " + newVersion + " · натисніть тут", w / 2, y + 12, 11, t.accent, true,
             Paint.Align.CENTER);
+        else text("за графіком · " + updated, w / 2, y + 12, 10, t.faint, false, Paint.Align.CENTER);
         cv.restore();
     }
 
