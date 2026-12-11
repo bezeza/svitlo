@@ -66,8 +66,9 @@ public class MainActivity extends Activity {
             swatches[i] = dot;
             LinearLayout cell = new LinearLayout(this);
             cell.setGravity(Gravity.CENTER);
-            cell.addView(dot, new LinearLayout.LayoutParams(dp(38), dp(38)));
-            themes.addView(cell, new LinearLayout.LayoutParams(0, dp(44), 1));
+            // 48 dp: менше палець не влучає певно
+            cell.addView(dot, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            themes.addView(cell, new LinearLayout.LayoutParams(0, dp(56), 1));
         }
 
         LinearLayout buttons = row(sheet);
@@ -82,8 +83,7 @@ public class MainActivity extends Activity {
 
         AppWidgetManager manager = getSystemService(AppWidgetManager.class);
         if (manager.isRequestPinAppWidgetSupported()) {
-            button(row(sheet), "Додати віджет на екран",
-                v -> manager.requestPinAppWidget(new ComponentName(this, SvitloWidget.class), null, null));
+            button(row(sheet), "Додати віджет на екран", v -> chooseSize(manager));
         }
 
         TextView note = new TextView(this);
@@ -104,7 +104,8 @@ public class MainActivity extends Activity {
         screen.addView(scroll, bottom);
         setContentView(screen);
 
-        RefreshJob.schedule(this);
+        // фонове оновлення потрібне лише віджетам; без них вистачить оновлення при відкритті
+        if (SvitloWidget.hasWidgets(this)) RefreshJob.schedule(this);
         refresh();
         if (saved == null && Store.queue(this) == null) chooseQueue();
     }
@@ -151,14 +152,26 @@ public class MainActivity extends Activity {
             .show();
     }
 
+    /** Які бувають віджети: назва для людини і клас із маніфесту. */
+    private static final String[] SIZES = {"Маленький 2×1", "Смужка 4×1", "Звичайний 4×2", "Із завтра 4×3"};
+    private static final Class<?>[] KINDS = {SmallWidget.class, StripWidget.class, SvitloWidget.class, BigWidget.class};
+
+    private void chooseSize(AppWidgetManager manager) {
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Який віджет додати")
+            .setItems(SIZES, (d, i) -> manager.requestPinAppWidget(new ComponentName(this, KINDS[i]), null, null))
+            .show();
+    }
+
     private void refresh() {
         show();
         new Thread(() -> {
-            boolean ok = Store.refresh(this);
+            Store.refresh(this);
             SvitloWidget.draw(getApplicationContext());
             runOnUiThread(() -> {
                 show();
-                problem.setVisibility(ok ? View.GONE : View.VISIBLE);
+                // «нема нових даних» — це не збій; попереджаємо лише, коли жодне джерело не відповіло
+                problem.setVisibility(Store.offline(this) ? View.VISIBLE : View.GONE);
             });
         }).start();
     }
@@ -190,7 +203,8 @@ public class MainActivity extends Activity {
         int width = Math.round(getResources().getDisplayMetrics().widthPixels / density) - 48;
         int rows = s == null ? 1 : Math.max(1, s.outages(0).size());
         preview.setImageBitmap(
-            Painter.draw(width, 128 + rows * 27, density, theme, s, now, queue,
-                SvitloWidget.updated(json), SvitloWidget.stale(json), newVersion));
+            // вище 259 dp Painter перемикається на макет «із завтра», під який тут місця нема
+            Painter.draw(width, Math.min(259, 128 + rows * 27), density, theme, s, now, queue,
+                SvitloWidget.updated(this, json), SvitloWidget.stale(json), newVersion));
     }
 }
