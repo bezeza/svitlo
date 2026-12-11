@@ -32,6 +32,11 @@ public class RefreshJob extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters params) {
+        // віджетів нема: качати графік нікому, і завдання більше не потрібне
+        if (!SvitloWidget.hasWidgets(this)) {
+            cancel(this);
+            return false;
+        }
         new Thread(() -> {
             Store.refresh(this);
             SvitloWidget.draw(this);

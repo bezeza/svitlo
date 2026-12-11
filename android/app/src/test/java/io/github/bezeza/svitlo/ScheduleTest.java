@@ -136,12 +136,12 @@ public class ScheduleTest {
 
     @Test
     public void onlyMaybeIsNeverCalledNoOutages() throws Exception {
-        assertEquals("Можливо: 04:00–05:00", day(DAY, 5, "maybe").summary(0));
+        assertEquals("За графіком можливо: 04:00–05:00", day(DAY, 5, "maybe").summary(0));
     }
 
     @Test
     public void maybeIsMarkedNextToSureOutage() throws Exception {
-        assertEquals("Нема: 01:00–02:00   04:00–05:00?", day(DAY, 2, "no", 5, "maybe").summary(0));
+        assertEquals("За графіком нема: 01:00–02:00   04:00–05:00?", day(DAY, 2, "no", 5, "maybe").summary(0));
     }
 
     @Test
@@ -176,5 +176,59 @@ public class ScheduleTest {
         assertEquals(1, Store.pick(new long[]{0, now - 20 * hour}, now));
         assertEquals(0, Store.pick(new long[]{now - 7 * hour, 0}, now));
         assertEquals(-1, Store.pick(new long[]{0, 0}, now));
+    }
+
+    @Test
+    public void maybeThenLightIsNotCalledTurningOn() throws Exception {
+        // 6.2 на 11.12.2026: о 19:00 «можливо», з 19:30 світло є
+        Schedule s = day(DAY, 20, "mfirst");
+        assertEquals("Світло точно буде з 19:30", s.next(at(19, 10)));
+        assertEquals("Увімкнуть о 20:00", day(DAY, 20, "no").next(at(19, 10)));
+    }
+
+    @Test
+    public void midnightIsSaidInWords() throws Exception {
+        Schedule s = new Schedule();
+        Arrays.fill(s.slots, ON);
+        s.slots[46] = OFF;
+        s.slots[47] = OFF;
+        assertEquals("Увімкнуть опівночі", s.next(at(23, 10)));
+        assertEquals("до опівночі", s.shortNext(at(23, 10)));
+    }
+
+    @Test
+    public void brokenDayKeyDoesNotHideTheRest() throws Exception {
+        JSONObject hours = new JSONObject();
+        for (int h = 1; h <= 24; h++) hours.put(String.valueOf(h), h == 16 ? "no" : "yes");
+        String ts = String.valueOf(DAY.atStartOfDay(Schedule.KYIV).toEpochSecond());
+        JSONObject data = new JSONObject()
+            .put("not-a-number", new JSONObject().put("GPV6.2", hours))
+            .put("123", "not an object")
+            .put(ts, new JSONObject().put("GPV6.2", hours));
+        JSONObject json = new JSONObject().put("fact", new JSONObject().put("data", data));
+        assertEquals("Вимкнуть о 15:00", Schedule.of(json, "6.2", DAY).next(at(12, 0)));
+        assertTrue(Schedule.hasDay(json, DAY));
+        assertFalse(Schedule.hasDay(json, DAY.plusDays(1)));
+        assertFalse(Schedule.hasDay(null, DAY));
+    }
+
+    @Test
+    public void timeFromTheFutureIsNotTrusted() {
+        long now = 100 * 3600_000L, minute = 60_000L;
+        assertEquals(0, Store.sane(now + 30 * minute, now));
+        assertEquals(now + 5 * minute, Store.sane(now + 5 * minute, now));
+        assertFalse(Store.fresh(now + 30 * minute, now));
+        assertTrue(Store.fresh(now - 2 * 60 * minute, now));
+        assertFalse(Store.fresh(now - 4 * 60 * minute, now));
+    }
+
+    @Test
+    public void sourceWithTodayWins() {
+        long now = 100 * 3600_000L, hour = 3600_000L;
+        // своє джерело свіже, але сьогоднішньої доби в ньому нема: беремо резервне, де вона є
+        assertEquals(1, Store.pick(new long[]{now, now - hour}, new boolean[]{false, true}, now));
+        assertEquals(0, Store.pick(new long[]{now, now - hour}, new boolean[]{true, true}, now));
+        // сьогодні нема ніде: як раніше, за часом
+        assertEquals(0, Store.pick(new long[]{now, now - hour}, new boolean[]{false, false}, now));
     }
 }

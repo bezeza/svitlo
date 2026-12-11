@@ -84,17 +84,19 @@ final class Painter {
         text(word, x + 16, y, size, t.text, true, Paint.Align.LEFT);
         boolean third = tall && h >= 100;
         if (stale && !third) {
-            text("⚠️ дані застаріли", w / 2, y + 22, 13, t.maybe, true, Paint.Align.CENTER);
+            text("⚠️ дані застаріли", w / 2, y + 22, 13, t.warn, true, Paint.Align.CENTER);
             return;
         }
         // коли третього рядка нема, черга стоїть поруч із часом
-        String till = third ? s.shortNext(now) : queue + " · " + s.shortNext(now);
+        // «за графіком», де є місце: віджет показує графік, а не датчик світла
+        String till = third ? s.shortNext(now)
+            : queue + " · " + (w >= 150 ? "за графіком " : "") + s.shortNext(now);
         fit(till, 15, w - 16, true);
         text(till, w / 2, y + 22, p.getTextSize(), t.accent, true, Paint.Align.CENTER);
         if (third) {
             String last = stale ? "⚠️ дані застаріли" : "Черга " + queue + " · за графіком";
             if (!stale && w < 150) last = "Черга " + queue;
-            text(last, w / 2, y + 40, 11, stale ? t.maybe : t.faint, stale, Paint.Align.CENTER);
+            text(last, w / 2, y + 40, 11, stale ? t.warn : t.faint, stale, Paint.Align.CENTER);
         }
     }
 
@@ -107,7 +109,7 @@ final class Painter {
         float used = p.measureText(word(state));
         String till = stale ? "⚠️ дані застаріли" : "черга " + queue + " · " + s.shortNext(now);
         fit(till, 14, w - pad * 2 - used - 28, true);
-        text(till, w - pad, top + 16, p.getTextSize(), stale ? t.maybe : t.accent, true, Paint.Align.RIGHT);
+        text(till, w - pad, top + 16, p.getTextSize(), stale ? t.warn : t.accent, true, Paint.Align.RIGHT);
         bar(s, 0, now, pad, top + 28, w - pad * 2, 16);
         String times = s.summary(Schedule.slotOf(now));
         fit(times, 13, w - pad * 2, true);
@@ -174,15 +176,15 @@ final class Painter {
             y += next;
         }
         // попередження про старі дані важливіше за нову версію
-        if (stale) text(updated, w / 2, y + 12, 11, t.maybe, true, Paint.Align.CENTER);
+        if (stale) text(updated, w / 2, y + 12, 11, t.warn, true, Paint.Align.CENTER);
         else if (newVersion != null) text("Є нова версія " + newVersion + " · натисніть тут", w / 2, y + 12, 11, t.accent, true,
             Paint.Align.CENTER);
-        else text("за графіком · " + updated, w / 2, y + 12, 10, t.faint, false, Paint.Align.CENTER);
+        else text("за графіком · " + updated, w / 2, y + 12, 11, t.faint, false, Paint.Align.CENTER);
         cv.restore();
     }
 
     /** Стан словами без емодзі: кольорову крапку малюємо самі. */
-    private static String word(int state) {
+    static String word(int state) {
         return state == Schedule.ON ? "Світло є" : state == Schedule.OFF ? "Світла нема"
             : state == Schedule.MAYBE ? "Можливо без світла" : "Немає графіка";
     }
@@ -231,7 +233,7 @@ final class Painter {
         }
         for (int hour = 0; hour <= 24; hour += 2) {
             Paint.Align align = hour == 0 ? Paint.Align.LEFT : hour == 24 ? Paint.Align.RIGHT : Paint.Align.CENTER;
-            text(String.valueOf(hour), x + hour * 2 * cell, y + height + 13, 10, t.soft, false, align);
+            text(String.valueOf(hour), x + hour * 2 * cell, y + height + 13, 11, t.soft, false, align);
         }
     }
 

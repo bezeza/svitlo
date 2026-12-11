@@ -12,6 +12,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 
 /** Обрана черга та останні завантажені дані. */
 final class Store {
@@ -57,10 +58,26 @@ final class Store {
         }
     }
 
-    static final long STALE_AFTER = 6 * 3600_000L;
+    /** Роутер і телефон шлють графік щогодини, тож три години без оновлень — уже привід попередити. */
+    static final long STALE_AFTER = 3 * 3600_000L;
+    /** Наскільки годинник джерела може поспішати, щоб ми ще вірили його позначці часу. */
+    static final long FUTURE_SLACK = 10 * 60_000L;
+    /** Більший файл графіка — точно не графік: 10 КБ звичайний розмір. */
+    static final int MAX_BYTES = 1_000_000;
 
+    /** Свіжі дані: не старші за STALE_AFTER і не з майбутнього. */
     static boolean fresh(long stamp, long now) {
-        return now - stamp <= STALE_AFTER;
+        return stamp <= now + FUTURE_SLACK && now - stamp <= STALE_AFTER;
+    }
+
+    /** Позначка часу, якій можна вірити, або 0: час із майбутнього — помилка годинника джерела. */
+    static long sane(long stamp, long now) {
+        return stamp > now + FUTURE_SLACK ? 0 : stamp;
+    }
+
+    /** Чи останнє оновлення не дістало жодного джерела (немає інтернету чи всі джерела лежать). */
+    static boolean offline(Context c) {
+        return prefs(c).getLong("failedAt", 0) > 0;
     }
 
     /**
@@ -77,11 +94,22 @@ final class Store {
     }
 
     /**
+     * Те саме, але спершу серед джерел, де є сьогоднішня доба (has[i]). Свіже джерело без сьогодні
+     * інакше показало б «Графіка ще нема», хоча в іншому графік є.
+     */
+    static int pick(long[] stamps, boolean[] has, long now) {
+        long[] withToday = new long[stamps.length];
+        for (int i = 0; i < stamps.length; i++) withToday[i] = has[i] ? stamps[i] : 0;
+        int best = pick(withToday, now);
+        return best >= 0 ? best : pick(stamps, now);
+    }
+
+    /**
      * Чи можна замінити збережені дані завантаженими: старіші не пишемо поверх новіших.
      * Позначка з майбутнього — помилка джерела, її не бережемо.
      */
     static boolean replaces(long loaded, long saved, long now) {
-        return loaded >= saved || saved > now + 3600_000L;
+        return loaded >= saved || saved > now + FUTURE_SLACK;
     }
 
     /** Назва новішої версії або null, якщо новішої нема. */
@@ -117,24 +145,37 @@ final class Store {
         checkVersion(c);
         String[] texts = new String[URLS.length];
         long[] stamps = new long[URLS.length];
+        boolean[] has = new boolean[URLS.length];
+        LocalDate today = LocalDate.now(Schedule.KYIV);
         for (int i = 0; i < URLS.length; i++) {
+            long now = System.currentTimeMillis();
             try {
-                String text = get(URLS[i] + "?t=" + System.currentTimeMillis());
+                String text = get(URLS[i] + "?t=" + now);
                 JSONObject json = new JSONObject(text);
                 json.getJSONObject("fact").getJSONObject("data");
                 texts[i] = text;
-                // без позначки часу джерело все одно краще, ніж нічого
-                stamps[i] = Math.max(1, stamp(json));
+                // без позначки часу (чи з позначкою з майбутнього) джерело все одно краще, ніж нічого
+                stamps[i] = Math.max(1, sane(stamp(json), now));
+                has[i] = Schedule.hasDay(json, today);
             } catch (Exception ignored) {
                 // пробуємо наступне джерело
             }
-            if (i == 0 && stamps[0] > 0 && fresh(stamps[0], System.currentTimeMillis())) break;
+            if (i == 0 && has[0] && fresh(stamps[0], now)) break;
         }
-        int best = pick(stamps, System.currentTimeMillis());
-        // свого джерела на мить нема, а резервне відстає: лишаємо те, що вже маємо
-        if (best < 0 || !replaces(stamps[best], stamp(cached(c)), System.currentTimeMillis())) return false;
-        prefs(c).edit().putString("json", texts[best]).apply();
-        return true;
+        long now = System.currentTimeMillis();
+        int best = pick(stamps, has, now);
+        if (best < 0) {
+            prefs(c).edit().putLong("failedAt", now).apply();
+            return false;
+        }
+        JSONObject saved = cached(c);
+        boolean keep = !replaces(stamps[best], stamp(saved), now)
+            // збережені дані мають сьогоднішню добу, а нові — ні: не міняємо краще на гірше
+            || (!has[best] && Schedule.hasDay(saved, today));
+        SharedPreferences.Editor edit = prefs(c).edit().putLong("failedAt", 0);
+        if (!keep) edit.putString("json", texts[best]);
+        edit.apply();
+        return !keep;
     }
 
     private static String get(String url) throws IOException {
@@ -144,7 +185,10 @@ final class Store {
         try (InputStream in = con.getInputStream()) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
-            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            for (int n; (n = in.read(buf)) > 0; ) {
+                out.write(buf, 0, n);
+                if (out.size() > MAX_BYTES) throw new IOException("завеликий файл");
+            }
             return new String(out.toByteArray(), StandardCharsets.UTF_8);
         } finally {
             con.disconnect();

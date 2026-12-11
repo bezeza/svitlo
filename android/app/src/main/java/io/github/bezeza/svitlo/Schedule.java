@@ -25,9 +25,12 @@ final class Schedule {
         JSONObject data = json.getJSONObject("fact").getJSONObject("data");
         for (Iterator<String> it = data.keys(); it.hasNext(); ) {
             String ts = it.next();
-            LocalDate date = Instant.ofEpochSecond(Long.parseLong(ts)).atZone(KYIV).toLocalDate();
+            LocalDate date = dateOf(ts);
+            // зіпсований ключ доби пропускаємо, а не ховаємо весь графік
+            if (date == null) continue;
             int base = date.equals(today) ? 0 : date.equals(today.plusDays(1)) ? 48 : -1;
-            JSONObject group = data.getJSONObject(ts).optJSONObject("GPV" + queue);
+            JSONObject day = data.optJSONObject(ts);
+            JSONObject group = day == null ? null : day.optJSONObject("GPV" + queue);
             if (base < 0 || group == null) continue;
             for (int h = 0; h < 24; h++) {
                 int[] pair = pair(group.optString(String.valueOf(h + 1)));
@@ -36,6 +39,27 @@ final class Schedule {
             }
         }
         return s;
+    }
+
+    /** Доба за ключем-секундами або null, якщо ключ не число. */
+    private static LocalDate dateOf(String ts) {
+        try {
+            return Instant.ofEpochSecond(Long.parseLong(ts)).atZone(KYIV).toLocalDate();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Чи є у файлі хоч якась черга на цю добу. Джерело без сьогоднішньої доби гірше за те, де вона є. */
+    static boolean hasDay(JSONObject json, LocalDate day) {
+        JSONObject data = json == null ? null : json.optJSONObject("fact");
+        data = data == null ? null : data.optJSONObject("data");
+        if (data == null) return false;
+        for (Iterator<String> it = data.keys(); it.hasNext(); ) {
+            String ts = it.next();
+            if (day.equals(dateOf(ts)) && data.optJSONObject(ts) != null && data.optJSONObject(ts).length() > 0) return true;
+        }
+        return false;
     }
 
     private static int[] pair(String code) {
@@ -158,7 +182,8 @@ final class Schedule {
         for (Outage o : list) anySure |= o.sure();
         String more = list.size() > 3 ? "  +" + (list.size() - 3) : "";
         String line = join(list.subList(0, Math.min(3, list.size())), "   ") + more;
-        return anySure ? "Нема: " + line : "Можливо: " + line.replace("?", "");
+        // «за графіком»: віджет знає лише графік, аварійних відключень він не бачить
+        return anySure ? "За графіком нема: " + line : "За графіком можливо: " + line.replace("?", "");
     }
 
     private static boolean dark(int state) {
@@ -203,7 +228,13 @@ final class Schedule {
         if (slots[cur] == NONE) return "даних ще нема";
         int i = change(cur);
         if (i == slots.length || slots[i] == NONE) return "без змін";
-        return "до " + (i >= 48 ? "завтра " : "") + clock(i);
+        return "до " + when(i);
+    }
+
+    /** Мить зміни словами: «13:00», «опівночі» або «завтра 13:00». */
+    private static String when(int slot) {
+        if (slot == 48) return "опівночі";
+        return (slot > 48 ? "завтра " : "") + clock(slot);
     }
 
     private int change(int cur) {
@@ -227,9 +258,11 @@ final class Schedule {
         if (i == slots.length || slots[i] == NONE) {
             return i <= 48 ? "До кінця доби без змін" : "До кінця завтра без змін";
         }
+        // під час «можливо» світло, може, й не вимикали: «увімкнуть» тут брехало б
+        if (slots[cur] == MAYBE && slots[i] == ON) return "Світло точно буде з " + when(i);
         String verb = slots[i] == ON ? "Увімкнуть" : slots[i] == OFF ? "Вимкнуть"
             : slots[cur] == OFF ? "Можуть увімкнути" : "Можуть вимкнути";
-        return verb + (i >= 48 ? " завтра" : "") + " о " + clock(i);
+        return verb + " " + (i == 48 ? "опівночі" : (i > 48 ? "завтра о " : "о ") + clock(i));
     }
 
     private static String duration(int mins) {
