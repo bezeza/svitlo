@@ -27,6 +27,8 @@ public class MainActivity extends Activity {
     private TextView problem;
     private Button queueButton;
     private Button download;
+    private Button refreshButton;
+    private TextView note;
     private final View[] swatches = new View[Theme.ALL.length];
 
     @Override
@@ -72,7 +74,7 @@ public class MainActivity extends Activity {
 
         LinearLayout buttons = row(sheet);
         queueButton = button(buttons, "", v -> chooseQueue());
-        button(buttons, "Оновити", v -> refresh());
+        refreshButton = button(buttons, "Оновити", v -> refresh());
         button(buttons, "Сайт",
             v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://bezeza.github.io/svitlo/"))));
 
@@ -86,8 +88,7 @@ public class MainActivity extends Activity {
                 v -> manager.requestPinAppWidget(new ComponentName(this, SvitloWidget.class), null, null));
         }
 
-        TextView note = new TextView(this);
-        note.setText("Неофіційний застосунок, графік з poe.pl.ua");
+        note = new TextView(this);
         note.setTextColor(0xFF7E848E);
         note.setTextSize(11);
         note.setGravity(Gravity.CENTER);
@@ -153,14 +154,29 @@ public class MainActivity extends Activity {
 
     private void refresh() {
         show();
+        refreshButton.setEnabled(false);
+        refreshButton.setText("Оновлюю…");
         new Thread(() -> {
             boolean ok = Store.refresh(this);
             SvitloWidget.draw(getApplicationContext());
             runOnUiThread(() -> {
                 show();
                 problem.setVisibility(ok ? View.GONE : View.VISIBLE);
+                refreshButton.setEnabled(true);
+                refreshButton.setText(ok ? "✓ Перевірено" : "✗ Нема зв’язку");
+                // кілька секунд показуємо результат, потім кнопка знову готова
+                refreshButton.postDelayed(() -> refreshButton.setText("Оновити"), 3000);
             });
         }).start();
+    }
+
+    /** «перевірено 15:42», а якщо не сьогодні, то з датою. */
+    private String checkedText() {
+        long checked = Store.checked(this);
+        if (checked == 0) return "ще не перевіряли";
+        ZonedDateTime time = java.time.Instant.ofEpochMilli(checked).atZone(Schedule.KYIV);
+        boolean today = time.toLocalDate().equals(ZonedDateTime.now(Schedule.KYIV).toLocalDate());
+        return "перевірено " + time.format(java.time.format.DateTimeFormatter.ofPattern(today ? "HH:mm" : "dd.MM HH:mm"));
     }
 
     private void show() {
@@ -183,6 +199,8 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {
             // покажемо «немає даних»
         }
+        note.setText("Неофіційний застосунок, графік з poe.pl.ua\nВерсія " + BuildConfig.VERSION_NAME
+            + " · " + checkedText());
         String newVersion = Store.newVersion(this);
         download.setVisibility(newVersion == null ? View.GONE : View.VISIBLE);
         if (newVersion != null) download.setText("Завантажити нову версію " + newVersion);
