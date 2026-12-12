@@ -135,7 +135,10 @@ public class MainActivity extends Activity {
         bg.setCornerRadius(dp(13));
         b.setBackground(bg);
         b.setOnClickListener(click);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1);
+        // висота зростає разом із шрифтом, щоб напис не обрізався
+        b.setMinHeight(dp(44));
+        b.setMinimumHeight(dp(44));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
         if (row.getChildCount() > 0) lp.leftMargin = dp(8);
         row.addView(b, lp);
         return b;
@@ -207,8 +210,11 @@ public class MainActivity extends Activity {
         float density = getResources().getDisplayMetrics().density;
         int width = Math.round(getResources().getDisplayMetrics().widthPixels / density) - 48;
         int rows = s == null ? 1 : Math.max(1, s.outages(0).size());
+        float fontScale = getResources().getConfiguration().fontScale;
+        int height = Math.round((128 + rows * 27) * Store.textScale(fontScale));
         preview.setImageBitmap(
-            Painter.draw(width, 128 + rows * 27, density, theme, s, now, queue,
+            Painter.draw(width, height, density, fontScale, theme, s, now, queue,
                 SvitloWidget.updated(json), SvitloWidget.stale(json), newVersion));
+        preview.setContentDescription(SvitloWidget.description(s, queue, SvitloWidget.stale(json), now));
     }
 }
