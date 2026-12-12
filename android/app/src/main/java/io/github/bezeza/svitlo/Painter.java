@@ -124,7 +124,9 @@ final class Painter {
         boolean big = h >= 260;
 
         float head = 48;
-        float foot = 16;
+        // попередження про старі дані важливіше за оновлення
+        boolean notice = !stale && newVersion != null;
+        float foot = notice ? 28 : 16;
         float room = h - 20;
         boolean tomorrowRows = big && known;
         // скільки рядків влізає майже без зменшення шрифту
@@ -175,12 +177,19 @@ final class Painter {
             }
             y += next;
         }
-        // попередження про старі дані важливіше за нову версію
         if (stale) text(updated, w / 2, y + 12, 11, t.maybe, true, Paint.Align.CENTER);
-        else if (newVersion != null) text("Є нова версія " + newVersion + " · натисніть тут", w / 2, y + 12, 11, t.accent, true,
-            Paint.Align.CENTER);
+        else if (notice) updatePill(y + 3, pad, inner);
         else text("за графіком · " + updated, w / 2, y + 12, 10, t.faint, false, Paint.Align.CENTER);
         cv.restore();
+    }
+
+    /** Яскрава плашка про оновлення: її видно одразу, а натискання веде до кнопки оновлення. */
+    private void updatePill(float top, float x, float width) {
+        p.setColor(t.accent);
+        cv.drawRoundRect(new RectF(x, top, x + width, top + 22), 11, 11, p);
+        String line = "🎉 Ух ти, оновлення є! Ану, друже, оновись";
+        fit(line, 12, width - 16, true);
+        text(line, x + width / 2, top + 15.5f, p.getTextSize(), t.bottom | 0xFF000000, true, Paint.Align.CENTER);
     }
 
     /** Стан словами без емодзі: кольорову крапку малюємо самі. */

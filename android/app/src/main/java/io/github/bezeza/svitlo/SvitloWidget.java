@@ -77,7 +77,7 @@ public class SvitloWidget extends AppWidgetProvider {
             v.setImageViewBitmap(R.id.picture,
                 Painter.draw(width, height, density, fontScale, Store.theme(c), s, now, queue, updated, stale(json),
                     Store.newVersion(c)));
-            v.setContentDescription(R.id.picture, description(s, queue, stale(json), now));
+            v.setContentDescription(R.id.picture, description(s, queue, stale(json), now, Store.newVersion(c)));
             v.setOnClickPendingIntent(R.id.root, tap);
             manager.updateAppWidget(id, v);
         }
@@ -95,10 +95,11 @@ public class SvitloWidget extends AppWidgetProvider {
     }
 
     /** Що озвучить TalkBack замість картинки. */
-    static String description(Schedule s, String queue, boolean stale, ZonedDateTime now) {
-        if (queue == null) return "Світло Полтавщина. Натисніть, щоб обрати чергу.";
-        if (s == null) return "Немає даних для черги " + queue + ". Натисніть, щоб оновити.";
-        return (stale ? "Дані застаріли. " : "") + "Черга " + queue + ". " + s.describe(now);
+    static String description(Schedule s, String queue, boolean stale, ZonedDateTime now, String newVersion) {
+        String update = newVersion == null ? "" : " Вийшла нова версія " + newVersion + ": натисніть, щоб оновитись.";
+        if (queue == null) return "Світло Полтавщина. Натисніть, щоб обрати чергу." + update;
+        if (s == null) return "Немає даних для черги " + queue + ". Натисніть, щоб оновити." + update;
+        return (stale ? "Дані застаріли. " : "") + "Черга " + queue + ". " + s.describe(now) + update;
     }
 
     static boolean stale(JSONObject json) {

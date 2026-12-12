@@ -80,7 +80,13 @@ public class MainActivity extends Activity {
             v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://bezeza.github.io/svitlo/"))));
 
         download = button(row(sheet), "", v -> update());
-        download.setTextColor(0xFFD9B877);
+        // яскрава золота кнопка: на неї мають натиснути
+        download.setTextColor(0xFF15161B);
+        download.setTypeface(download.getTypeface(), android.graphics.Typeface.BOLD);
+        GradientDrawable gold = new GradientDrawable();
+        gold.setColor(0xFFD9B877);
+        gold.setCornerRadius(dp(13));
+        download.setBackground(gold);
 
         AppWidgetManager manager = getSystemService(AppWidgetManager.class);
         if (manager.isRequestPinAppWidgetSupported()) {
@@ -259,7 +265,7 @@ public class MainActivity extends Activity {
             + " · " + checkedText());
         String newVersion = Store.newVersion(this);
         download.setVisibility(newVersion == null ? View.GONE : View.VISIBLE);
-        if (newVersion != null && !updating) download.setText("Оновити до версії " + newVersion);
+        if (newVersion != null && !updating) download.setText("🎉 Оновитись до версії " + newVersion);
         float density = getResources().getDisplayMetrics().density;
         int width = Math.round(getResources().getDisplayMetrics().widthPixels / density) - 48;
         int rows = s == null ? 1 : Math.max(1, s.outages(0).size());
@@ -268,6 +274,6 @@ public class MainActivity extends Activity {
         preview.setImageBitmap(
             Painter.draw(width, height, density, fontScale, theme, s, now, queue,
                 SvitloWidget.updated(json), SvitloWidget.stale(json), newVersion));
-        preview.setContentDescription(SvitloWidget.description(s, queue, SvitloWidget.stale(json), now));
+        preview.setContentDescription(SvitloWidget.description(s, queue, SvitloWidget.stale(json), now, newVersion));
     }
 }
