@@ -8,10 +8,12 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.function.LongConsumer;
 
 /** Обрана черга та останні завантажені дані. */
 final class Store {
@@ -169,14 +171,21 @@ final class Store {
 
     static String read(InputStream in, int max) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
+        copy(in, out, max, done -> { });
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    /** Переписує потік, але не більше max байтів: більше — помилка. progress отримує, скільки вже переписано. */
+    static long copy(InputStream in, OutputStream out, int max, LongConsumer progress) throws IOException {
         byte[] buf = new byte[8192];
-        int total = 0;
+        long total = 0;
         for (int n; (n = in.read(buf)) > 0; ) {
             total += n;
             if (total > max) throw new IOException("Відповідь завелика");
             out.write(buf, 0, n);
+            progress.accept(total);
         }
-        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        return total;
     }
 
     /** У скільки разів збільшити малюнок за системним розміром шрифту: від 1 до 1,5. */
