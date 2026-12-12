@@ -66,6 +66,7 @@ public class SvitloWidget extends AppWidgetProvider {
         PendingIntent tap = PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE);
         String updated = updated(json);
         float density = c.getResources().getDisplayMetrics().density;
+        float fontScale = c.getResources().getConfiguration().fontScale;
         for (int id : ids) {
             Bundle size = manager.getAppWidgetOptions(id);
             int width = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
@@ -74,12 +75,9 @@ public class SvitloWidget extends AppWidgetProvider {
             if (height <= 0) height = 180;
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
             v.setImageViewBitmap(R.id.picture,
-                Painter.draw(width, height, density, Store.theme(c), s, now, queue, updated, stale(json),
+                Painter.draw(width, height, density, fontScale, Store.theme(c), s, now, queue, updated, stale(json),
                     Store.newVersion(c)));
-            if (s != null) {
-                v.setContentDescription(R.id.picture, (stale(json) ? "Дані застаріли. " : "")
-                    + Schedule.status(s.slots[Schedule.slotOf(now)]) + ". " + s.next(now));
-            }
+            v.setContentDescription(R.id.picture, description(s, queue, stale(json), now));
             v.setOnClickPendingIntent(R.id.root, tap);
             manager.updateAppWidget(id, v);
         }
@@ -94,6 +92,13 @@ public class SvitloWidget extends AppWidgetProvider {
         } else {
             alarms.set(AlarmManager.RTC, at, tick(c));
         }
+    }
+
+    /** Що озвучить TalkBack замість картинки. */
+    static String description(Schedule s, String queue, boolean stale, ZonedDateTime now) {
+        if (queue == null) return "Світло Полтавщина. Натисніть, щоб обрати чергу.";
+        if (s == null) return "Немає даних для черги " + queue + ". Натисніть, щоб оновити.";
+        return (stale ? "Дані застаріли. " : "") + "Черга " + queue + ". " + s.describe(now);
     }
 
     static boolean stale(JSONObject json) {

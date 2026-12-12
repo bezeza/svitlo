@@ -188,6 +188,40 @@ final class Schedule {
         }
     }
 
+    /** Стан словами без емодзі: його кольорову крапку малює Painter, а голосовий помічник емодзі читає вголос. */
+    static String plain(int state) {
+        switch (state) {
+            case ON: return "Світло є";
+            case OFF: return "Світла нема";
+            case MAYBE: return "Можливо без світла";
+            default: return "Немає графіка";
+        }
+    }
+
+    /** Повний опис для голосового помічника: стан, що далі і всі відключення сьогодні та завтра. */
+    String describe(ZonedDateTime now) {
+        StringBuilder b = new StringBuilder(plain(slots[slotOf(now)])).append(". ").append(next(now)).append(".");
+        describeDay(b, "Сьогодні", 0);
+        if (slots[48] != NONE) describeDay(b, "Завтра", 48);
+        return b.toString();
+    }
+
+    private void describeDay(StringBuilder b, String day, int start) {
+        List<Outage> list = outages(start);
+        b.append(' ').append(day).append(": ");
+        if (list.isEmpty()) {
+            b.append(nothing(known(start))).append('.');
+            return;
+        }
+        for (int i = 0; i < list.size(); i++) {
+            Outage o = list.get(i);
+            if (i > 0) b.append("; ");
+            b.append(o.sure() ? "без світла з " + time(o.offFrom) + " до " + time(o.offTo)
+                : "можливо без світла з " + time(o.from) + " до " + time(o.to));
+        }
+        b.append('.');
+    }
+
     static String shortStatus(int state) {
         switch (state) {
             case ON: return "💡 Є";

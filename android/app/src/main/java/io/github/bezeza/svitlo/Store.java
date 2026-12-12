@@ -117,9 +117,15 @@ final class Store {
         }
     }
 
-    /** Завантажує графік. Викликати не з головного потоку. */
+    /** Завантажує графік і заодно дивиться, чи нема нової версії. Не з головного потоку. */
     static boolean refresh(Context c) {
+        boolean ok = loadData(c);
+        // версію після даних: повільна мережа не має затримувати графік
         checkVersion(c);
+        return ok;
+    }
+
+    private static boolean loadData(Context c) {
         String[] texts = new String[URLS.length];
         long[] stamps = new long[URLS.length];
         for (int i = 0; i < URLS.length; i++) {
@@ -146,17 +152,35 @@ final class Store {
         return true;
     }
 
+    /** Графік займає десяток кілобайтів: усе, що більше, — помилка або підміна джерела. */
+    static final int MAX_BYTES = 1_000_000;
+
     private static String get(String url) throws IOException {
         HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
         con.setConnectTimeout(8000);
         con.setReadTimeout(8000);
         try (InputStream in = con.getInputStream()) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            if (con.getContentLengthLong() > MAX_BYTES) throw new IOException("Відповідь завелика");
+            return read(in, MAX_BYTES);
         } finally {
             con.disconnect();
         }
+    }
+
+    static String read(InputStream in, int max) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int total = 0;
+        for (int n; (n = in.read(buf)) > 0; ) {
+            total += n;
+            if (total > max) throw new IOException("Відповідь завелика");
+            out.write(buf, 0, n);
+        }
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    /** У скільки разів збільшити малюнок за системним розміром шрифту: від 1 до 1,5. */
+    static float textScale(float fontScale) {
+        return Math.max(1f, Math.min(fontScale, 1.5f));
     }
 }

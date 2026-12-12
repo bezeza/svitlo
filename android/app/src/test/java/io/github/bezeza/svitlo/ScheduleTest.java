@@ -151,6 +151,34 @@ public class ScheduleTest {
     }
 
     @Test
+    public void spokenDescriptionHasStatusAndEveryOutage() throws Exception {
+        String text = day(DAY, 10, "second", 11, "no", 12, "mfirst", 20, "no").describe(at(8, 15));
+        assertTrue(text, text.startsWith("Світло є. Вимкнуть о 09:30."));
+        assertTrue(text, text.contains("Сьогодні: без світла з 09:30 до 11:00; без світла з 19:00 до 20:00."));
+        assertFalse(text, text.contains("Завтра"));
+        assertFalse(text, text.contains("💡"));
+    }
+
+    @Test
+    public void responseOverTheLimitIsRejected() throws Exception {
+        byte[] ok = new byte[100];
+        assertEquals(100, Store.read(new java.io.ByteArrayInputStream(ok), 100).length());
+        try {
+            Store.read(new java.io.ByteArrayInputStream(new byte[101]), 100);
+            org.junit.Assert.fail("мало б відхилити");
+        } catch (java.io.IOException expected) {
+            // так і має бути
+        }
+    }
+
+    @Test
+    public void fontScaleStaysBetweenOneAndOneAndHalf() {
+        assertEquals(1f, Store.textScale(0.85f), 0f);
+        assertEquals(1.3f, Store.textScale(1.3f), 0f);
+        assertEquals(1.5f, Store.textScale(2f), 0f);
+    }
+
+    @Test
     public void olderDataNeverReplacesNewer() {
         long now = 100 * 3600_000L;
         assertFalse(Store.replaces(now - 12 * 3600_000L, now - 60_000L, now));

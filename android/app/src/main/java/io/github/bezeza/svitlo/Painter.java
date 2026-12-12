@@ -31,22 +31,24 @@ final class Painter {
     private String newVersion;
 
     /** s == null, коли даних немає взагалі. stale — дані давно не оновлювались. */
-    static Bitmap draw(int widthDp, int heightDp, float density, Theme theme, Schedule s, ZonedDateTime now,
-                       String queue, String updated, boolean stale,
-                       String newVersion) {
+    static Bitmap draw(int widthDp, int heightDp, float density, float fontScale, Theme theme, Schedule s,
+                       ZonedDateTime now, String queue, String updated, boolean stale, String newVersion) {
         float scale = Math.min(density, 3f);
+        // Великий системний шрифт: малюємо на меншому «полотні» й збільшуємо, усе росте разом з текстом
+        float k = Store.textScale(fontScale);
+        float lw = widthDp / k, lh = heightDp / k;
         Bitmap bmp = Bitmap.createBitmap(Math.round(widthDp * scale), Math.round(heightDp * scale), Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(bmp);
-        cv.scale(scale, scale);
-        Painter painter = new Painter(cv, theme, widthDp, heightDp);
+        cv.scale(scale * k, scale * k);
+        Painter painter = new Painter(cv, theme, lw, lh);
         painter.updated = updated;
         painter.stale = stale;
         painter.newVersion = newVersion;
         painter.background();
         if (queue == null) painter.message("Оберіть чергу", "натисніть тут");
         else if (s == null) painter.message("Немає даних", "Черга " + queue + " · натисніть тут");
-        else if (widthDp < 230) painter.small(s, now, queue);
-        else if (heightDp < 140) painter.strip(s, now, queue);
+        else if (lw < 230) painter.small(s, now, queue);
+        else if (lh < 140) painter.strip(s, now, queue);
         else painter.full(s, now, queue);
         return bmp;
     }
@@ -183,8 +185,7 @@ final class Painter {
 
     /** Стан словами без емодзі: кольорову крапку малюємо самі. */
     private static String word(int state) {
-        return state == Schedule.ON ? "Світло є" : state == Schedule.OFF ? "Світла нема"
-            : state == Schedule.MAYBE ? "Можливо без світла" : "Немає графіка";
+        return Schedule.plain(state);
     }
 
     private void dot(float x, float y, int state) {
@@ -229,7 +230,8 @@ final class Painter {
             p.setColor(t.accent);
             cv.drawRoundRect(new RectF(at - 1.5f, y - 3, at + 1.5f, y + height + 3), 1.5f, 1.5f, p);
         }
-        for (int hour = 0; hour <= 24; hour += 2) {
+        // на вузькому полотні (великий шрифт) підписуємо кожні 4 години, щоб цифри не злипались
+        for (int hour = 0; hour <= 24; hour += width < 220 ? 4 : 2) {
             Paint.Align align = hour == 0 ? Paint.Align.LEFT : hour == 24 ? Paint.Align.RIGHT : Paint.Align.CENTER;
             text(String.valueOf(hour), x + hour * 2 * cell, y + height + 13, 10, t.soft, false, align);
         }
@@ -272,8 +274,16 @@ final class Painter {
             text(range, x + 19, top + 16.5f, 14.5f, past ? t.faint : t.text, true, Paint.Align.LEFT);
             float used = 19 + p.measureText(range) + 10;
             String note = o.note();
-            fit(note, 12, width - used - 8, false);
-            text(note, x + width - 9, top + 16, p.getTextSize(), past ? t.faint : t.soft, false, Paint.Align.RIGHT);
+            float room = width - used - 8;
+            fit(note, 12, room, false);
+            // на вузькому полотні довга примітка налізає на час: скорочуємо, а якщо й так ні, прибираємо
+            if (p.measureText(note) > room && note.startsWith("можливо ")) {
+                note = note.substring("можливо ".length());
+                fit(note, 12, room, false);
+            }
+            if (p.measureText(note) <= room) {
+                text(note, x + width - 9, top + 16, p.getTextSize(), past ? t.faint : t.soft, false, Paint.Align.RIGHT);
+            }
         }
         if (!shown.later.isEmpty()) {
             float top = y + list.size() * (ROW_H + ROW_GAP);
