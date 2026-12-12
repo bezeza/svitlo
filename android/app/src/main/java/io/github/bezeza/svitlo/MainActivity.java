@@ -27,6 +27,7 @@ public class MainActivity extends Activity {
     private TextView problem;
     private Button queueButton;
     private Button download;
+    private boolean updating;
     private Button refreshButton;
     private TextView note;
     private final View[] swatches = new View[Theme.ALL.length];
@@ -78,9 +79,14 @@ public class MainActivity extends Activity {
         button(buttons, "Сайт",
             v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://bezeza.github.io/svitlo/"))));
 
-        download = button(row(sheet), "",
-            v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Store.DOWNLOAD))));
-        download.setTextColor(0xFFD9B877);
+        download = button(row(sheet), "", v -> update());
+        // яскрава золота кнопка: на неї мають натиснути
+        download.setTextColor(0xFF15161B);
+        download.setTypeface(download.getTypeface(), android.graphics.Typeface.BOLD);
+        GradientDrawable gold = new GradientDrawable();
+        gold.setColor(0xFFD9B877);
+        gold.setCornerRadius(dp(13));
+        download.setBackground(gold);
 
         AppWidgetManager manager = getSystemService(AppWidgetManager.class);
         if (manager.isRequestPinAppWidgetSupported()) {
@@ -155,6 +161,59 @@ public class MainActivity extends Activity {
             .show();
     }
 
+    /** Оновлення прямо тут: дозвіл, завантаження, перевірка, системний встановлювач. */
+    private void update() {
+        if (updating) return;
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Дозвіл на оновлення")
+                .setMessage("Щоб оновитись прямо тут, дозвольте застосунку встановлювати оновлення. "
+                    + "Потім поверніться й натисніть кнопку ще раз.")
+                .setPositiveButton("Відкрити налаштування", (d, i) -> startActivity(
+                    new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName()))))
+                .setNegativeButton("Через GitHub", (d, i) -> openGitHub())
+                .show();
+            return;
+        }
+        updating = true;
+        download.setEnabled(false);
+        download.setText("Завантажую…");
+        new Thread(() -> {
+            String error;
+            try {
+                java.io.File apk = Updater.download(this,
+                    percent -> runOnUiThread(() -> download.setText("Завантажую… " + percent + "%")));
+                error = Updater.check(this, apk);
+                if (error == null) {
+                    runOnUiThread(() -> download.setText("Встановлюю…"));
+                    Updater.install(this, apk);
+                }
+            } catch (Exception e) {
+                error = "Не вдалося завантажити";
+            }
+            String message = error;
+            runOnUiThread(() -> {
+                if (message != null) {
+                    updating = false;
+                    download.setEnabled(true);
+                    show();
+                    new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle("Оновлення не вдалося")
+                        .setMessage(message + ". Можна завантажити файл зі сторінки на GitHub.")
+                        .setPositiveButton("Відкрити GitHub", (d, i) -> openGitHub())
+                        .setNegativeButton("Закрити", null)
+                        .show();
+                }
+                // при успіху систему питає людину, а застосунок після заміни перезапуститься сам
+            });
+        }).start();
+    }
+
+    private void openGitHub() {
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Store.DOWNLOAD)));
+    }
+
     private void refresh() {
         show();
         refreshButton.setEnabled(false);
@@ -206,7 +265,7 @@ public class MainActivity extends Activity {
             + " · " + checkedText());
         String newVersion = Store.newVersion(this);
         download.setVisibility(newVersion == null ? View.GONE : View.VISIBLE);
-        if (newVersion != null) download.setText("Завантажити нову версію " + newVersion);
+        if (newVersion != null && !updating) download.setText("🎉 Оновитись до версії " + newVersion);
         float density = getResources().getDisplayMetrics().density;
         int width = Math.round(getResources().getDisplayMetrics().widthPixels / density) - 48;
         int rows = s == null ? 1 : Math.max(1, s.outages(0).size());
@@ -215,6 +274,6 @@ public class MainActivity extends Activity {
         preview.setImageBitmap(
             Painter.draw(width, height, density, fontScale, theme, s, now, queue,
                 SvitloWidget.updated(json), SvitloWidget.stale(json), newVersion));
-        preview.setContentDescription(SvitloWidget.description(s, queue, SvitloWidget.stale(json), now));
+        preview.setContentDescription(SvitloWidget.description(s, queue, SvitloWidget.stale(json), now, newVersion));
     }
 }
