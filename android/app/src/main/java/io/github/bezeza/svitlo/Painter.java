@@ -58,6 +58,7 @@ final class Painter {
         p.setShader(new LinearGradient(0, 0, w * 0.4f, h, t.top, t.bottom, Shader.TileMode.CLAMP));
         cv.drawRoundRect(r, 24, 24, p);
         p.setShader(null);
+        if (t.motif) Motif.japan(cv, p, w, h);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(1);
         p.setColor(t.edge);
