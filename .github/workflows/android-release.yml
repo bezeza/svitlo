@@ -1,0 +1,114 @@
+name: Віджет Android (випуск)
+
+# Лише вручну: ключ підпису не має потрапляти в запуски від чужих змін.
+on:
+  workflow_dispatch:
+    inputs:
+      changes:
+        description: "Що нового (один рядок для опису релізу)"
+        required: false
+        type: string
+      publish:
+        description: "Опублікувати Release (вимкніть для пробного запуску)"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+env:
+  # Відбиток відкритого сертифіката нашого ключа (його можна безпечно показувати)
+  EXPECTED_CERT: 61745b6e3a52dad9b83637856eb116667ffcb44a330a7e93a4a0f03224b952ad
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Версія з коду
+        id: v
+        run: |
+          code=$(sed -nE 's/.*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts)
+          name=$(sed -nE 's/.*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
+          [ -n "$code" ] && [ -n "$name" ]
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "Версія $name ($code)"
+
+      - name: Чи такий випуск уже є
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "android-${{ steps.v.outputs.name }}" >/dev/null 2>&1; then
+            echo "::error::Release android-${{ steps.v.outputs.name }} уже існує: збільште версію в app/build.gradle.kts"
+            exit 1
+          fi
+
+      - name: Ліцензії Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+
+      - name: Ключ підпису
+        env:
+          KEYSTORE_B64: ${{ secrets.SVITLO_KEYSTORE_B64 }}
+        run: |
+          umask 077
+          printf %s "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/svitlo.jks"
+
+      - name: Тести й збірка
+        env:
+          SVITLO_KEYSTORE: ${{ runner.temp }}/svitlo.jks
+          SVITLO_PASSWORD: ${{ secrets.SVITLO_PASSWORD }}
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+
+      - name: Прибрати ключ
+        if: always()
+        run: rm -f "$RUNNER_TEMP/svitlo.jks"
+
+      - name: Перевірити підпис
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cert=$("$tools/apksigner" verify --print-certs "$apk" | sed -nE 's/.*SHA-256 digest: ([0-9a-f]+).*/\1/p' | head -1)
+          echo "Сертифікат: $cert"
+          [ "$cert" = "$EXPECTED_CERT" ] || { echo "::error::Підпис не наш ключ"; exit 1; }
+          cp "$apk" "$RUNNER_TEMP/svitlo.apk"
+
+      - name: Опублікувати Release
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGES: ${{ inputs.changes }}
+        run: |
+          name=${{ steps.v.outputs.name }}
+          { [ -n "$CHANGES" ] && printf '**Що нового в %s:** %s\n\n' "$name" "$CHANGES"; cat RELEASE_NOTES.md; } > "$RUNNER_TEMP/notes.md"
+          gh release create "android-$name" "$RUNNER_TEMP/svitlo.apk" \
+            --target main --title "Віджет для Android $name" \
+            --notes-file "$RUNNER_TEMP/notes.md" --latest
+
+      - name: Повідомити застосунки про нову версію
+        if: inputs.publish
+        run: |
+          printf '{"code": %s, "name": "%s"}\n' "${{ steps.v.outputs.code }}" "${{ steps.v.outputs.name }}" > version.json
+          git config user.name "svitlo-bot"
+          git config user.email "svitlo-bot@users.noreply.github.com"
+          git add version.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Віджет: повідомити про версію ${{ steps.v.outputs.name }}"
+          git pull --rebase origin main
+          git push
