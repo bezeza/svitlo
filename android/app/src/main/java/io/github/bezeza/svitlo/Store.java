@@ -84,6 +84,11 @@ final class Store {
         return loaded >= saved || saved > now + 3600_000L;
     }
 
+    /** Коли востаннє вдалося звернутися до джерел (0 — ще ні). */
+    static long checked(Context c) {
+        return prefs(c).getLong("checked", 0);
+    }
+
     /** Назва новішої версії або null, якщо новішої нема. */
     static String newVersion(Context c) {
         return newer(prefs(c).getString("latest", ""), BuildConfig.VERSION_CODE);
@@ -132,8 +137,12 @@ final class Store {
         }
         int best = pick(stamps, System.currentTimeMillis());
         // свого джерела на мить нема, а резервне відстає: лишаємо те, що вже маємо
-        if (best < 0 || !replaces(stamps[best], stamp(cached(c)), System.currentTimeMillis())) return false;
-        prefs(c).edit().putString("json", texts[best]).apply();
+        if (best < 0) return false;
+        SharedPreferences.Editor edit = prefs(c).edit().putLong("checked", System.currentTimeMillis());
+        if (replaces(stamps[best], stamp(cached(c)), System.currentTimeMillis())) {
+            edit.putString("json", texts[best]);
+        }
+        edit.apply();
         return true;
     }
 
