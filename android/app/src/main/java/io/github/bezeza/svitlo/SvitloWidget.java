@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
 import android.widget.RemoteViews;
@@ -19,7 +20,19 @@ import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 
 public class SvitloWidget extends AppWidgetProvider {
+    /** Півгодинний будильник: лише перемалювати з кешу, без завантаження (його робить RefreshJob). */
+    private static final String TICK = "io.github.bezeza.svitlo.TICK";
 
+    @Override
+    public void onReceive(Context c, Intent intent) {
+        if (TICK.equals(intent.getAction())) {
+            draw(c);
+            return;
+        }
+        super.onReceive(c, intent);
+    }
+
+    /** Система кличе це, коли віджет додали, після перезавантаження й оновлення застосунку. */
     @Override
     public void onUpdate(Context c, AppWidgetManager manager, int[] ids) {
         draw(c);
@@ -37,6 +50,10 @@ public class SvitloWidget extends AppWidgetProvider {
         if (allIds(c).length > 0) return; // ще лишилися віджети іншого розміру
         RefreshJob.cancel(c);
         c.getSystemService(AlarmManager.class).cancel(tick(c));
+    }
+
+    static boolean hasWidgets(Context c) {
+        return allIds(c).length > 0;
     }
 
     private static int[] allIds(Context c) {
@@ -67,10 +84,14 @@ public class SvitloWidget extends AppWidgetProvider {
         String updated = updated(json);
         float density = c.getResources().getDisplayMetrics().density;
         float fontScale = c.getResources().getConfiguration().fontScale;
+        // у книжковій орієнтації віджет вузький і високий, в альбомній — навпаки
+        boolean landscape = c.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         for (int id : ids) {
             Bundle size = manager.getAppWidgetOptions(id);
-            int width = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
-            int height = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
+            int width = size.getInt(landscape ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+                : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
+            int height = size.getInt(landscape ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+                : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
             if (width <= 0) width = 320;
             if (height <= 0) height = 180;
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
@@ -109,15 +130,15 @@ public class SvitloWidget extends AppWidgetProvider {
     static String updated(JSONObject json) {
         if (json == null) return "";
         long stamp = Store.stamp(json);
+        // джерело без позначки часу: краще чесно сказати, ніж показати 1970 рік
+        if (stamp <= 0) return "⚠️ невідомо, коли оновлено";
         boolean old = stale(json);
         return (old ? "⚠️ дані від " : "оновлено ")
             + Instant.ofEpochMilli(stamp).atZone(Schedule.KYIV).format(DateTimeFormatter.ofPattern(old ? "dd.MM HH:mm" : "HH:mm"));
     }
 
     private static PendingIntent tick(Context c) {
-        Intent i = new Intent(c, SvitloWidget.class)
-            .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
-            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, allIds(c));
+        Intent i = new Intent(c, SvitloWidget.class).setAction(TICK);
         return PendingIntent.getBroadcast(c, 1, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 }

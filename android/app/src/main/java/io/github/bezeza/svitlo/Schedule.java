@@ -179,15 +179,6 @@ final class Schedule {
         return now.getHour() * 2 + now.getMinute() / 30;
     }
 
-    static String status(int state) {
-        switch (state) {
-            case ON: return "💡 Світло є";
-            case OFF: return "🔴 Світла нема";
-            case MAYBE: return "🟡 Можливо без світла";
-            default: return "Немає графіка";
-        }
-    }
-
     /** Стан словами без емодзі: його кольорову крапку малює Painter, а голосовий помічник емодзі читає вголос. */
     static String plain(int state) {
         switch (state) {
@@ -196,6 +187,11 @@ final class Schedule {
             case MAYBE: return "Можливо без світла";
             default: return "Немає графіка";
         }
+    }
+
+    /** Ті самі слова для тісного місця: коротким буває лише «Можливо». */
+    static String brief(int state) {
+        return state == MAYBE ? "Можливо" : plain(state);
     }
 
     /** Повний опис для голосового помічника: стан, що далі і всі відключення сьогодні та завтра. */
@@ -222,22 +218,37 @@ final class Schedule {
         b.append('.');
     }
 
-    static String shortStatus(int state) {
-        switch (state) {
-            case ON: return "💡 Є";
-            case OFF: return "🔴 Нема";
-            case MAYBE: return "🟡 Можливо";
-            default: return "—";
-        }
-    }
-
     /** До котрої триває поточний стан, наприклад «до 13:00». */
     String shortNext(ZonedDateTime now) {
         int cur = slotOf(now);
         if (slots[cur] == NONE) return "даних ще нема";
         int i = change(cur);
         if (i == slots.length || slots[i] == NONE) return "без змін";
-        return "до " + (i >= 48 ? "завтра " : "") + clock(i);
+        return "до " + when(i);
+    }
+
+    /** Мить зміни словами: «13:00», «опівночі» або «завтра 13:00». */
+    private static String when(int slot) {
+        if (slot == 48) return "опівночі";
+        return (slot > 48 ? "завтра " : "") + clock(slot);
+    }
+
+    /** Чи є у файлі хоч якась черга на цю добу. Джерело без сьогоднішньої доби гірше за те, де вона є. */
+    static boolean hasDay(JSONObject json, LocalDate day) {
+        JSONObject data = json == null ? null : json.optJSONObject("fact");
+        data = data == null ? null : data.optJSONObject("data");
+        if (data == null) return false;
+        for (Iterator<String> it = data.keys(); it.hasNext(); ) {
+            String ts = it.next();
+            JSONObject groups = data.optJSONObject(ts);
+            if (groups == null || groups.length() == 0) continue;
+            try {
+                if (day.equals(Instant.ofEpochSecond(Long.parseLong(ts)).atZone(KYIV).toLocalDate())) return true;
+            } catch (NumberFormatException ignored) {
+                // зіпсований ключ доби не рахуємо
+            }
+        }
+        return false;
     }
 
     private int change(int cur) {
@@ -261,9 +272,18 @@ final class Schedule {
         if (i == slots.length || slots[i] == NONE) {
             return i <= 48 ? "До кінця доби без змін" : "До кінця завтра без змін";
         }
-        String verb = slots[i] == ON ? "Увімкнуть" : slots[i] == OFF ? "Вимкнуть"
-            : slots[cur] == OFF ? "Можуть увімкнути" : "Можуть вимкнути";
-        return verb + (i >= 48 ? " завтра" : "") + " о " + clock(i);
+        return verb(slots[cur], slots[i]) + (i == 48 ? " опівночі" : (i > 48 ? " завтра о " : " о ") + clock(i));
+    }
+
+    /**
+     * Що станеться на межі станів. Точно кажемо «увімкнуть» і «вимкнуть» лише там, де обидва боки певні:
+     * з «можливо» або в «можливо» світло лише можуть увімкнути чи вимкнути.
+     */
+    static String verb(int from, int to) {
+        if (from == MAYBE) return to == ON ? "Можуть увімкнути" : "Можуть вимкнути";
+        if (to == ON) return "Увімкнуть";
+        if (to == OFF) return "Вимкнуть";
+        return from == OFF ? "Можуть увімкнути" : "Можуть вимкнути";
     }
 
     private static String duration(int mins) {
