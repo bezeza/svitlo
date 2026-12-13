@@ -163,14 +163,15 @@ console.log("KV за 2 запуски:", JSON.stringify(us));
 assert.ok(us.p && us.p.chat > 0 && us.p.meta > 0, "розбивка за типами: " + JSON.stringify(us.p));
 assert.ok(T.debugText({ usage: us }).indexOf("Записи за типами") >= 0);
 assert.ok(T2dbg(us).indexOf("записів " + us.w + " з 1000") >= 0, "debug показує лічильник");
-// запуск без змін робить один запис у KV (підсумковий meta:cron)
+// запуск без змін не пише в KV взагалі: meta:cron лишається як був (пише лише, коли щось змінилось або минуло 30 хв)
 cronCtx.now = new Date(now.getTime() + 12 * 60 * 1000);
 await runCron(cronCtx);
 await runCron(cronCtx);
 var us2 = JSON.parse(cronKv.dump.get("meta:cron")).usage;
 await runCron(cronCtx);
 var us3 = JSON.parse(cronKv.dump.get("meta:cron")).usage;
-assert.strictEqual(us3.w - us2.w, 1, "простий запуск = 1 запис, а було " + (us3.w - us2.w));
+assert.strictEqual(us3.w - us2.w, 0, "порожній запуск не пише в KV, а було " + (us3.w - us2.w));
+assert.strictEqual(us3.p.meta, us2.p.meta, "meta:cron не переписується без потреби");
 cronCtx.now = new Date(now.getTime() + 11 * 60 * 1000);
 var edit = cronTg.calls.find(function(c){ return c[0]==="edit"; });
 assert.ok(edit, "edit after 10 minutes");

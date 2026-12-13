@@ -1114,8 +1114,9 @@ export async function runCron(ctx0){
   // лічильник операцій KV за добу (UTC, як у Cloudflare) лежить у тому ж meta:cron: без додаткових записів
   var day = new Date(meta.at).toISOString().slice(0, 10);
   var usage = { day: day, r: 0, w: 0, d: 0, l: 0 };
+  var prevMeta = {};
   try {
-    var prevMeta = JSON.parse(await env.CHATS.get("meta:cron") || "{}");
+    prevMeta = JSON.parse(await env.CHATS.get("meta:cron") || "{}");
     if(prevMeta.usage && prevMeta.usage.day === day) usage = prevMeta.usage;
   } catch(e){}
   var base = { r: bg.b.r, w: bg.b.w, d: bg.b.d, l: bg.b.l, wp: Object.assign({}, bg.b.wp) };
@@ -1198,14 +1199,21 @@ export async function runCron(ctx0){
   meta.usage = {
     day: day,
     r: usage.r + bg.b.r - base.r,
-    w: usage.w + bg.b.w - base.w + 1, // +1: цей запис
+    w: usage.w + bg.b.w - base.w,
     d: usage.d + bg.b.d - base.d,
     l: usage.l + bg.b.l - base.l,
     p: Object.assign({}, usage.p) // записи за типами ключів (chat, snap, pend, hist, ...)
   };
   Object.keys(bg.b.wp).forEach(function(k){ meta.usage.p[k] = (meta.usage.p[k] || 0) + bg.b.wp[k] - (base.wp[k] || 0); });
-  meta.usage.p.meta = (meta.usage.p.meta || 0) + 1; // підсумковий запис meta:cron нижче
-  try { await env.CHATS.put("meta:cron", JSON.stringify(meta)); } catch(e){}
+  // meta:cron пишемо лише тоді, коли запуск щось записав у KV, змінилась фаза, минуло 30 хв або новий день.
+  // Порожній запуск нічого не додає до лічильника, тож точність не втрачається, а записів за добу менше.
+  var wroteNow = bg.b.w - base.w;
+  var due = wroteNow > 0 || meta.phase !== prevMeta.phase || meta.at - (prevMeta.at || 0) >= 30 * 60 * 1000 || !prevMeta.usage || prevMeta.usage.day !== day;
+  if(due){
+    meta.usage.w += 1; // +1: цей запис
+    meta.usage.p.meta = (meta.usage.p.meta || 0) + 1; // підсумковий запис meta:cron нижче
+    try { await env.CHATS.put("meta:cron", JSON.stringify(meta)); } catch(e){}
+  }
   if(meta.usage && meta.usage.w >= 800) await alertOwner(ctx, "alert:kv:" + day, 86400, "⚠️ Записів у KV за добу вже " + meta.usage.w + " з 1000. Нові налаштування можуть перестати зберігатись.");
 }
 
