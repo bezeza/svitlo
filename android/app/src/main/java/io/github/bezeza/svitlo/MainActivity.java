@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
     private Button refreshButton;
     private TextView note;
     private final View[] swatches = new View[Theme.ALL.length];
+    private TextView themeName;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -60,18 +61,25 @@ public class MainActivity extends Activity {
         for (int i = 0; i < Theme.ALL.length; i++) {
             final int index = i;
             View dot = new View(this);
-            dot.setContentDescription("Тема " + Theme.ALL[i].name);
-            dot.setOnClickListener(v -> {
+            LinearLayout cell = new LinearLayout(this);
+            cell.setGravity(Gravity.CENTER);
+            cell.setContentDescription("Тема " + Theme.ALL[i].name);
+            // натискається вся клітинка 48 dp, а не лише кружок
+            cell.setOnClickListener(v -> {
                 Store.prefs(this).edit().putInt("theme", index).apply();
                 show();
                 SvitloWidget.draw(this);
             });
             swatches[i] = dot;
-            LinearLayout cell = new LinearLayout(this);
-            cell.setGravity(Gravity.CENTER);
-            cell.addView(dot, new LinearLayout.LayoutParams(dp(38), dp(38)));
-            themes.addView(cell, new LinearLayout.LayoutParams(0, dp(44), 1));
+            cell.addView(dot, new LinearLayout.LayoutParams(dp(34), dp(34)));
+            themes.addView(cell, new LinearLayout.LayoutParams(0, dp(TOUCH), 1));
         }
+        themeName = new TextView(this);
+        themeName.setTextColor(0xFFB8BDC7);
+        themeName.setTextSize(13);
+        themeName.setGravity(Gravity.CENTER);
+        themeName.setPadding(0, dp(2), 0, 0);
+        sheet.addView(themeName);
 
         LinearLayout buttons = row(sheet);
         queueButton = button(buttons, "", v -> chooseQueue());
@@ -116,6 +124,9 @@ public class MainActivity extends Activity {
         if (saved == null && Store.queue(this) == null) chooseQueue();
     }
 
+    /** Найменша зона дотику за рекомендаціями Android, dp. */
+    private static final int TOUCH = 48;
+
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
@@ -142,8 +153,8 @@ public class MainActivity extends Activity {
         b.setBackground(bg);
         b.setOnClickListener(click);
         // висота зростає разом із шрифтом, щоб напис не обрізався
-        b.setMinHeight(dp(44));
-        b.setMinimumHeight(dp(44));
+        b.setMinHeight(dp(TOUCH));
+        b.setMinimumHeight(dp(TOUCH));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
         if (row.getChildCount() > 0) lp.leftMargin = dp(8);
         row.addView(b, lp);
@@ -245,6 +256,7 @@ public class MainActivity extends Activity {
         String queue = Store.queue(this);
         Theme theme = Store.theme(this);
         queueButton.setText(queue == null ? "Обрати чергу" : "Черга " + queue);
+        themeName.setText("Тема: " + theme.name);
         for (int i = 0; i < swatches.length; i++) {
             Theme t = Theme.ALL[i];
             GradientDrawable dot = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
