@@ -13,6 +13,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.function.LongConsumer;
 
 /** Обрана черга та останні завантажені дані. */
@@ -59,10 +60,19 @@ final class Store {
         }
     }
 
-    static final long STALE_AFTER = 6 * 3600_000L;
+    /** Роутер і телефон шлють графік щогодини, тож три години без оновлень — уже привід попередити. */
+    static final long STALE_AFTER = 3 * 3600_000L;
+    /** Наскільки годинник джерела може поспішати, щоб ми ще вірили його позначці часу. */
+    static final long FUTURE_SLACK = 10 * 60_000L;
 
+    /** Свіжі дані: не старші за STALE_AFTER і не з майбутнього. */
     static boolean fresh(long stamp, long now) {
-        return now - stamp <= STALE_AFTER;
+        return stamp <= now + FUTURE_SLACK && now - stamp <= STALE_AFTER;
+    }
+
+    /** Позначка часу, якій можна вірити, або 0: час із майбутнього — помилка годинника джерела. */
+    static long sane(long stamp, long now) {
+        return stamp > now + FUTURE_SLACK ? 0 : stamp;
     }
 
     /**
@@ -79,11 +89,22 @@ final class Store {
     }
 
     /**
+     * Те саме, але спершу серед джерел, де є сьогоднішня доба (has[i]). Свіже джерело без сьогодні
+     * інакше показало б «Графіка ще нема», хоча в іншому графік є.
+     */
+    static int pick(long[] stamps, boolean[] has, long now) {
+        long[] withToday = new long[stamps.length];
+        for (int i = 0; i < stamps.length; i++) withToday[i] = has[i] ? stamps[i] : 0;
+        int best = pick(withToday, now);
+        return best >= 0 ? best : pick(stamps, now);
+    }
+
+    /**
      * Чи можна замінити збережені дані завантаженими: старіші не пишемо поверх новіших.
      * Позначка з майбутнього — помилка джерела, її не бережемо.
      */
     static boolean replaces(long loaded, long saved, long now) {
-        return loaded >= saved || saved > now + 3600_000L;
+        return loaded >= saved || saved > now + FUTURE_SLACK;
     }
 
     /** Коли востаннє вдалося звернутися до джерел (0 — ще ні). */
@@ -130,26 +151,32 @@ final class Store {
     private static boolean loadData(Context c) {
         String[] texts = new String[URLS.length];
         long[] stamps = new long[URLS.length];
+        boolean[] has = new boolean[URLS.length];
+        LocalDate today = LocalDate.now(Schedule.KYIV);
         for (int i = 0; i < URLS.length; i++) {
+            long now = System.currentTimeMillis();
             try {
-                String text = get(URLS[i] + "?t=" + System.currentTimeMillis());
+                String text = get(URLS[i] + "?t=" + now);
                 JSONObject json = new JSONObject(text);
                 json.getJSONObject("fact").getJSONObject("data");
                 texts[i] = text;
-                // без позначки часу джерело все одно краще, ніж нічого
-                stamps[i] = Math.max(1, stamp(json));
+                // без позначки часу (чи з позначкою з майбутнього) джерело все одно краще, ніж нічого
+                stamps[i] = Math.max(1, sane(stamp(json), now));
+                has[i] = Schedule.hasDay(json, today);
             } catch (Exception ignored) {
                 // пробуємо наступне джерело
             }
-            if (i == 0 && stamps[0] > 0 && fresh(stamps[0], System.currentTimeMillis())) break;
+            if (i == 0 && has[0] && fresh(stamps[0], now)) break;
         }
-        int best = pick(stamps, System.currentTimeMillis());
+        int best = pick(stamps, has, System.currentTimeMillis());
         // свого джерела на мить нема, а резервне відстає: лишаємо те, що вже маємо
         if (best < 0) return false;
         SharedPreferences.Editor edit = prefs(c).edit().putLong("checked", System.currentTimeMillis());
-        if (replaces(stamps[best], stamp(cached(c)), System.currentTimeMillis())) {
-            edit.putString("json", texts[best]);
-        }
+        JSONObject saved = cached(c);
+        boolean keep = !replaces(stamps[best], stamp(saved), System.currentTimeMillis())
+            // збережені дані мають сьогоднішню добу, а нові — ні: не міняємо краще на гірше
+            || (!has[best] && Schedule.hasDay(saved, today));
+        if (!keep) edit.putString("json", texts[best]);
         edit.apply();
         return true;
     }

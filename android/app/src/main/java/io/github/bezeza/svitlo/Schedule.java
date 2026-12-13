@@ -224,7 +224,31 @@ final class Schedule {
         if (slots[cur] == NONE) return "даних ще нема";
         int i = change(cur);
         if (i == slots.length || slots[i] == NONE) return "без змін";
-        return "до " + (i >= 48 ? "завтра " : "") + clock(i);
+        return "до " + when(i);
+    }
+
+    /** Мить зміни словами: «13:00», «опівночі» або «завтра 13:00». */
+    private static String when(int slot) {
+        if (slot == 48) return "опівночі";
+        return (slot > 48 ? "завтра " : "") + clock(slot);
+    }
+
+    /** Чи є у файлі хоч якась черга на цю добу. Джерело без сьогоднішньої доби гірше за те, де вона є. */
+    static boolean hasDay(JSONObject json, LocalDate day) {
+        JSONObject data = json == null ? null : json.optJSONObject("fact");
+        data = data == null ? null : data.optJSONObject("data");
+        if (data == null) return false;
+        for (Iterator<String> it = data.keys(); it.hasNext(); ) {
+            String ts = it.next();
+            JSONObject groups = data.optJSONObject(ts);
+            if (groups == null || groups.length() == 0) continue;
+            try {
+                if (day.equals(Instant.ofEpochSecond(Long.parseLong(ts)).atZone(KYIV).toLocalDate())) return true;
+            } catch (NumberFormatException ignored) {
+                // зіпсований ключ доби не рахуємо
+            }
+        }
+        return false;
     }
 
     private int change(int cur) {
@@ -248,7 +272,7 @@ final class Schedule {
         if (i == slots.length || slots[i] == NONE) {
             return i <= 48 ? "До кінця доби без змін" : "До кінця завтра без змін";
         }
-        return verb(slots[cur], slots[i]) + (i >= 48 ? " завтра" : "") + " о " + clock(i);
+        return verb(slots[cur], slots[i]) + (i == 48 ? " опівночі" : (i > 48 ? " завтра о " : " о ") + clock(i));
     }
 
     /**

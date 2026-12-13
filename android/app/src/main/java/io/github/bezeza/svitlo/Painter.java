@@ -114,12 +114,12 @@ final class Painter {
         float x = (w - width - 16) / 2;
         float y = !two ? mid + size * 0.34f : tall ? mid - 6 : mid - 3;
         dot(x + 5, y - size * 0.34f, oldOnly ? Schedule.MAYBE : state);
-        text(word, x + 16, y, size, oldOnly ? t.maybe : t.text, true, Paint.Align.LEFT);
+        text(word, x + 16, y, size, oldOnly ? t.warn : t.text, true, Paint.Align.LEFT);
         if (!two) return;
         boolean third = tall && h >= 100;
         if (stale && !third) {
             String old = fitText("⚠️ Дані застаріли", 13, w - 12, true);
-            text(old, w / 2, y + 22, p.getTextSize(), t.maybe, true, Paint.Align.CENTER);
+            text(old, w / 2, y + 22, p.getTextSize(), t.warn, true, Paint.Align.CENTER);
             return;
         }
         // коли третього рядка нема, черга стоїть поруч із часом
@@ -129,7 +129,7 @@ final class Painter {
         if (third) {
             String last = stale ? "⚠️ Дані застаріли" : "Черга " + queue + " · за графіком";
             if (!stale && w < 150) last = "Черга " + queue;
-            text(last, w / 2, y + 40, 11, stale ? t.maybe : t.faint, stale, Paint.Align.CENTER);
+            text(last, w / 2, y + 40, 11, stale ? t.warn : t.faint, stale, Paint.Align.CENTER);
         }
     }
 
@@ -161,7 +161,7 @@ final class Painter {
         fit(till, 14, room, true);
         if (p.measureText(till) > room && !stale) till = s.shortNext(now);
         till = fitText(till, 14, room, true);
-        text(till, w - pad, top + 15, p.getTextSize(), stale ? t.maybe : t.accent, true, Paint.Align.RIGHT);
+        text(till, w - pad, top + 15, p.getTextSize(), stale ? t.warn : t.accent, true, Paint.Align.RIGHT);
         if (!bar) return;
         float y = top + STRIP_HEAD + STRIP_GAP;
         bar(s, 0, now, pad, y, w - pad * 2, STRIP_BAR_H, labels);
@@ -305,7 +305,7 @@ final class Painter {
             // «Дані застаріли» стоїть над плашкою оновлення, а не замість неї
             String since = updated.replace("⚠️ ", "").replace("дані від ", "від ");
             String old = "⚠️ Дані застаріли" + (since.isEmpty() ? "" : " · " + since);
-            text(fitText(old, 11, inner, true), w / 2, y + 11, p.getTextSize(), t.maybe, true, Paint.Align.CENTER);
+            text(fitText(old, 11, inner, true), w / 2, y + 11, p.getTextSize(), t.warn, true, Paint.Align.CENTER);
             y += FOOT_H;
         }
         if (plan.pill) updatePill(y + 2, pad, inner);

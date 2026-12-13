@@ -295,4 +295,67 @@ public class ScheduleTest {
         assertTrue(tight.pill);
         assertTrue(tight.used <= 110);
     }
+
+    @Test
+    public void midnightIsSaidInWords() {
+        Schedule s = new Schedule();
+        Arrays.fill(s.slots, ON);
+        s.slots[46] = OFF;
+        s.slots[47] = OFF;
+        assertEquals("Увімкнуть опівночі", s.next(at(23, 10)));
+        assertEquals("до опівночі", s.shortNext(at(23, 10)));
+    }
+
+    @Test
+    public void hasDayIgnoresBrokenKeysAndEmptyDays() throws Exception {
+        JSONObject hours = new JSONObject().put("1", "yes");
+        String ts = String.valueOf(DAY.atStartOfDay(Schedule.KYIV).toEpochSecond());
+        JSONObject data = new JSONObject()
+            .put("not-a-number", new JSONObject().put("GPV6.2", hours))
+            .put("123", "not an object")
+            .put(ts, new JSONObject().put("GPV6.2", hours));
+        JSONObject json = new JSONObject().put("fact", new JSONObject().put("data", data));
+        assertTrue(Schedule.hasDay(json, DAY));
+        assertFalse(Schedule.hasDay(json, DAY.plusDays(1)));
+        assertFalse(Schedule.hasDay(null, DAY));
+    }
+
+    @Test
+    public void timeFromTheFutureIsNotTrusted() {
+        long now = 100 * 3600_000L, minute = 60_000L;
+        assertEquals(0, Store.sane(now + 30 * minute, now));
+        assertEquals(now + 5 * minute, Store.sane(now + 5 * minute, now));
+        assertFalse(Store.fresh(now + 30 * minute, now));
+        assertTrue(Store.fresh(now - 2 * 60 * minute, now));
+        assertFalse(Store.fresh(now - 4 * 60 * minute, now));
+    }
+
+    @Test
+    public void sourceWithTodayWins() {
+        long now = 100 * 3600_000L, hour = 3600_000L;
+        // своє джерело свіже, але сьогоднішньої доби в ньому нема: беремо резервне, де вона є
+        assertEquals(1, Store.pick(new long[]{now, now - hour}, new boolean[]{false, true}, now));
+        assertEquals(0, Store.pick(new long[]{now, now - hour}, new boolean[]{true, true}, now));
+        // сьогодні нема ніде: як раніше, за часом
+        assertEquals(0, Store.pick(new long[]{now, now - hour}, new boolean[]{false, false}, now));
+    }
+
+    @Test
+    public void pearlWarningStaysReadable() {
+        Theme pearl = Theme.ALL[1];
+        assertTrue(contrast(pearl.warn, pearl.bottom | 0xFF000000) >= 4.5);
+        assertTrue(contrast(pearl.faint, pearl.bottom | 0xFF000000) >= 4.5);
+        assertEquals(Theme.ALL[2].maybe, Theme.ALL[2].warn);
+    }
+
+    private static double contrast(int a, int b) {
+        double la = luminance(a), lb = luminance(b);
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    }
+
+    private static double luminance(int c) {
+        double[] v = {(c >> 16 & 255) / 255.0, (c >> 8 & 255) / 255.0, (c & 255) / 255.0};
+        for (int i = 0; i < 3; i++) v[i] = v[i] <= 0.03928 ? v[i] / 12.92 : Math.pow((v[i] + 0.055) / 1.055, 2.4);
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+    }
 }

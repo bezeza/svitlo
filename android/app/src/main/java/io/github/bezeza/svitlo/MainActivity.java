@@ -98,8 +98,7 @@ public class MainActivity extends Activity {
 
         AppWidgetManager manager = getSystemService(AppWidgetManager.class);
         if (manager.isRequestPinAppWidgetSupported()) {
-            button(row(sheet), "Додати віджет на екран",
-                v -> manager.requestPinAppWidget(new ComponentName(this, SvitloWidget.class), null, null));
+            button(row(sheet), "Додати віджет на екран", v -> chooseSize(manager));
         }
 
         note = new TextView(this);
@@ -119,7 +118,8 @@ public class MainActivity extends Activity {
         screen.addView(scroll, bottom);
         setContentView(screen);
 
-        RefreshJob.schedule(this);
+        // фонове оновлення потрібне лише віджетам; без них вистачить оновлення при відкритті
+        if (SvitloWidget.hasWidgets(this)) RefreshJob.schedule(this);
         refresh();
         if (saved == null && Store.queue(this) == null) chooseQueue();
     }
@@ -169,6 +169,17 @@ public class MainActivity extends Activity {
                 show();
                 SvitloWidget.draw(this);
             })
+            .show();
+    }
+
+    /** Які бувають віджети: назва для людини і клас із маніфесту. */
+    private static final String[] SIZES = {"Маленький 2×1", "Смужка 4×1", "Звичайний 4×2", "Із завтра 4×3"};
+    private static final Class<?>[] KINDS = {SmallWidget.class, StripWidget.class, SvitloWidget.class, BigWidget.class};
+
+    private void chooseSize(AppWidgetManager manager) {
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Який віджет додати")
+            .setItems(SIZES, (d, i) -> manager.requestPinAppWidget(new ComponentName(this, KINDS[i]), null, null))
             .show();
     }
 
