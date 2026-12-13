@@ -266,11 +266,33 @@ public class ScheduleTest {
         // стара дата і оновлення разом: місця менше, зникають рядки, а не все стискається
         Painter.Plan tight = Painter.plan(110, 5, 2, true, true, true);
         assertTrue(tight.used <= 110);
-        assertTrue(tight.todayRows >= 1);
         Painter.Plan roomy = Painter.plan(200, 5, 2, true, false, false);
         assertTrue(roomy.tomorrow);
         assertTrue(roomy.todayRows >= 2);
         assertTrue(roomy.used <= 200);
         for (int h = 104; h <= 300; h += 4) assertTrue("h=" + h, Painter.plan(h, 6, 6, true, true, true).used <= h);
+    }
+
+    @Test
+    public void fullAt180dpShowsTomorrowAndLegend() {
+        Painter.Plan pl = Painter.plan(180, 3, 2, true, false, false);
+        assertTrue(pl.tomorrow);
+        assertTrue(pl.legend);
+        assertTrue(pl.used <= 180);
+        // 4×2 легенду не отримує
+        assertFalse(Painter.plan(110, 3, 2, true, false, false).legend);
+    }
+
+    @Test
+    public void staleWarningComesWithUpdatePillAndNeverInsteadOfIt() {
+        Painter.Plan pl = Painter.plan(180, 3, 2, true, true, true);
+        assertTrue(pl.footer);
+        assertTrue(pl.pill);
+        assertTrue(pl.used <= 180);
+        // на тісному місці ідуть обидва, а рядки відключень згортаються
+        Painter.Plan tight = Painter.plan(110, 3, 2, true, true, true);
+        assertTrue(tight.footer);
+        assertTrue(tight.pill);
+        assertTrue(tight.used <= 110);
     }
 }

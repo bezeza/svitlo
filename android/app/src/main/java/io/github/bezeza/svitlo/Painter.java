@@ -28,6 +28,8 @@ final class Painter {
         this.h = h;
     }
 
+    private static final float RADIUS = 20;
+
     private String updated = "";
     private boolean stale;
     private String newVersion;
@@ -72,14 +74,16 @@ final class Painter {
 
     private void background() {
         RectF r = new RectF(0.75f, 0.75f, w - 0.75f, h - 0.75f);
-        p.setShader(new LinearGradient(0, 0, w * 0.4f, h, t.top, t.bottom, Shader.TileMode.CLAMP));
-        cv.drawRoundRect(r, 24, 24, p);
+        // фон завжди непрозорий: віджет читається на будь-яких шпалерах
+        p.setShader(new LinearGradient(0, 0, w * 0.4f, h, t.top | 0xFF000000, t.bottom | 0xFF000000,
+            Shader.TileMode.CLAMP));
+        cv.drawRoundRect(r, RADIUS, RADIUS, p);
         p.setShader(null);
         if (t.motif) Motif.japan(cv, p, w, h);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(1);
         p.setColor(t.edge);
-        cv.drawRoundRect(r, 24, 24, p);
+        cv.drawRoundRect(r, RADIUS, RADIUS, p);
         p.setStyle(Paint.Style.FILL);
     }
 
@@ -101,7 +105,7 @@ final class Painter {
         float room = w - 26;
         // одного рядка мало: застарілі дані важливіші за стан, тож говоримо про них
         boolean oldOnly = !two && stale;
-        String word = oldOnly ? "дані застаріли" : Schedule.plain(state);
+        String word = oldOnly ? "Дані застаріли" : Schedule.plain(state);
         fit(word, 18, room, true);
         if (p.measureText(word) > room && !oldOnly) word = Schedule.brief(state);
         word = fitText(word, 18, room, true);
@@ -114,7 +118,7 @@ final class Painter {
         if (!two) return;
         boolean third = tall && h >= 100;
         if (stale && !third) {
-            String old = fitText("⚠️ дані застаріли", 13, w - 12, true);
+            String old = fitText("⚠️ Дані застаріли", 13, w - 12, true);
             text(old, w / 2, y + 22, p.getTextSize(), t.maybe, true, Paint.Align.CENTER);
             return;
         }
@@ -123,7 +127,7 @@ final class Painter {
         till = fitText(till, 15, w - 16, true);
         text(till, w / 2, y + 22, p.getTextSize(), t.accent, true, Paint.Align.CENTER);
         if (third) {
-            String last = stale ? "⚠️ дані застаріли" : "Черга " + queue + " · за графіком";
+            String last = stale ? "⚠️ Дані застаріли" : "Черга " + queue + " · за графіком";
             if (!stale && w < 150) last = "Черга " + queue;
             text(last, w / 2, y + 40, 11, stale ? t.maybe : t.faint, stale, Paint.Align.CENTER);
         }
@@ -153,7 +157,7 @@ final class Painter {
         float used = p.measureText(word);
         text(word, pad + 18, top + 15, p.getTextSize(), t.text, true, Paint.Align.LEFT);
         float room = w - pad * 2 - used - 28;
-        String till = stale ? "⚠️ дані застаріли" : "черга " + queue + " · " + s.shortNext(now);
+        String till = stale ? "⚠️ Дані застаріли" : "черга " + queue + " · " + s.shortNext(now);
         fit(till, 14, room, true);
         if (p.measureText(till) > room && !stale) till = s.shortNext(now);
         till = fitText(till, 14, room, true);
@@ -169,13 +173,13 @@ final class Painter {
     // Повний вигляд складається з блоків, які Plan розкладає за висотою. Усе вміщується без зменшення
     // шрифту: бракує місця — зникають підписи годин і зайві рядки відключень, а не дрібнішає все.
     private static final float PAD_V = 5, HEAD_H = 20, CHANGE_H = 15, BAR_H = 12, BAR_GAP = 4, AFTER_BAR = 3,
-        LABELS_H = 12, ROW_H = 20, ROW_GAP = 2, DAY_H = 18, DAY_BAR = 4 + BAR_H, FOOT_H = 14, PILL_H = 26;
+        LABELS_H = 12, ROW_H = 20, ROW_GAP = 2, DAY_H = 18, DAY_BAR = 4 + BAR_H, LEGEND_H = 16, FOOT_H = 14, PILL_H = 24;
     private static final int MAX_ROWS = 6;
 
     /** Що з повного вигляду вміщується у висоту: чиста арифметика, її перевіряють тести. */
     static final class Plan {
         int todayRows, tomorrowRows;
-        boolean labels, tomorrow, footer, pill;
+        boolean labels, tomorrow, legend, footer, pill;
         float used;
     }
 
@@ -184,11 +188,13 @@ final class Painter {
         Plan pl = new Plan();
         float base = 2 * PAD_V + HEAD_H + CHANGE_H + BAR_GAP + BAR_H + AFTER_BAR;
         float left = height - base;
-        // попередження про старі дані важливіше за оновлення: воно йде першим і стоїть над плашкою
+        // попередження про старі дані й плашка оновлення важливіші за завтра: місце під них беремо першим,
+        // а попередження стоїть над плашкою
         if (stale) {
             pl.footer = true;
             left -= FOOT_H;
-        } else if (hasUpdate) {
+        }
+        if (hasUpdate) {
             pl.pill = true;
             left -= PILL_H;
         }
@@ -210,10 +216,10 @@ final class Painter {
         if (pl.todayRows >= Math.min(2, wantToday) && left >= day) {
             pl.tomorrow = true;
             left -= day;
-        }
-        if (stale && hasUpdate && left >= PILL_H) {
-            pl.pill = true;
-            left -= PILL_H;
+            if (left >= LEGEND_H) {
+                pl.legend = true;
+                left -= LEGEND_H;
+            }
         }
         if (!pl.footer && !pl.pill && left >= FOOT_H) {
             pl.footer = true;
@@ -280,7 +286,7 @@ final class Painter {
             y += rowCount(first) * (ROW_H + ROW_GAP);
         }
         if (plan.tomorrow) {
-            text(known ? "Завтра" : "Завтра: графіка ще нема", pad, y + 13, 13, t.accent, true, Paint.Align.LEFT);
+            text(known ? "Завтра" : "Завтра: графіка ще немає", pad, y + 13, 13, t.accent, true, Paint.Align.LEFT);
             y += DAY_H;
             if (known) {
                 bar(s, 48, null, pad, y, inner, BAR_H, false);
@@ -291,13 +297,44 @@ final class Painter {
                 }
             }
         }
-        if (stale) text(fitText(updated, 11, inner, true), w / 2, y + 11, p.getTextSize(), t.maybe, true, Paint.Align.CENTER);
-        else if (plan.pill) updatePill(y + 2, pad, inner);
-        else if (plan.footer) {
+        if (plan.legend) {
+            legend(y + 1, pad, inner);
+            y += LEGEND_H;
+        }
+        if (stale) {
+            // «Дані застаріли» стоїть над плашкою оновлення, а не замість неї
+            String since = updated.replace("⚠️ ", "").replace("дані від ", "від ");
+            String old = "⚠️ Дані застаріли" + (since.isEmpty() ? "" : " · " + since);
+            text(fitText(old, 11, inner, true), w / 2, y + 11, p.getTextSize(), t.maybe, true, Paint.Align.CENTER);
+            y += FOOT_H;
+        }
+        if (plan.pill) updatePill(y + 2, pad, inner);
+        else if (plan.footer && !stale) {
             text(fitText("за графіком · " + updated, 10, inner, false), w / 2, y + 11, p.getTextSize(), t.faint, false,
                 Paint.Align.CENTER);
         }
         cv.restore();
+    }
+
+    /** Що означають кольори смужки доби. */
+    private void legend(float top, float x, float width) {
+        int[] states = {Schedule.ON, Schedule.OFF, Schedule.MAYBE, Schedule.NONE};
+        String[] names = {"є", "нема", "можливо", "невідомо"};
+        float[] at = new float[states.length];
+        float total = 0;
+        for (int i = 0; i < states.length; i++) {
+            font(10, false);
+            at[i] = total;
+            total += 12 + p.measureText(names[i]) + 12;
+        }
+        float start = x + (width - total + 12) / 2;
+        for (int i = 0; i < states.length; i++) {
+            int c = states[i] == Schedule.ON ? t.on : states[i] == Schedule.OFF ? t.off
+                : states[i] == Schedule.MAYBE ? t.maybe : t.unknown;
+            p.setColor(c);
+            cv.drawRoundRect(new RectF(start + at[i], top + 3, start + at[i] + 8, top + 11), 2, 2, p);
+            text(names[i], start + at[i] + 12, top + 11, 10, t.soft, false, Paint.Align.LEFT);
+        }
     }
 
     /** Яскрава плашка про оновлення: її видно одразу, а натискання веде до кнопки оновлення. */
@@ -347,10 +384,9 @@ final class Painter {
         }
         if (now != null) {
             float at = x + (now.getHour() * 60 + now.getMinute()) / 1440f * width;
-            p.setColor(t.bottom | 0xFF000000);
-            cv.drawRoundRect(new RectF(at - 3, y - 3, at + 3, y + height + 3), 3, 3, p);
+            // тонка лінія кольору акценту, трохи вища за смужку
             p.setColor(t.accent);
-            cv.drawRoundRect(new RectF(at - 1.5f, y - 2, at + 1.5f, y + height + 2), 1.5f, 1.5f, p);
+            cv.drawRoundRect(new RectF(at - 1, y - 2, at + 1, y + height + 2), 1, 1, p);
         }
         if (!labels) return;
         // на вузькому полотні (великий шрифт) підписуємо кожні 4 години, щоб цифри не злипались
