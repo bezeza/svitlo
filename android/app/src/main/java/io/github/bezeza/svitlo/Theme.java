@@ -37,5 +37,8 @@ final class Theme {
         // Індиго, золото й кіновар; на тлі хвилі, коі, маска кіцуне, сонце й пелюстки сакури
         new Theme("Японія", 0xFF1E2C48, 0xFF0A101C, 0x66E8503A, 0xFFF8F1E7, 0xFFDACFBD, 0xFF9A8E7E,
             0xFFE9B949, 0xFFF0E8D8, 0xFFE8503A, 0xFFFFB84D, 0xFF2F3B57, 0x1CFFFFFF, true),
+        // Нічне небо, холодний ціан і чіткі зелений, червоний, бурштиновий; рамка й чіп непрозорі
+        new Theme("Midnight Energy", 0xFF17243B, 0xFF0B1220, 0xFF344966, 0xFFF4F7FC, 0xFFB7C5D9, 0xFF8293AA,
+            0xFF55D8F2, 0xFF42D6A0, 0xFFFF6475, 0xFFFFC45C, 0xFF8995A8, 0xFF17263D, false),
     };
 }
