@@ -179,15 +179,6 @@ final class Schedule {
         return now.getHour() * 2 + now.getMinute() / 30;
     }
 
-    static String status(int state) {
-        switch (state) {
-            case ON: return "💡 Світло є";
-            case OFF: return "🔴 Світла нема";
-            case MAYBE: return "🟡 Можливо без світла";
-            default: return "Немає графіка";
-        }
-    }
-
     /** Стан словами без емодзі: його кольорову крапку малює Painter, а голосовий помічник емодзі читає вголос. */
     static String plain(int state) {
         switch (state) {
@@ -196,6 +187,11 @@ final class Schedule {
             case MAYBE: return "Можливо без світла";
             default: return "Немає графіка";
         }
+    }
+
+    /** Ті самі слова для тісного місця: коротким буває лише «Можливо». */
+    static String brief(int state) {
+        return state == MAYBE ? "Можливо" : plain(state);
     }
 
     /** Повний опис для голосового помічника: стан, що далі і всі відключення сьогодні та завтра. */
@@ -220,15 +216,6 @@ final class Schedule {
                 : "можливо без світла з " + time(o.from) + " до " + time(o.to));
         }
         b.append('.');
-    }
-
-    static String shortStatus(int state) {
-        switch (state) {
-            case ON: return "💡 Є";
-            case OFF: return "🔴 Нема";
-            case MAYBE: return "🟡 Можливо";
-            default: return "—";
-        }
     }
 
     /** До котрої триває поточний стан, наприклад «до 13:00». */
@@ -261,9 +248,18 @@ final class Schedule {
         if (i == slots.length || slots[i] == NONE) {
             return i <= 48 ? "До кінця доби без змін" : "До кінця завтра без змін";
         }
-        String verb = slots[i] == ON ? "Увімкнуть" : slots[i] == OFF ? "Вимкнуть"
-            : slots[cur] == OFF ? "Можуть увімкнути" : "Можуть вимкнути";
-        return verb + (i >= 48 ? " завтра" : "") + " о " + clock(i);
+        return verb(slots[cur], slots[i]) + (i >= 48 ? " завтра" : "") + " о " + clock(i);
+    }
+
+    /**
+     * Що станеться на межі станів. Точно кажемо «увімкнуть» і «вимкнуть» лише там, де обидва боки певні:
+     * з «можливо» або в «можливо» світло лише можуть увімкнути чи вимкнути.
+     */
+    static String verb(int from, int to) {
+        if (from == MAYBE) return to == ON ? "Можуть увімкнути" : "Можуть вимкнути";
+        if (to == ON) return "Увімкнуть";
+        if (to == OFF) return "Вимкнуть";
+        return from == OFF ? "Можуть увімкнути" : "Можуть вимкнути";
     }
 
     private static String duration(int mins) {

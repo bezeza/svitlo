@@ -2,6 +2,7 @@ package io.github.bezeza.svitlo;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -10,6 +11,7 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Малює весь віджет картинкою: так вигляд однаковий на всіх лаунчерах. Одиниці — dp. */
@@ -30,6 +32,19 @@ final class Painter {
     private boolean stale;
     private String newVersion;
 
+    /** Вигляд за розміром полотна: 2×1, смужка 4×1, повний 4×2 і 4×3. */
+    enum Mode { SMALL, STRIP, FULL }
+
+    /** Вужче за це (у dp полотна) малюємо 2×1. */
+    static final float SMALL_WIDTH = 230;
+    /** Нижче за це повний вигляд не вміщує статус, графік доби й два відключення: тоді смужка. */
+    static final float FULL_HEIGHT = 104;
+
+    static Mode modeFor(float width, float height) {
+        if (width < SMALL_WIDTH) return Mode.SMALL;
+        return height < FULL_HEIGHT ? Mode.STRIP : Mode.FULL;
+    }
+
     /** s == null, коли даних немає взагалі. stale — дані давно не оновлювались. */
     static Bitmap draw(int widthDp, int heightDp, float density, float fontScale, Theme theme, Schedule s,
                        ZonedDateTime now, String queue, String updated, boolean stale, String newVersion) {
@@ -47,9 +62,11 @@ final class Painter {
         painter.background();
         if (queue == null) painter.message("Оберіть чергу", "натисніть тут");
         else if (s == null) painter.message("Немає даних", "Черга " + queue + " · натисніть тут");
-        else if (lw < 230) painter.small(s, now, queue);
-        else if (lh < 140) painter.strip(s, now, queue);
-        else painter.full(s, now, queue);
+        else switch (modeFor(lw, lh)) {
+            case SMALL: painter.small(s, now, queue); break;
+            case STRIP: painter.strip(s, now, queue); break;
+            default: painter.full(s, now, queue);
+        }
         return bmp;
     }
 
@@ -67,32 +84,43 @@ final class Painter {
     }
 
     private void message(String title, String hint) {
-        fit(title, 17, w - 16, true);
+        title = fitText(title, 17, w - 16, true);
         text(title, w / 2, h / 2 - 2, p.getTextSize(), t.text, true, Paint.Align.CENTER);
-        fit(hint, 12, w - 16, false);
+        hint = fitText(hint, 12, w - 16, false);
         text(hint, w / 2, h / 2 + 18, p.getTextSize(), t.soft, false, Paint.Align.CENTER);
     }
+
+    /** Нижче цього заввишки (dp полотна) у малому вигляді вміщується один рядок. */
+    static final float SMALL_TWO_LINES = 38;
 
     private void small(Schedule s, ZonedDateTime now, String queue) {
         int state = s.slots[Schedule.slotOf(now)];
         float mid = h / 2;
         boolean tall = h >= 90;
-        String word = state == Schedule.ON ? "Світло є" : state == Schedule.OFF ? "Нема світла"
-            : state == Schedule.MAYBE ? "Можливо" : "Немає даних";
-        float size = fit(word, 18, w - 44, true);
+        boolean two = h >= SMALL_TWO_LINES;
+        float room = w - 26;
+        // одного рядка мало: застарілі дані важливіші за стан, тож говоримо про них
+        boolean oldOnly = !two && stale;
+        String word = oldOnly ? "дані застаріли" : Schedule.plain(state);
+        fit(word, 18, room, true);
+        if (p.measureText(word) > room && !oldOnly) word = Schedule.brief(state);
+        word = fitText(word, 18, room, true);
+        float size = p.getTextSize();
         float width = p.measureText(word);
         float x = (w - width - 16) / 2;
-        float y = tall ? mid - 6 : mid - 3;
-        dot(x + 5, y - size * 0.34f, state);
-        text(word, x + 16, y, size, t.text, true, Paint.Align.LEFT);
+        float y = !two ? mid + size * 0.34f : tall ? mid - 6 : mid - 3;
+        dot(x + 5, y - size * 0.34f, oldOnly ? Schedule.MAYBE : state);
+        text(word, x + 16, y, size, oldOnly ? t.maybe : t.text, true, Paint.Align.LEFT);
+        if (!two) return;
         boolean third = tall && h >= 100;
         if (stale && !third) {
-            text("⚠️ дані застаріли", w / 2, y + 22, 13, t.maybe, true, Paint.Align.CENTER);
+            String old = fitText("⚠️ дані застаріли", 13, w - 12, true);
+            text(old, w / 2, y + 22, p.getTextSize(), t.maybe, true, Paint.Align.CENTER);
             return;
         }
         // коли третього рядка нема, черга стоїть поруч із часом
         String till = third ? s.shortNext(now) : queue + " · " + s.shortNext(now);
-        fit(till, 15, w - 16, true);
+        till = fitText(till, 15, w - 16, true);
         text(till, w / 2, y + 22, p.getTextSize(), t.accent, true, Paint.Align.CENTER);
         if (third) {
             String last = stale ? "⚠️ дані застаріли" : "Черга " + queue + " · за графіком";
@@ -101,86 +129,174 @@ final class Painter {
         }
     }
 
+    // Смужка: заголовок, потім графік доби, підписи годин і відключення, поки вони вміщуються.
+    // Нижче STRIP_BAR графіка нема взагалі: це режим 4×1 заввишки близько 40 dp.
+    private static final float STRIP_PAD = 6, STRIP_HEAD = 20, STRIP_GAP = 5, STRIP_BAR_H = 14,
+        STRIP_LABELS = 12, STRIP_TIMES = 17;
+    static final float STRIP_BAR = 2 * STRIP_PAD + STRIP_HEAD + STRIP_GAP + STRIP_BAR_H;
+    static final float STRIP_LABELED = STRIP_BAR + STRIP_LABELS;
+    static final float STRIP_FULL = STRIP_LABELED + STRIP_TIMES + STRIP_GAP;
+
     private void strip(Schedule s, ZonedDateTime now, String queue) {
         float pad = 16;
-        float top = Math.max(8, (h - 80) / 2);
+        boolean bar = h >= STRIP_BAR, labels = h >= STRIP_LABELED, times = h >= STRIP_FULL;
+        float body = STRIP_HEAD + (bar ? STRIP_GAP + STRIP_BAR_H : 0) + (labels ? STRIP_LABELS : 0)
+            + (times ? STRIP_TIMES + STRIP_GAP : 0);
+        float top = Math.max(2, (h - body) / 2);
         int state = s.slots[Schedule.slotOf(now)];
         dot(pad + 5, top + 10, state);
-        text(word(state), pad + 18, top + 16, 16, t.text, true, Paint.Align.LEFT);
-        float used = p.measureText(word(state));
+        String word = Schedule.plain(state);
+        float wordRoom = (w - pad * 2 - 18) * 0.6f;
+        fit(word, 16, wordRoom, true);
+        if (p.measureText(word) > wordRoom) word = Schedule.brief(state);
+        word = fitText(word, 16, wordRoom, true);
+        float used = p.measureText(word);
+        text(word, pad + 18, top + 15, p.getTextSize(), t.text, true, Paint.Align.LEFT);
+        float room = w - pad * 2 - used - 28;
         String till = stale ? "⚠️ дані застаріли" : "черга " + queue + " · " + s.shortNext(now);
-        fit(till, 14, w - pad * 2 - used - 28, true);
-        text(till, w - pad, top + 16, p.getTextSize(), stale ? t.maybe : t.accent, true, Paint.Align.RIGHT);
-        bar(s, 0, now, pad, top + 28, w - pad * 2, 16);
-        String times = s.summary(Schedule.slotOf(now));
-        fit(times, 13, w - pad * 2, true);
-        text(times, w / 2, top + 76, p.getTextSize(), t.soft, true, Paint.Align.CENTER);
+        fit(till, 14, room, true);
+        if (p.measureText(till) > room && !stale) till = s.shortNext(now);
+        till = fitText(till, 14, room, true);
+        text(till, w - pad, top + 15, p.getTextSize(), stale ? t.maybe : t.accent, true, Paint.Align.RIGHT);
+        if (!bar) return;
+        float y = top + STRIP_HEAD + STRIP_GAP;
+        bar(s, 0, now, pad, y, w - pad * 2, STRIP_BAR_H, labels);
+        if (!times) return;
+        String line = fitText(s.summary(Schedule.slotOf(now)), 13, w - pad * 2, true);
+        text(line, w / 2, y + STRIP_BAR_H + STRIP_LABELS + 13, p.getTextSize(), t.soft, true, Paint.Align.CENTER);
+    }
+
+    // Повний вигляд складається з блоків, які Plan розкладає за висотою. Усе вміщується без зменшення
+    // шрифту: бракує місця — зникають підписи годин і зайві рядки відключень, а не дрібнішає все.
+    private static final float PAD_V = 5, HEAD_H = 20, CHANGE_H = 15, BAR_H = 12, BAR_GAP = 4, AFTER_BAR = 3,
+        LABELS_H = 12, ROW_H = 20, ROW_GAP = 2, DAY_H = 18, DAY_BAR = 4 + BAR_H, FOOT_H = 14, PILL_H = 26;
+    private static final int MAX_ROWS = 6;
+
+    /** Що з повного вигляду вміщується у висоту: чиста арифметика, її перевіряють тести. */
+    static final class Plan {
+        int todayRows, tomorrowRows;
+        boolean labels, tomorrow, footer, pill;
+        float used;
+    }
+
+    static Plan plan(float height, int todayCount, int tomorrowCount, boolean tomorrowKnown,
+                     boolean stale, boolean hasUpdate) {
+        Plan pl = new Plan();
+        float base = 2 * PAD_V + HEAD_H + CHANGE_H + BAR_GAP + BAR_H + AFTER_BAR;
+        float left = height - base;
+        // попередження про старі дані важливіше за оновлення: воно йде першим і стоїть над плашкою
+        if (stale) {
+            pl.footer = true;
+            left -= FOOT_H;
+        } else if (hasUpdate) {
+            pl.pill = true;
+            left -= PILL_H;
+        }
+        float row = ROW_H + ROW_GAP;
+        int wantToday = Math.min(MAX_ROWS, Math.max(1, todayCount));
+        if (left >= row) {
+            pl.todayRows = 1;
+            left -= row;
+        }
+        if (wantToday > 1 && pl.todayRows == 1 && left >= row) {
+            pl.todayRows = 2;
+            left -= row;
+        }
+        if (left >= LABELS_H) {
+            pl.labels = true;
+            left -= LABELS_H;
+        }
+        float day = tomorrowKnown ? DAY_H + DAY_BAR : DAY_H;
+        if (pl.todayRows >= Math.min(2, wantToday) && left >= day) {
+            pl.tomorrow = true;
+            left -= day;
+        }
+        if (stale && hasUpdate && left >= PILL_H) {
+            pl.pill = true;
+            left -= PILL_H;
+        }
+        if (!pl.footer && !pl.pill && left >= FOOT_H) {
+            pl.footer = true;
+            left -= FOOT_H;
+        }
+        int wantTomorrow = pl.tomorrow && tomorrowKnown ? Math.min(MAX_ROWS, Math.max(1, tomorrowCount)) : 0;
+        // лишок роздаємо рядкам: спершу перший рядок завтра, далі по черзі сьогодні й завтра
+        while (left >= row && (pl.todayRows < wantToday || pl.tomorrowRows < wantTomorrow)) {
+            if (pl.tomorrowRows == 0 && wantTomorrow > 0) pl.tomorrowRows++;
+            else if (pl.todayRows < wantToday && (pl.todayRows <= pl.tomorrowRows || pl.tomorrowRows >= wantTomorrow)) pl.todayRows++;
+            else pl.tomorrowRows++;
+            left -= row;
+        }
+        pl.used = height - left;
+        return pl;
+    }
+
+    /** Відключення в n рядків: одне чи кілька, решта одним рядком «ще: …». n == 1 і багато відключень — лише «ще: …». */
+    private static Schedule.Shown shownFor(List<Schedule.Outage> all, int n, int now) {
+        if (n >= 2) return Schedule.fitRows(all, n, now);
+        int start = 0;
+        while (all.size() - start > 1 && now >= 0 && all.get(start).to <= now) start++;
+        List<Schedule.Outage> rest = all.subList(start, all.size());
+        if (rest.size() <= 1) return new Schedule.Shown(rest, new ArrayList<>());
+        return new Schedule.Shown(new ArrayList<>(), rest);
+    }
+
+    private static int rowCount(Schedule.Shown shown) {
+        return Math.max(1, shown.rows.size() + (shown.later.isEmpty() ? 0 : 1));
     }
 
     private void full(Schedule s, ZonedDateTime now, String queue) {
-        float pad = 18, inner = w - pad * 2;
+        float pad = 16, inner = w - pad * 2;
         List<Schedule.Outage> today = s.outages(0), tomorrow = s.outages(48);
         boolean known = s.slots[48] != Schedule.NONE;
-        boolean allTomorrow = s.known(48);
-        boolean big = h >= 260;
-
-        float head = 48;
-        // попередження про старі дані важливіше за оновлення
-        boolean notice = !stale && newVersion != null;
-        float foot = notice ? 28 : 16;
-        float room = h - 20;
-        boolean tomorrowRows = big && known;
-        // скільки рядків влізає майже без зменшення шрифту
-        float fixed = head + 40 + foot + (big ? 26 : 0) + (tomorrowRows ? 40 : 4);
-        int max = (int) ((room / 0.9f - fixed) / (ROW_H + ROW_GAP));
-        int forTomorrow = tomorrowRows ? Math.max(2, Math.min(tomorrow.size(), max / 2)) : 0;
+        Plan plan = plan(h, today.size(), tomorrow.size(), known, stale, newVersion != null);
         int nowSlot = Schedule.slotOf(now);
-        Schedule.Shown first = Schedule.fitRows(today, max - forTomorrow, nowSlot);
-        Schedule.Shown second = Schedule.fitRows(tomorrow, forTomorrow, -1);
+        Schedule.Shown first = shownFor(today, plan.todayRows, nowSlot);
+        Schedule.Shown second = shownFor(tomorrow, plan.tomorrowRows, -1);
 
-        float day = 38 + rowsHeight(first);
-        float next = big ? 26 + (known ? 38 + rowsHeight(second) : 4) : 0;
-        float total = head + day + next + foot;
-        // якщо все одно не вміщується, зменшуємо все разом, а не обрізаємо години
         cv.save();
-        if (total > room) {
-            float k = room / total;
-            cv.translate(w * (1 - k) / 2, 10);
-            cv.scale(k, k);
-        } else {
-            cv.translate(0, (h - total) / 2);
-        }
-
-        int state = s.slots[Schedule.slotOf(now)];
-        dot(pad + 6, 12, state);
+        cv.translate(0, Math.max(0, (h - plan.used) / 2) + PAD_V);
+        int state = s.slots[nowSlot];
+        dot(pad + 6, 10, state);
         String pill = "Черга " + queue;
         font(11, true);
         float pillW = p.measureText(pill) + 18;
         p.setColor(t.chip);
-        cv.drawRoundRect(new RectF(w - pad - pillW, 2, w - pad, 23), 11, 11, p);
-        text(pill, w - pad - pillW / 2, 16.5f, 11, t.accent, true, Paint.Align.CENTER);
-        String status = word(state);
-        fit(status, 20, inner - pillW - 28, true);
-        text(status, pad + 21, 19, p.getTextSize(), t.text, true, Paint.Align.LEFT);
-        String what = s.next(now);
-        fit(what, 13, inner, false);
-        text(what, pad, 39, p.getTextSize(), t.soft, false, Paint.Align.LEFT);
+        cv.drawRoundRect(new RectF(w - pad - pillW, 0, w - pad, HEAD_H), 10, 10, p);
+        text(pill, w - pad - pillW / 2, 14, 11, t.accent, true, Paint.Align.CENTER);
+        float statusRoom = inner - pillW - 28;
+        String status = Schedule.plain(state);
+        fit(status, 19, statusRoom, true);
+        if (p.measureText(status) > statusRoom) status = Schedule.brief(state);
+        status = fitText(status, 19, statusRoom, true);
+        text(status, pad + 21, 15, p.getTextSize(), t.text, true, Paint.Align.LEFT);
+        text(fitText(s.next(now), 13, inner, false), pad, HEAD_H + 11, p.getTextSize(), t.soft, false, Paint.Align.LEFT);
 
-        float y = head;
-        bar(s, 0, now, pad, y, inner, 18);
-        rows(first, s.known(0), pad, y + 37, inner, nowSlot);
-        y += day;
-        if (big) {
-            text(known ? "Завтра" : "Завтра: графіка ще нема", pad, y + 17, 13, t.accent, true, Paint.Align.LEFT);
-            if (known) {
-                bar(s, 48, null, pad, y + 24, inner, 18);
-                rows(second, allTomorrow, pad, y + 61, inner, -1);
-            }
-            y += next;
+        float y = HEAD_H + CHANGE_H + BAR_GAP;
+        bar(s, 0, now, pad, y, inner, BAR_H, plan.labels);
+        y += BAR_H + (plan.labels ? LABELS_H : 0) + AFTER_BAR;
+        if (plan.todayRows > 0) {
+            rows(first, s.known(0), pad, y, inner, nowSlot);
+            y += rowCount(first) * (ROW_H + ROW_GAP);
         }
-        if (stale) text(updated, w / 2, y + 12, 11, t.maybe, true, Paint.Align.CENTER);
-        else if (notice) updatePill(y + 3, pad, inner);
-        else text("за графіком · " + updated, w / 2, y + 12, 10, t.faint, false, Paint.Align.CENTER);
+        if (plan.tomorrow) {
+            text(known ? "Завтра" : "Завтра: графіка ще нема", pad, y + 13, 13, t.accent, true, Paint.Align.LEFT);
+            y += DAY_H;
+            if (known) {
+                bar(s, 48, null, pad, y, inner, BAR_H, false);
+                y += DAY_BAR;
+                if (plan.tomorrowRows > 0) {
+                    rows(second, s.known(48), pad, y, inner, -1);
+                    y += rowCount(second) * (ROW_H + ROW_GAP);
+                }
+            }
+        }
+        if (stale) text(fitText(updated, 11, inner, true), w / 2, y + 11, p.getTextSize(), t.maybe, true, Paint.Align.CENTER);
+        else if (plan.pill) updatePill(y + 2, pad, inner);
+        else if (plan.footer) {
+            text(fitText("за графіком · " + updated, 10, inner, false), w / 2, y + 11, p.getTextSize(), t.faint, false,
+                Paint.Align.CENTER);
+        }
         cv.restore();
     }
 
@@ -188,18 +304,12 @@ final class Painter {
     private void updatePill(float top, float x, float width) {
         p.setColor(t.accent);
         cv.drawRoundRect(new RectF(x, top, x + width, top + 22), 11, 11, p);
-        String line = "🎉 Ух ти, оновлення є! Ану, друже, оновись";
-        fit(line, 12, width - 16, true);
+        String line = fitText("🎉 Ух ти, оновлення є! Ану, друже, оновись", 12, width - 16, true);
         text(line, x + width / 2, top + 15.5f, p.getTextSize(), t.bottom | 0xFF000000, true, Paint.Align.CENTER);
     }
 
-    /** Стан словами без емодзі: кольорову крапку малюємо самі. */
-    private static String word(int state) {
-        return Schedule.plain(state);
-    }
-
     private void dot(float x, float y, int state) {
-        int color = state == Schedule.ON ? (t.on == 0xFFD5D9E0 ? t.accent : 0xFFFFFFFF)
+        int color = state == Schedule.ON ? t.on
             : state == Schedule.OFF ? t.off : state == Schedule.MAYBE ? t.maybe : t.unknown;
         p.setColor(color & 0x00FFFFFF | 0x38000000);
         cv.drawCircle(x, y, 9.5f, p);
@@ -207,8 +317,9 @@ final class Painter {
         cv.drawCircle(x, y, 5.5f, p);
     }
 
-    /** Смужка доби висотою height і підписи годин під нею. */
-    private void bar(Schedule s, int from, ZonedDateTime now, float x, float y, float width, float height) {
+    /** Смужка доби висотою height; підписи годин під нею, якщо labels. */
+    private void bar(Schedule s, int from, ZonedDateTime now, float x, float y, float width, float height,
+                     boolean labels) {
         float cell = width / 48f;
         Path clip = new Path();
         clip.addRoundRect(new RectF(x, y, x + width, y + height), height / 2.5f, height / 2.5f, Path.Direction.CW);
@@ -227,38 +338,33 @@ final class Painter {
             cv.drawRect(x + hour * 2 * cell - 0.5f, y, x + hour * 2 * cell + 0.5f, y + height, p);
         }
         cv.restore();
-        // непарні години без цифр позначаємо рискою
-        p.setColor(t.faint);
-        for (int hour = 1; hour < 24; hour += 2) {
-            cv.drawRect(x + hour * 2 * cell - 0.5f, y + height + 3, x + hour * 2 * cell + 0.5f, y + height + 8, p);
+        if (labels) {
+            // непарні години без цифр позначаємо рискою
+            p.setColor(t.faint);
+            for (int hour = 1; hour < 24; hour += 2) {
+                cv.drawRect(x + hour * 2 * cell - 0.5f, y + height + 2, x + hour * 2 * cell + 0.5f, y + height + 5, p);
+            }
         }
-
         if (now != null) {
             float at = x + (now.getHour() * 60 + now.getMinute()) / 1440f * width;
             p.setColor(t.bottom | 0xFF000000);
-            cv.drawRoundRect(new RectF(at - 3, y - 4, at + 3, y + height + 4), 3, 3, p);
+            cv.drawRoundRect(new RectF(at - 3, y - 3, at + 3, y + height + 3), 3, 3, p);
             p.setColor(t.accent);
-            cv.drawRoundRect(new RectF(at - 1.5f, y - 3, at + 1.5f, y + height + 3), 1.5f, 1.5f, p);
+            cv.drawRoundRect(new RectF(at - 1.5f, y - 2, at + 1.5f, y + height + 2), 1.5f, 1.5f, p);
         }
+        if (!labels) return;
         // на вузькому полотні (великий шрифт) підписуємо кожні 4 години, щоб цифри не злипались
         for (int hour = 0; hour <= 24; hour += width < 220 ? 4 : 2) {
             Paint.Align align = hour == 0 ? Paint.Align.LEFT : hour == 24 ? Paint.Align.RIGHT : Paint.Align.CENTER;
-            text(String.valueOf(hour), x + hour * 2 * cell, y + height + 13, 10, t.soft, false, align);
+            text(String.valueOf(hour), x + hour * 2 * cell, y + height + 11, 9.5f, t.soft, false, align);
         }
-    }
-
-    private static final float ROW_H = 23, ROW_GAP = 4;
-
-    private static float rowsHeight(Schedule.Shown shown) {
-        int count = shown.rows.size() + (shown.later.isEmpty() ? 0 : 1);
-        return Math.max(1, count) * (ROW_H + ROW_GAP) + 2;
     }
 
     /** Кожне відключення окремим рядком: з котрої до котрої і скільки триває. now — поточна півгодина або -1. */
     private void rows(Schedule.Shown shown, boolean known, float x, float y, float width, int now) {
         List<Schedule.Outage> list = shown.rows;
-        if (list.isEmpty()) {
-            text(Schedule.nothing(known), x + width / 2, y + 17, 13, t.soft, true, Paint.Align.CENTER);
+        if (list.isEmpty() && shown.later.isEmpty()) {
+            text(Schedule.nothing(known), x + width / 2, y + 14, 13, t.soft, true, Paint.Align.CENTER);
             return;
         }
         for (int i = 0; i < list.size(); i++) {
@@ -278,10 +384,10 @@ final class Painter {
             }
             int mark = o.sure() ? t.off : t.maybe;
             p.setColor(past ? mark & 0x00FFFFFF | 0x66000000 : mark);
-            cv.drawRoundRect(new RectF(x + 7, top + 6, x + 11, top + ROW_H - 6), 2, 2, p);
+            cv.drawRoundRect(new RectF(x + 7, top + 5, x + 11, top + ROW_H - 5), 2, 2, p);
 
             String range = o.sure() ? range(o.offFrom, o.offTo) : range(o.from, o.to);
-            text(range, x + 19, top + 16.5f, 14.5f, past ? t.faint : t.text, true, Paint.Align.LEFT);
+            text(range, x + 19, top + 14.5f, 14, past ? t.faint : t.text, true, Paint.Align.LEFT);
             float used = 19 + p.measureText(range) + 10;
             String note = o.note();
             float room = width - used - 8;
@@ -292,16 +398,15 @@ final class Painter {
                 fit(note, 12, room, false);
             }
             if (p.measureText(note) <= room) {
-                text(note, x + width - 9, top + 16, p.getTextSize(), past ? t.faint : t.soft, false, Paint.Align.RIGHT);
+                text(note, x + width - 9, top + 14, p.getTextSize(), past ? t.faint : t.soft, false, Paint.Align.RIGHT);
             }
         }
         if (!shown.later.isEmpty()) {
             float top = y + list.size() * (ROW_H + ROW_GAP);
             p.setColor(t.chip);
             cv.drawRoundRect(new RectF(x, top, x + width, top + ROW_H), 8, 8, p);
-            String more = "ще: " + Schedule.join(shown.later, ",  ");
-            fit(more, 13.5f, width - 18, true);
-            text(more, x + width / 2, top + 16, p.getTextSize(), t.soft, true, Paint.Align.CENTER);
+            String more = fitText("ще: " + Schedule.join(shown.later, ",  "), 13.5f, width - 18, true);
+            text(more, x + width / 2, top + 14.5f, p.getTextSize(), t.soft, true, Paint.Align.CENTER);
         }
     }
 
@@ -314,14 +419,30 @@ final class Painter {
         p.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
     }
 
-    /** Зменшує шрифт, доки рядок не влізе. Повертає обраний розмір. */
+    /** Мінімальний розмір шрифту (на полотні, тож з великим системним шрифтом реально більше): нижче він нечитний, тому довгий рядок скорочуємо, а не дрібнимо. */
+    static final float MIN_TEXT = 10;
+
+    /** Зменшує шрифт, доки рядок не влізе, але не нижче min. Повертає обраний розмір. */
     private float fit(String s, float size, float max, boolean bold) {
+        return fit(s, size, max, bold, Math.min(size, MIN_TEXT));
+    }
+
+    private float fit(String s, float size, float max, boolean bold, float min) {
         font(size, bold);
-        while (size > 8 && p.measureText(s) > max) {
+        while (size > min && p.measureText(s) > max) {
             size -= 0.5f;
             p.setTextSize(size);
         }
         return size;
+    }
+
+    /** Рядок, що влізає в max на шрифті не дрібнішому за MIN_TEXT: решту замінює «…». Шрифт лишається в p. */
+    private String fitText(String s, float size, float max, boolean bold) {
+        fit(s, size, max, bold);
+        if (p.measureText(s) <= max) return s;
+        int n = s.length();
+        while (n > 1 && p.measureText(s.substring(0, n) + "…") > max) n--;
+        return s.substring(0, n).trim() + "…";
     }
 
     private void text(String s, float x, float y, float size, int color, boolean bold, Paint.Align align) {

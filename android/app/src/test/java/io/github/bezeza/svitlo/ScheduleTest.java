@@ -205,4 +205,72 @@ public class ScheduleTest {
         assertEquals(0, Store.pick(new long[]{now - 7 * hour, 0}, now));
         assertEquals(-1, Store.pick(new long[]{0, 0}, now));
     }
+
+    @Test
+    public void nextFromOnIsDefinite() throws Exception {
+        assertEquals("Вимкнуть о 15:00", day(DAY, 16, "no").next(at(12, 50)));
+        // з «є» у «можливо»: лише можуть вимкнути
+        assertEquals("Можуть вимкнути о 12:00", day(DAY, 13, "maybe").next(at(11, 10)));
+    }
+
+    @Test
+    public void nextFromOffIsDefiniteOnlyWhenLightComesBack() throws Exception {
+        assertEquals("Увімкнуть о 13:00", day(DAY, 13, "no").next(at(12, 10)));
+        assertEquals("Можуть увімкнути о 13:00", day(DAY, 13, "no", 14, "maybe").next(at(12, 10)));
+    }
+
+    @Test
+    public void nextFromMaybeNeverPromises() throws Exception {
+        assertEquals("Можуть увімкнути о 13:00", day(DAY, 13, "maybe").next(at(12, 10)));
+        assertEquals("Можуть вимкнути о 13:00", day(DAY, 13, "maybe", 14, "no").next(at(12, 10)));
+    }
+
+    @Test
+    public void nextWithoutDataSaysSo() throws Exception {
+        assertEquals("На сьогодні даних ще нема", day(DAY.minusDays(1)).next(at(12, 0)));
+        // графік закінчується: далі невідомо, обіцянок нема
+        assertEquals("До кінця доби без змін", day(DAY).next(at(12, 0)));
+    }
+
+    @Test
+    public void statusWordsAreTheSameEverywhere() {
+        assertEquals("Світло є", Schedule.plain(ON));
+        assertEquals("Світла нема", Schedule.plain(OFF));
+        assertEquals("Можливо без світла", Schedule.plain(MAYBE));
+        assertEquals("Немає графіка", Schedule.plain(NONE));
+        // коротким буває лише «Можливо»
+        assertEquals("Можливо", Schedule.brief(MAYBE));
+        assertEquals("Світла нема", Schedule.brief(OFF));
+    }
+
+    @Test
+    public void widgetModeFollowsCanvasSize() {
+        assertEquals(Painter.Mode.SMALL, Painter.modeFor(110, 40));
+        assertEquals(Painter.Mode.STRIP, Painter.modeFor(250, 40));
+        // 4×2 на 110 dp — повний вигляд, а не смужка
+        assertEquals(Painter.Mode.FULL, Painter.modeFor(250, 110));
+        assertEquals(Painter.Mode.FULL, Painter.modeFor(250, 180));
+        // великий шрифт 1.5 на ширшому віджеті: полотно 73 dp заввишки, це смужка
+        assertEquals(Painter.Mode.STRIP, Painter.modeFor(360 / 1.5f, 110 / 1.5f));
+    }
+
+    @Test
+    public void fullAt110dpKeepsTimelineAndTwoRows() {
+        Painter.Plan pl = Painter.plan(110, 4, 1, true, false, false);
+        assertEquals(2, pl.todayRows);
+        assertTrue(pl.used <= 110);
+    }
+
+    @Test
+    public void fullFoldsRowsInsteadOfShrinking() {
+        // стара дата і оновлення разом: місця менше, зникають рядки, а не все стискається
+        Painter.Plan tight = Painter.plan(110, 5, 2, true, true, true);
+        assertTrue(tight.used <= 110);
+        assertTrue(tight.todayRows >= 1);
+        Painter.Plan roomy = Painter.plan(200, 5, 2, true, false, false);
+        assertTrue(roomy.tomorrow);
+        assertTrue(roomy.todayRows >= 2);
+        assertTrue(roomy.used <= 200);
+        for (int h = 104; h <= 300; h += 4) assertTrue("h=" + h, Painter.plan(h, 6, 6, true, true, true).used <= h);
+    }
 }
