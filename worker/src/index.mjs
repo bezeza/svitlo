@@ -34,20 +34,34 @@ async function loadChat(env, id){
   if(!raw) return null;
   try { return JSON.parse(raw); } catch(e){ return null; }
 }
+/** Копія налаштувань у метаданих ключа (до 1024 байт): cron бере їх зі списку ключів і не читає кожен чат окремо. */
+function chatMeta(chat){
+  var m = {};
+  Object.keys(chat).forEach(function(k){ if(k !== "messages" && k !== "histMark") m[k] = chat[k]; });
+  m.v = 1;
+  var s = JSON.stringify(m);
+  return s.length <= 1000 ? m : null;
+}
 async function saveChat(env, id, chat){
   chat.messages = chat.messages || {};
-  await env.CHATS.put("chat:" + id, JSON.stringify(chat));
+  var md = chatMeta(chat);
+  await env.CHATS.put("chat:" + id, JSON.stringify(chat), md ? { metadata: md } : undefined);
 }
-async function listChatIds(env){
-  var ids = [], cursor = "";
+async function listChats(env){
+  var ids = [], meta = {}, cursor = "";
   do {
     var page = await env.CHATS.list({ prefix: "chat:", cursor: cursor || undefined });
-    (page.keys || []).forEach(function(k){ ids.push(String(k.name).slice(5)); });
+    (page.keys || []).forEach(function(k){
+      var id = String(k.name).slice(5);
+      ids.push(id);
+      if(k.metadata && k.metadata.v === 1) meta[id] = k.metadata;
+    });
     cursor = page.list_complete ? "" : page.cursor;
   } while(cursor);
   ids.sort();
-  return ids;
+  return { ids: ids, meta: meta };
 }
+async function listChatIds(env){ return (await listChats(env)).ids; }
 export function createPacer(perSec){
   var limit = perSec || 20;
   var times = [];
@@ -320,14 +334,7 @@ async function replySummary(ctx, chatId, settings){
   var json = await scheduleOf(ctx);
   var kp = T.kyivParts(ctx.now || new Date());
   var slots = T.daysForQueue(json, settings.queue)[kp.date] || null;
-  var hist = {};
-  if(ctx.env.CHATS){
-    for(var i = 6; i >= 0; i--){
-      var iso = T.shiftDate(kp.date, -i);
-      var raw = await ctx.env.CHATS.get("hist:" + chatId + ":" + iso);
-      if(raw){ try { hist[iso] = JSON.parse(raw); } catch(e){} }
-    }
-  }
+  var hist = ctx.env.CHATS ? await loadWeekHist(ctx.env, chatId, settings.queue, kp.date) : {};
   return {
     text: T.summaryText(settings.queue, T.hoursOf(slots), settings.place),
     png: await renderWeekChartPng({ days: T.weekDays(hist, T.hoursOf(slots), kp.date), queue: settings.queue, theme: settings.theme }),
@@ -938,13 +945,53 @@ async function drainBroadcast(ctx){
   else await ctx.env.CHATS.delete("job:broadcast");
 }
 
-async function seen(env, key){ return !!(await env.CHATS.get(key)); }
-async function mark(env, key){ await env.CHATS.put(key, "1", { expirationTtl: 4 * 86400 }); }
+/**
+ * Спільний стан cron (позначки «вже надіслано», відбитки історії черг, курсор картинок) лежить у meta:cron.
+ * Його читаємо раз на запуск і пишемо раз наприкінці, а не окремим ключем KV на кожне нагадування.
+ */
+function cronStateFrom(raw, kyivDate){
+  var st = raw && typeof raw === "object" ? raw : {};
+  var keep = T.shiftDate(kyivDate, -1);
+  var sent = {};
+  Object.keys(st.sent || {}).forEach(function(k){ if(String(st.sent[k]) >= keep) sent[k] = st.sent[k]; });
+  return { sent: sent, hist: Object.assign({}, st.hist || {}), cursor: typeof st.cursor === "string" ? st.cursor : null, dirty: false };
+}
+async function seen(ctx, key){
+  var st = ctx.cronState;
+  if(st && st.sent[key.slice(5)]) return true;
+  // позначки старого формату (окремі ключі sent:*) живуть ще до 4 діб після оновлення
+  return !!(await ctx.env.CHATS.get(key));
+}
+async function mark(ctx, key, kp){
+  var st = ctx.cronState;
+  if(st){ st.sent[key.slice(5)] = kp.date; st.dirty = true; return; }
+  await ctx.env.CHATS.put(key, "1", { expirationTtl: 4 * 86400 });
+}
+/** Історія годин за день однакова для всіх чатів черги, тож пишемо її раз на чергу: hist:q:черга:дата. */
+async function saveQueueHist(ctx, queue, date, hours){
+  var st = ctx.cronState;
+  if(!st) return;
+  var cur = JSON.stringify(hours);
+  var histMark = date + "|" + T.shortHash(cur);
+  if(st.hist[queue] === histMark) return;
+  await ctx.env.CHATS.put("hist:q:" + queue + ":" + date, cur, { expirationTtl: 21 * 86400 });
+  st.hist[queue] = histMark;
+  st.dirty = true;
+}
+async function loadWeekHist(env, chatId, queue, date){
+  var hist = {};
+  for(var i = 6; i >= 0; i--){
+    var iso = T.shiftDate(date, -i);
+    var raw = await env.CHATS.get("hist:q:" + queue + ":" + iso);
+    if(!raw) raw = await env.CHATS.get("hist:" + chatId + ":" + iso); // старий формат, до 21 доби
+    if(raw){ try { hist[iso] = JSON.parse(raw); } catch(e){} }
+  }
+  return hist;
+}
 
 async function syncPhoto(ctx, chatId, settings, kind, date, slots, kp){
   var env = ctx.env;
   var snapKey = "snap:" + chatId + ":" + date + ":" + kind;
-  var pendKey = "pend:" + chatId + ":" + date + ":" + kind;
   var raw = await env.CHATS.get(snapKey);
   var snap = raw ? JSON.parse(raw) : null;
   var hash = JSON.stringify(slots);
@@ -957,18 +1004,15 @@ async function syncPhoto(ctx, chatId, settings, kind, date, slots, kp){
     var cap0 = kind === "tom" ? T.captionTomorrow(settings.queue, settings.place) : T.captionToday(settings.queue, settings.place);
     var id = await ctx.tg.sendPhoto({ chat: chatId, png: await png(), caption: T.withSite(cap0) });
     await env.CHATS.put(snapKey, JSON.stringify({ message_id: id, hash: hash, slots: slots }), { expirationTtl: 4 * 86400 });
-    settings.messages[kind + ":" + date] = id;
-    await saveChat(env, chatId, settings);
     return 1;
   }
+  // час першої появи зміни лежить у самому snap (since): без окремого ключа pend:*, який треба було читати щозапуску
   if(snap.hash === hash){
-    if(await env.CHATS.get(pendKey)) await env.CHATS.delete(pendKey);
+    if(snap.since){ delete snap.since; await env.CHATS.put(snapKey, JSON.stringify(snap), { expirationTtl: 4 * 86400 }); }
     return 0;
   }
-  var pendRaw = await env.CHATS.get(pendKey);
-  var pend = pendRaw ? JSON.parse(pendRaw) : null;
-  if(!pend || nowMs - pend.since < T.DEBOUNCE_MS){
-    if(!pend) await env.CHATS.put(pendKey, JSON.stringify({ since: nowMs }), { expirationTtl: 86400 });
+  if(!snap.since || nowMs - snap.since < T.DEBOUNCE_MS){
+    if(!snap.since){ snap.since = nowMs; await env.CHATS.put(snapKey, JSON.stringify(snap), { expirationTtl: 4 * 86400 }); }
     return 0;
   }
   var notes = T.diffSlots(snap.slots, slots);
@@ -986,9 +1030,6 @@ async function syncPhoto(ctx, chatId, settings, kind, date, slots, kp){
     await env.CHATS.put("meta:cron-error", String(e && e.message || e).slice(0, 180));
   }
   await env.CHATS.put(snapKey, JSON.stringify({ message_id: mid, hash: hash, slots: slots }), { expirationTtl: 4 * 86400 });
-  await env.CHATS.delete(pendKey);
-  settings.messages[kind + ":" + date] = mid;
-  await saveChat(env, chatId, settings);
   return 1;
 }
 
@@ -1001,9 +1042,7 @@ async function debugReport(ctx, chatId){
   var snapRaw = row ? await env.CHATS.get("snap:" + chatId + ":" + kp.date + ":today") : null;
   var snap = null;
   try { snap = snapRaw ? JSON.parse(snapRaw) : null; } catch(e){ snap = null; }
-  var pendRaw = row ? await env.CHATS.get("pend:" + chatId + ":" + kp.date + ":today") : null;
-  var pend = null;
-  try { pend = pendRaw ? JSON.parse(pendRaw) : null; } catch(e){ pend = null; }
+  var pend = snap && snap.since ? { since: snap.since } : null;
   var err = await env.CHATS.get("meta:cron-error");
   return T.debugText({
     at: meta.at,
@@ -1120,6 +1159,29 @@ export async function runCron(ctx0){
     if(prevMeta.usage && prevMeta.usage.day === day) usage = prevMeta.usage;
   } catch(e){}
   var base = { r: bg.b.r, w: bg.b.w, d: bg.b.d, l: bg.b.l, wp: Object.assign({}, bg.b.wp) };
+  var state = cronStateFrom(prevMeta.state, T.kyivParts(ctx.now || new Date()).date);
+  ctx.cronState = state;
+  var last = { phase: prevMeta.phase, at: prevMeta.at || 0, day: prevMeta.usage && prevMeta.usage.day, w: bg.b.w };
+  // Один запис meta:cron разом зі станом. +1 у лічильнику: цей самий запис.
+  async function flush(){
+    meta.finished = Date.now();
+    meta.usage = {
+      day: day,
+      r: usage.r + bg.b.r - base.r,
+      w: usage.w + bg.b.w - base.w + 1,
+      d: usage.d + bg.b.d - base.d,
+      l: usage.l + bg.b.l - base.l,
+      p: Object.assign({}, usage.p) // записи за типами ключів (chat, snap, pend, hist, ...)
+    };
+    Object.keys(bg.b.wp).forEach(function(k){ meta.usage.p[k] = (meta.usage.p[k] || 0) + bg.b.wp[k] - (base.wp[k] || 0); });
+    meta.usage.p.meta = (meta.usage.p.meta || 0) + 1;
+    meta.state = { sent: state.sent, hist: state.hist, cursor: state.cursor };
+    try {
+      await env.CHATS.put("meta:cron", JSON.stringify(meta));
+      state.dirty = false;
+      last = { phase: meta.phase, at: meta.at, day: day, w: bg.b.w };
+    } catch(e){}
+  }
   try {
   await ensureOwner(env);
   await drainBroadcast(ctx);
@@ -1141,8 +1203,12 @@ export async function runCron(ctx0){
   var urgentOk = env.QUIET_URGENT !== "0";
   try { await postChannel(ctx, json, kp, false); }
   catch(e){ await alertOwner(ctx, "alert:channel", 6 * 3600, "⚠️ Не вдалося опублікувати графік у канал: " + String(e && e.message || e).slice(0, 180)); }
-  var ids = await listChatIds(env);
-  var start = await env.CHATS.get("cron:image-cursor") || "";
+  var listed = await listChats(env);
+  var ids = listed.ids;
+  ctx.chatMeta = listed.meta;
+  // курсор картинок тепер у стані; старий ключ cron:image-cursor читаємо лише до першого запису стану
+  if(state.cursor === null) state.cursor = await env.CHATS.get("cron:image-cursor") || "";
+  var start = state.cursor;
   var startIdx = 0;
   for(var s = 0; s < ids.length; s++) if(ids[s] > start){ startIdx = s; break; }
   var order = ids.slice(startIdx).concat(ids.slice(0, startIdx));
@@ -1176,7 +1242,7 @@ export async function runCron(ctx0){
       break;
     }
   }
-  if(order.length && cursorAt !== start) await env.CHATS.put("cron:image-cursor", cursorAt); // без зайвого запису, коли курсор не зсунувся
+  if(order.length && cursorAt !== start){ state.cursor = cursorAt; state.dirty = true; } // без зайвого запису, коли курсор не зсунувся
   var owner = adminId(env);
   var ownerRow = owner ? await loadChat(env, owner) : null;
   if(ownerRow && ownerRow.queue){
@@ -1184,42 +1250,36 @@ export async function runCron(ctx0){
     meta.hash = T.shortHash(JSON.stringify(odays[kp.date]||[])+"|"+JSON.stringify(odays[T.shiftDate(kp.date,1)]||[]));
     meta.queue = ownerRow.queue;
   }
-  // Viber наприкінці: кодування JPEG найважче для процесора, тож нагадування вже мають бути надіслані
-  try { await postViber(ctx, json, kp, false); }
-  catch(e){ await alertOwner(ctx, "alert:viber", 6 * 3600, "⚠️ Не вдалося опублікувати графік у Viber: " + T.html(String(e && e.message || e).slice(0, 180))); }
   meta.phase = "ok";
   meta.requests = bg.b.n;
   if(skipped) meta.skipped = skipped;
+  // позначки «надіслано» зберігаємо ще до важкого кодування JPEG, щоб обрив запуску не дав повторних нагадувань
+  if(state.dirty) await flush();
+  // Viber наприкінці: кодування JPEG найважче для процесора, тож нагадування вже мають бути надіслані
+  try { await postViber(ctx, json, kp, false); }
+  catch(e){ await alertOwner(ctx, "alert:viber", 6 * 3600, "⚠️ Не вдалося опублікувати графік у Viber: " + T.html(String(e && e.message || e).slice(0, 180))); }
   } catch(err){
     meta.phase = "error";
     meta.error = String(err && err.message || err).slice(0, 180);
     await alertOwner(ctx, "alert:error", 3600, "⚠️ Помилка перевірки графіка: " + meta.error);
   }
-  meta.finished = Date.now();
-  meta.usage = {
-    day: day,
-    r: usage.r + bg.b.r - base.r,
-    w: usage.w + bg.b.w - base.w,
-    d: usage.d + bg.b.d - base.d,
-    l: usage.l + bg.b.l - base.l,
-    p: Object.assign({}, usage.p) // записи за типами ключів (chat, snap, pend, hist, ...)
-  };
-  Object.keys(bg.b.wp).forEach(function(k){ meta.usage.p[k] = (meta.usage.p[k] || 0) + bg.b.wp[k] - (base.wp[k] || 0); });
-  // meta:cron пишемо лише тоді, коли запуск щось записав у KV, змінилась фаза, минуло 30 хв або новий день.
+  // meta:cron пишемо лише тоді, коли після останнього запису щось записано в KV, змінився стан чи фаза, минуло 30 хв або новий день.
   // Порожній запуск нічого не додає до лічильника, тож точність не втрачається, а записів за добу менше.
-  var wroteNow = bg.b.w - base.w;
-  var due = wroteNow > 0 || meta.phase !== prevMeta.phase || meta.at - (prevMeta.at || 0) >= 30 * 60 * 1000 || !prevMeta.usage || prevMeta.usage.day !== day;
-  if(due){
-    meta.usage.w += 1; // +1: цей запис
-    meta.usage.p.meta = (meta.usage.p.meta || 0) + 1; // підсумковий запис meta:cron нижче
-    try { await env.CHATS.put("meta:cron", JSON.stringify(meta)); } catch(e){}
-  }
+  var due = bg.b.w > last.w || state.dirty || meta.phase !== last.phase || meta.at - last.at >= 30 * 60 * 1000 || last.day !== day;
+  if(due) await flush();
+  else if(!meta.usage) meta.usage = { day: day, w: usage.w + bg.b.w - base.w };
   if(meta.usage && meta.usage.w >= 800) await alertOwner(ctx, "alert:kv:" + day, 86400, "⚠️ Записів у KV за добу вже " + meta.usage.w + " з 1000. Нові налаштування можуть перестати зберігатись.");
 }
 
 async function cronChat(ctx, id, json, kp, now, lead, summaryAt, weeklyAt, urgentOk, imageBudget){
-  var settings = await loadChat(ctx.env, id);
+  var md = ctx.chatMeta && ctx.chatMeta[id];
+  var settings = md ? Object.assign({}, md) : await loadChat(ctx.env, id);
   if(!settings || !settings.queue || !subscribed(settings)) return 0;
+  // старі рядки без метаданих: один раз переписуємо (не більше 5 за запуск), далі читання на чат не потрібне
+  if(!md && ctx.chatMeta && (ctx.migrateLeft = (ctx.migrateLeft == null ? 5 : ctx.migrateLeft)) > 0 && chatMeta(settings)){
+    ctx.migrateLeft--;
+    await saveChat(ctx.env, id, settings);
+  }
   settings.messages = settings.messages || {};
   var days = T.daysForQueue(json, settings.queue);
   var today = days[kp.date] || null;
@@ -1227,15 +1287,7 @@ async function cronChat(ctx, id, json, kp, now, lead, summaryAt, weeklyAt, urgen
   var tom = days[tomDate] || null;
   var used = 0;
   if(today){
-    var hours = T.hoursOf(today);
-    // історія за день: порівнюємо з відбитком у рядку чату (він уже прочитаний), без окремого читання KV
-    var cur = JSON.stringify(hours);
-    var histMark = kp.date + "|" + T.shortHash(cur);
-    if(settings.histMark !== histMark){
-      await ctx.env.CHATS.put("hist:" + id + ":" + kp.date, cur, { expirationTtl: 21 * 86400 });
-      settings.histMark = histMark;
-      await saveChat(ctx.env, id, settings);
-    }
+    await saveQueueHist(ctx, settings.queue, kp.date, T.hoursOf(today));
     if(imageBudget > used) used += await syncPhoto(ctx, id, settings, "today", kp.date, today, kp);
   }
   if(tom && imageBudget > used) used += await syncPhoto(ctx, id, settings, "tom", tomDate, tom, kp);
@@ -1248,7 +1300,7 @@ async function cronChat(ctx, id, json, kp, now, lead, summaryAt, weeklyAt, urgen
       var sid = "sent:" + id + ":" + ev.kind + "|" + ev.date + "|" + T.hhmm(ev.slot);
       var hit = ev.kind === "out" ? T.inWarnWindow(now.getTime(), ms, T.leadOf(settings, lead)) : T.inBackWindow(now.getTime(), ms);
       if(!hit) continue; // спершу дешева перевірка вікна, і лише потім читання «вже надіслано»
-      if(await seen(ctx.env, sid)) continue;
+      if(await seen(ctx, sid)) continue;
       var quiet = T.inQuiet(kp, T.quietOf(settings));
       var soon = ev.kind === "out" && (ms - now.getTime()) <= 30 * 60 * 1000;
       var silent = quiet && !(soon && urgentOk);
@@ -1256,39 +1308,32 @@ async function cronChat(ctx, id, json, kp, now, lead, summaryAt, weeklyAt, urgen
       var text = T.reminderText(ev, seq, mins, settings.queue, settings.place);
       if(silent) text += "\n🌙 без звуку";
       await ctx.tg.sendMessage({ chat: id, text: text, silent: silent });
-      await mark(ctx.env, sid);
+      await mark(ctx, sid, kp);
     }
   }
   if(today && T.inClockWindow(kp, summaryAt, 40)){
     var sumId = "sent:" + id + ":sum|" + kp.date;
-    if(!(await seen(ctx.env, sumId))){
+    if(!(await seen(ctx, sumId))){
       await ctx.tg.sendMessage({
         chat: id,
         text: T.summaryText(settings.queue, T.hoursOf(today), settings.place),
         silent: T.inQuiet(kp, T.quietOf(settings))
       });
-      await mark(ctx.env, sumId);
+      await mark(ctx, sumId, kp);
     }
   }
   if(today && imageBudget > used && T.weekdayKyiv(now) === "Sun" && T.inClockWindow(kp, weeklyAt, 40)){
     var wid = "sent:" + id + ":week|" + kp.date;
-    if(!(await seen(ctx.env, wid))){
-      var hist = {};
-      for(var d = 6; d >= 0; d--){
-        var iso = T.shiftDate(kp.date, -d);
-        var raw = await ctx.env.CHATS.get("hist:" + id + ":" + iso);
-        if(raw){ try { hist[iso] = JSON.parse(raw); } catch(e){} }
-      }
+    if(!(await seen(ctx, wid))){
+      var hist = await loadWeekHist(ctx.env, id, settings.queue, kp.date);
       var png = await renderWeekChartPng({ days: T.weekDays(hist, T.hoursOf(today), kp.date), queue: settings.queue, theme: settings.theme });
-      var mid = await ctx.tg.sendPhoto({
+      await ctx.tg.sendPhoto({
         chat: id,
         png: png,
         caption: T.withSite(T.captionWeek(settings.queue, settings.place)),
         silent: T.inQuiet(kp, T.quietOf(settings))
       });
-      settings.messages["week:" + kp.date] = mid;
-      await saveChat(ctx.env, id, settings);
-      await mark(ctx.env, wid);
+      await mark(ctx, wid, kp);
       used++;
     }
   }

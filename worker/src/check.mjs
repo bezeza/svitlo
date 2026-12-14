@@ -5,14 +5,14 @@ import { renderWeekChartPng } from "./chart.mjs";
 import { renderScheduleCardPng } from "./card.mjs";
 
 function memoryKv(){
-  var m = new Map();
+  var m = new Map(), md = new Map();
   return {
     async get(k){ return m.has(k) ? m.get(k) : null; },
-    async put(k, v){ m.set(k, v instanceof Uint8Array ? v : String(v)); },
-    async delete(k){ m.delete(k); },
+    async put(k, v, o){ m.set(k, v instanceof Uint8Array ? v : String(v)); if(o && o.metadata) md.set(k, JSON.parse(JSON.stringify(o.metadata))); else md.delete(k); },
+    async delete(k){ m.delete(k); md.delete(k); },
     async list(opts){
       var prefix = (opts && opts.prefix) || "";
-      var keys = [...m.keys()].filter(function(name){ return name.startsWith(prefix); }).map(function(name){ return { name: name }; });
+      var keys = [...m.keys()].filter(function(name){ return name.startsWith(prefix); }).map(function(name){ return md.has(name) ? { name: name, metadata: md.get(name) } : { name: name }; });
       return { keys: keys, list_complete: true };
     },
     dump: m
@@ -151,7 +151,7 @@ await cronKv.put("snap:5:2026-11-30:today", JSON.stringify({ message_id: 42, has
 var cronCtx = { env: cronEnv, tg: cronTg, now: now, schedule: schedule() };
 await runCron(cronCtx);
 assert.ok(!cronTg.calls.some(function(c){ return c[0]==="edit"; }), "debounce holds the first sighting");
-assert.ok(cronKv.dump.has("pend:5:2026-11-30:today"));
+assert.ok(JSON.parse(cronKv.dump.get("snap:5:2026-11-30:today")).since, "зміну запамʼятано в snap");
 cronTg.calls.length = 0;
 cronCtx.now = new Date(now.getTime() + 11 * 60 * 1000);
 await runCron(cronCtx);
@@ -160,7 +160,8 @@ var us = JSON.parse(cronKv.dump.get("meta:cron")).usage;
 assert.strictEqual(us.day, new Date().toISOString().slice(0, 10));
 assert.ok(us.w >= 4 && us.r > 0, "лічильник KV: " + JSON.stringify(us));
 console.log("KV за 2 запуски:", JSON.stringify(us));
-assert.ok(us.p && us.p.chat > 0 && us.p.meta > 0, "розбивка за типами: " + JSON.stringify(us.p));
+assert.ok(us.p && us.p.snap > 0 && us.p.meta > 0, "розбивка за типами: " + JSON.stringify(us.p));
+assert.ok((us.p.chat || 0) <= 1, "рядок чату переписано щонайбільше раз (додати метадані): " + JSON.stringify(us.p));
 assert.ok(T.debugText({ usage: us }).indexOf("Записи за типами") >= 0);
 assert.ok(T2dbg(us).indexOf("записів " + us.w + " з 1000") >= 0, "debug показує лічильник");
 // запуск без змін не пише в KV взагалі: meta:cron лишається як був (пише лише, коли щось змінилось або минуло 30 хв)
@@ -360,6 +361,16 @@ var rdPerRun = JSON.parse(rdKv.dump.get("meta:cron")).usage.r - rd1;
 assert.ok(rdPerRun <= 10, "читань за простий запуск з одним чатом: " + rdPerRun);
 console.log("читань за простий запуск (1 чат):", rdPerRun);
 
+// ---- налаштування з метаданих списку: cron не читає кожен чат окремо ----
+var mdKv = memoryKv(), mdTg = api();
+await handleUpdate({ message: { text: "/start", chat: { id: 77, type: "private" }, from: { id: 77 } } }, { env: { CHATS: mdKv, ACCESS_MODE: "open", DEFAULT_QUEUE: "6.2" }, tg: api() });
+assert.ok((await mdKv.list({ prefix: "chat:" })).keys[0].metadata, "рядок чату має копію налаштувань у метаданих");
+var mdGets = 0, mdOrig = mdKv.get;
+mdKv.get = function(k){ if(String(k).indexOf("chat:") === 0) mdGets++; return mdOrig.apply(this, arguments); };
+await runCron({ env: { CHATS: mdKv, LEAD_MINUTES: "30", SEND_DAILY_AT: "07:00" }, tg: mdTg, now: now, schedule: schedule() });
+assert.strictEqual(mdGets, 0, "cron бере налаштування зі списку");
+assert.ok(mdTg.calls.some(function(c){ return String(c[1].chat) === "77"; }), "чат 77 отримав повідомлення");
+
 // ---- канал ----
 var chKv = memoryKv(), chTg = api(), chSched = schedule();
 var chEnv = { CHATS: chKv, CHANNEL_ID: "@test", BOT_USERNAME: "SvitloBot", SEND_DAILY_AT: "07:00" };
@@ -537,7 +548,36 @@ await runCron({ env: bEnv, tg: bTg, now: now, schedule: schedule() });
 var meta1 = JSON.parse(bKv.dump.get("meta:cron"));
 assert.ok(meta1.skipped > 0, "частину чатів відкладено: " + JSON.stringify(meta1));
 for(var br = 0; br < 8; br++) await runCron({ env: bEnv, tg: bTg, now: now, schedule: schedule() });
-for(var bj = 0; bj < 8; bj++) assert.ok(bKv.dump.has("hist:" + (100 + bj) + ":2026-11-30"), "чат " + (100 + bj) + " оброблено");
+for(var bj = 0; bj < 8; bj++) assert.ok(bTg.calls.some(function(c){ return String(c[1].chat) === String(100 + bj); }), "чат " + (100 + bj) + " оброблено");
+assert.ok(bKv.dump.has("hist:q:6.2:2026-11-30"), "історія черги одна на всі чати");
+assert.ok(![...bKv.dump.keys()].some(function(k){ return /^hist:\d/.test(k) || /^sent:/.test(k); }), "без ключів на кожен чат");
+
+// ---- записи KV не ростуть з кількістю чатів однієї черги ----
+var wKv = memoryKv(), wTg = api();
+for(var wi = 0; wi < 10; wi++) await wKv.put("chat:" + (200 + wi), JSON.stringify({ queue:"6.2", quiet:"", status:"active", approved:true, messages:{} }));
+var wCtx = { env: { CHATS: wKv, LEAD_MINUTES: "30", SEND_DAILY_AT: "07:00", SUBREQ_BUDGET: "200", IMAGE_BATCH: "0" }, tg: wTg, now: now, schedule: schedule() };
+await runCron(wCtx);
+var wu = JSON.parse(wKv.dump.get("meta:cron")).usage;
+var warned = wTg.calls.filter(function(c){ return c[0]==="send" && c[1].text && c[1].text.indexOf("⚡️") < 0; }).length;
+assert.ok(warned >= 10, "нагадування отримали всі 10 чатів: " + warned);
+assert.ok(wu.w - (wu.p.snap || 0) - (wu.p.chat || 0) <= 3, "нагадування 10 чатам без запису на кожен чат: " + JSON.stringify(wu));
+console.log("KV за запуск з нагадуванням 10 чатам:", JSON.stringify(wu));
+var wBefore = wTg.calls.length;
+await runCron(wCtx);
+assert.strictEqual(wTg.calls.filter(function(c, i){ return i >= wBefore && c[0]==="send" && String(c[1].chat).indexOf("20") === 0 && c[1].text && c[1].text.indexOf("⚡️") < 0; }).length, 0, "повторний запуск не дублює нагадування");
+var wSt = JSON.parse(wKv.dump.get("meta:cron")).state;
+assert.ok(wSt && Object.keys(wSt.sent).length >= 10, "позначки в стані meta:cron");
+// старі позначки sent:* ще шануються після оновлення
+var oKv = memoryKv(), oTg = api();
+await oKv.put("chat:300", JSON.stringify({ queue:"6.2", quiet:"", status:"active", approved:true, messages:{} }));
+var oCtx = { env: { CHATS: oKv, LEAD_MINUTES: "30", SEND_DAILY_AT: "07:00", IMAGE_BATCH: "0" }, tg: oTg, now: now, schedule: schedule() };
+var probe = memoryKv(), probeTg = api();
+await probe.put("chat:300", oKv.dump.get("chat:300"));
+await runCron({ env: Object.assign({}, oCtx.env, { CHATS: probe }), tg: probeTg, now: now, schedule: schedule() });
+var probeSt = JSON.parse(probe.dump.get("meta:cron")).state;
+Object.keys(probeSt.sent).forEach(function(k){ oKv.dump.set("sent:" + k, "1"); });
+await runCron(oCtx);
+assert.strictEqual(oTg.calls.filter(function(c){ return c[0]==="send" && String(c[1].chat)==="300"; }).length, 0, "старі позначки не дають повтору");
 
 // ---- сповіщення власника про застарілі дані ----
 var aKv = memoryKv(), aTg = api();
