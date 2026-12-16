@@ -358,4 +358,16 @@ public class ScheduleTest {
         for (int i = 0; i < 3; i++) v[i] = v[i] <= 0.03928 ? v[i] / 12.92 : Math.pow((v[i] + 0.055) / 1.055, 2.4);
         return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
     }
+
+    @Test
+    public void growthKeepsNormalWidgetsAndCapsBigOnes() {
+        assertEquals(1f, Painter.growth(320, 140), 0f);
+        assertEquals(1f, Painter.growth(360, 200), 0f);
+        float big = Painter.growth(360, 700);
+        assertTrue("великий віджет росте: " + big, big > 1.2f);
+        assertTrue("але не понад межу: " + big, big <= Painter.GROW_MAX);
+        assertEquals(Painter.GROW_MAX, Painter.growth(900, 2000), 0f);
+        // логічна ширина не стає вужчою за читабельну
+        assertTrue(360 / Painter.growth(360, 2000) >= Painter.GROW_MIN_WIDTH - 0.01f);
+    }
 }
