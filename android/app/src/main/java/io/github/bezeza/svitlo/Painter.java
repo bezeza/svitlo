@@ -53,6 +53,9 @@ final class Painter {
         float scale = Math.min(density, 3f);
         // Великий системний шрифт: малюємо на меншому «полотні» й збільшуємо, усе росте разом з текстом
         float k = Store.textScale(fontScale);
+        Mode mode = modeFor(widthDp / k, heightDp / k);
+        // Дуже великий віджет: усе росте разом з ним, а не висить маленьким посередині
+        if (queue != null && s != null && mode == Mode.FULL) k *= growth(widthDp / k, heightDp / k);
         float lw = widthDp / k, lh = heightDp / k;
         Bitmap bmp = Bitmap.createBitmap(Math.round(widthDp * scale), Math.round(heightDp * scale), Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(bmp);
@@ -64,7 +67,7 @@ final class Painter {
         painter.background();
         if (queue == null) painter.message("Оберіть чергу", "натисніть тут");
         else if (s == null) painter.message("Немає даних", "Черга " + queue + " · натисніть тут");
-        else switch (modeFor(lw, lh)) {
+        else switch (mode) {
             case SMALL: painter.small(s, now, queue); break;
             case STRIP: painter.strip(s, now, queue); break;
             default: painter.full(s, now, queue);
@@ -175,6 +178,17 @@ final class Painter {
     private static final float PAD_V = 5, HEAD_H = 20, CHANGE_H = 15, BAR_H = 12, BAR_GAP = 4, AFTER_BAR = 3,
         LABELS_H = 12, ROW_H = 20, ROW_GAP = 2, DAY_H = 18, DAY_BAR = 4 + BAR_H, LEGEND_H = 16, FOOT_H = 14, PILL_H = 24;
     private static final int MAX_ROWS = 6;
+    private static final float GAP_MAX = 24;
+
+    /** Найвужче логічне полотно, на якому повний вигляд ще читається, і найбільше збільшення великого віджета. */
+    static final float GROW_MIN_WIDTH = 250, GROW_MAX = 1.6f;
+
+    /** У скільки разів збільшити повний вигляд на полотні lw×lh (dp): 1, коли воно не більше за звичайне. */
+    static float growth(float lw, float lh) {
+        float need = plan(1000, MAX_ROWS, MAX_ROWS, true, false, false).used;
+        float g = Math.min(Math.min(lw / GROW_MIN_WIDTH, lh / need), GROW_MAX);
+        return Math.max(1f, g);
+    }
 
     /** Що з повного вигляду вміщується у висоту: чиста арифметика, її перевіряють тести. */
     static final class Plan {
@@ -260,8 +274,12 @@ final class Painter {
         Schedule.Shown first = shownFor(today, plan.todayRows, nowSlot);
         Schedule.Shown second = shownFor(tomorrow, plan.tomorrowRows, -1);
 
+        // вільне місце розподіляємо між блоками (не більше GAP_MAX на проміжок), решту лишаємо по краях
+        int gaps = 2 + (plan.todayRows > 0 ? 1 : 0) + (plan.tomorrow ? 1 : 0);
+        float gap = Math.min(GAP_MAX, Math.max(0, h - plan.used) / gaps);
+        float spare = Math.max(0, h - plan.used - gap * gaps);
         cv.save();
-        cv.translate(0, Math.max(0, (h - plan.used) / 2) + PAD_V);
+        cv.translate(0, spare / 2 + PAD_V);
         int state = s.slots[nowSlot];
         dot(pad + 6, 10, state);
         String pill = "Черга " + queue;
@@ -278,12 +296,12 @@ final class Painter {
         text(status, pad + 21, 15, p.getTextSize(), t.text, true, Paint.Align.LEFT);
         text(fitText(s.next(now), 13, inner, false), pad, HEAD_H + 11, p.getTextSize(), t.soft, false, Paint.Align.LEFT);
 
-        float y = HEAD_H + CHANGE_H + BAR_GAP;
+        float y = HEAD_H + CHANGE_H + BAR_GAP + gap;
         bar(s, 0, now, pad, y, inner, BAR_H, plan.labels);
-        y += BAR_H + (plan.labels ? LABELS_H : 0) + AFTER_BAR;
+        y += BAR_H + (plan.labels ? LABELS_H : 0) + AFTER_BAR + gap;
         if (plan.todayRows > 0) {
             rows(first, s.known(0), pad, y, inner, nowSlot);
-            y += rowCount(first) * (ROW_H + ROW_GAP);
+            y += rowCount(first) * (ROW_H + ROW_GAP) + gap;
         }
         if (plan.tomorrow) {
             text(known ? "Завтра" : "Завтра: графіка ще немає", pad, y + 13, 13, t.accent, true, Paint.Align.LEFT);
@@ -296,6 +314,7 @@ final class Painter {
                     y += rowCount(second) * (ROW_H + ROW_GAP);
                 }
             }
+            y += gap;
         }
         if (plan.legend) {
             legend(y + 1, pad, inner);
