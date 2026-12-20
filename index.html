@@ -153,6 +153,7 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 .cring text{fill:var(--mut);font-size:11px;text-anchor:middle;dominant-baseline:central}
 .cring text.main{fill:var(--tx);font-weight:760}
 .cring text.big{fill:var(--tx);font-size:30px;font-weight:760}
+.cring text.sl{fill:var(--tx);font-size:9.5px;font-weight:700;stroke:var(--card);stroke-width:2.6px;paint-order:stroke;stroke-linejoin:round}
 .soon,.empty{color:var(--mut);font-size:14px;padding:8px 0}
 .chg p{font-size:14px}
 .chg button{margin-top:8px;border:0;background:none;color:var(--tx);font-weight:750;text-decoration:underline;cursor:pointer;padding:0}
@@ -386,6 +387,7 @@ body.wall .hero-now{margin-left:0}
     <button type="button" data-view="list">☰ Список</button>
     <button type="button" data-view="strip">▬ Смужка</button>
     <button type="button" data-view="ring">◔ Коло</button>
+    <button type="button" data-view="spiral">🌀 Спіраль</button>
     <button type="button" data-view="bars">▮ Стовпчики</button>
   </div>
   <ul class="legend" aria-label="Позначення">
@@ -707,11 +709,52 @@ function chartRing(arr, sec, day, label){
   h+='<text class="big" x="130" y="122">'+state.queue+'</text><text x="130" y="150">'+label+'</text>';
   return '<svg class="cring" viewBox="0 0 260 260">'+defs+h+'</svg>';
 }
+/** Спіраль на два витки: одна стрічка, радіус якої росте від 0:00 (всередині) до 24:00 (зовні); 0 і 12 угорі. */
+var SP_R=124, SP_TH=21, SP_PITCH=24, SP_START=SP_R-SP_TH/2-2*SP_PITCH;
+function spiralPoint(pos, off){
+  var a=pos/24*2*Math.PI-Math.PI/2, r=SP_START+SP_PITCH*pos/24+off;
+  return (130+r*Math.cos(a)).toFixed(2)+" "+(130+r*Math.sin(a)).toFixed(2);
+}
+function spiralArc(a, b){
+  var out="", back="", step=0.25;
+  for(var p=a; ; p+=step){
+    if(p>b) p=b;
+    out+=(out?"L":"M")+spiralPoint(p, SP_TH/2);
+    back=spiralPoint(p, -SP_TH/2)+(back?"L"+back:"");
+    if(p>=b) break;
+  }
+  return out+"L"+back+"Z";
+}
+function chartSpiral(arr, sec, day, label){
+  var id="spi"+day;
+  var defs='<defs><pattern id="'+id+'off" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" style="fill:var(--off)"/><rect width="2" height="4" fill="#fff" opacity=".65"/></pattern>'+
+    '<pattern id="'+id+'maybe" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" style="fill:var(--maybe)"/><rect width="2" height="5" fill="#000" opacity=".45"/></pattern></defs>';
+  var hatch=document.documentElement.getAttribute("data-palette")==="access";
+  var fills={on:"var(--on)", off:hatch?"url(#"+id+"off)":"var(--off)", maybe:hatch?"url(#"+id+"maybe)":"var(--maybe)", none:"var(--track)"};
+  var h=merge(arr).map(function(w){
+    return '<path d="'+spiralArc(w.a,w.b)+'" style="fill:'+fills[w.st]+'" data-a="'+w.a+'" data-b="'+w.b+'"/>';
+  }).join("");
+  for(var hr=0; hr<24; hr++){
+    var from=spiralPoint(hr*2,-SP_TH/2).split(" "), to=spiralPoint(hr*2,SP_TH/2).split(" ");
+    h+='<line x1="'+from[0]+'" y1="'+from[1]+'" x2="'+to[0]+'" y2="'+to[1]+'" style="stroke:var(--card);pointer-events:none" stroke-width="1"/>';
+  }
+  for(var k=0; k<24; k++){
+    var p=spiralPoint(k*2+1,0).split(" ");
+    h+='<text class="sl" style="pointer-events:none" x="'+p[0]+'" y="'+p[1]+'">'+pad(k)+'</text>';
+  }
+  if(sec!=null){
+    var n=sec/1800, p1=spiralPoint(n,-SP_TH/2-4).split(" "), p2=spiralPoint(n,SP_TH/2+4).split(" ");
+    h+='<line x1="'+p1[0]+'" y1="'+p1[1]+'" x2="'+p2[0]+'" y2="'+p2[1]+'" style="stroke:var(--tx);pointer-events:none" stroke-width="3" stroke-linecap="round"/>';
+  }
+  h+='<text class="big" x="130" y="122">'+state.queue+'</text><text x="130" y="150">'+label+'</text>';
+  return '<svg class="cring" viewBox="0 0 260 260">'+defs+h+'</svg>';
+}
 function renderDay(el, arr, sec, today, label){
   var day=today?0:1, rows=renderRows(arr, sec, today), chart="";
   if(arr && chartView!=="list"){
     if(chartView==="strip") chart=chartStrip(arr, sec, day)+hourAxis(false);
     else if(chartView==="bars") chart=chartBars(arr, sec)+hourAxis(true);
+    else if(chartView==="spiral") chart=chartSpiral(arr, sec, day, label);
     else chart=chartRing(arr, sec, day, label);
     chart='<div class="chart" data-day="'+day+'" aria-hidden="true">'+chart+'</div>';
   }
@@ -1111,7 +1154,7 @@ function openOnboard(sel){
     }
   });
   try{ chartView=localStorage.getItem("svitlo-view")||"list"; }catch(e){}
-  if(["list","strip","ring","bars"].indexOf(chartView)<0) chartView="list";
+  if(["list","strip","ring","spiral","bars"].indexOf(chartView)<0) chartView="list";
   syncViews();
   $("views").addEventListener("click", function(e){
     var b=e.target.closest&&e.target.closest("[data-view]"); if(!b) return;
