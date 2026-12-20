@@ -58,6 +58,7 @@ final class Painter {
         // Великий системний шрифт: малюємо на меншому «полотні» й збільшуємо, усе росте разом з текстом
         float k = Store.textScale(fontScale);
         Mode mode = modeFor(widthDp / k, heightDp / k);
+        boolean spiralOk = spiral && mode == Mode.FULL && heightDp / k >= SPIRAL_HEIGHT;
         // Дуже великий віджет: усе росте разом з ним, а не висить маленьким посередині
         if (queue != null && s != null && mode == Mode.FULL) k *= growth(widthDp / k, heightDp / k);
         float lw = widthDp / k, lh = heightDp / k;
@@ -71,7 +72,7 @@ final class Painter {
         painter.background();
         if (queue == null) painter.message("Оберіть чергу", "натисніть тут");
         else if (s == null) painter.message("Немає даних", "Черга " + queue + " · натисніть тут");
-        else if (mode == Mode.FULL && spiral && lh >= SPIRAL_HEIGHT) painter.spiralFull(s, now, queue);
+        else if (spiralOk) painter.spiralFull(s, now, queue);
         else switch (mode) {
             case SMALL: painter.small(s, now, queue); break;
             case STRIP: painter.strip(s, now, queue); break;
@@ -187,6 +188,12 @@ final class Painter {
 
     /** Найвужче логічне полотно, на якому повний вигляд ще читається, і найбільше збільшення великого віджета. */
     static final float GROW_MIN_WIDTH = 250, GROW_MAX = 1.6f;
+
+    /** Чи вміщується спіраль у віджет такого розміру (dp) при цьому масштабі шрифту; інакше малюється смужка. */
+    static boolean spiralFits(int widthDp, int heightDp, float fontScale) {
+        float k = Store.textScale(fontScale);
+        return modeFor(widthDp / k, heightDp / k) == Mode.FULL && heightDp / k >= SPIRAL_HEIGHT;
+    }
 
     /** У скільки разів збільшити повний вигляд на полотні lw×lh (dp): 1, коли воно не більше за звичайне. */
     static float growth(float lw, float lh) {

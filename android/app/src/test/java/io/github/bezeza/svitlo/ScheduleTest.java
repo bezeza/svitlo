@@ -370,4 +370,13 @@ public class ScheduleTest {
         // логічна ширина не стає вужчою за читабельну
         assertTrue(360 / Painter.growth(360, 2000) >= Painter.GROW_MIN_WIDTH - 0.01f);
     }
+
+    @Test
+    public void spiralNeedsATallWidget() {
+        assertTrue(Painter.spiralFits(360, 640, 1f));
+        assertTrue(Painter.spiralFits(360, (int) Painter.SPIRAL_HEIGHT, 1f));
+        assertFalse(Painter.spiralFits(360, 250, 1f));
+        assertFalse(Painter.spiralFits(160, 640, 1f)); // вузький віджет 2×1 лишається смужкою
+        assertFalse("великий шрифт робить віджет «нижчим»", Painter.spiralFits(360, 400, 1.5f));
+    }
 }
