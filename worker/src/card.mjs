@@ -73,6 +73,7 @@ function drawRows(cv, rows, x, y0, rowH){
 export async function renderScheduleCardPng(opts){
   applyTheme(opts.theme);
   if(opts.style === "ring") return renderRing(opts);
+  if(opts.style === "spiral") return renderSpiral(opts);
   if(opts.style === "bars") return renderBars(opts);
   if(opts.style === "matrix" && opts.all) return renderMatrix(opts);
   return renderStrip(opts);
@@ -165,6 +166,96 @@ async function renderRing(opts){
   if(tm) drawText(cv, tm, cx - Math.round(textWidth(tm, 6) / 2), cy + 62, 6, INK);
   rows.forEach(function(row, idx){
     var y = 60 + idx * rowH;
+    drawText(cv, T.hhmm(row.a) + " - " + T.hhmm(row.b), 640, y, 6, INK);
+    swatch(cv, 950, y + 3, 120, 26, paint(row.st));
+  });
+  var y = H - 46, x = 42;
+  [[ON, "є світло"], [OFF, "немає"], [MAYBE, "перемикання, світла може не бути"]].forEach(function(it){
+    swatch(cv, x, y, 22, 22, it[0]);
+    x += 34 + drawText(cv, it[1], x + 34, y + 1, 5, SOFT) + 36;
+  });
+  if(opts.nowFrac != null){
+    line(cv, x + 6, y - 3, x + 6, y + 25, 5, MARK);
+    drawText(cv, "зараз", x + 20, y + 1, 5, SOFT);
+  }
+  return encodePng(cv);
+}
+
+/** Спіраль на два витки: одна стрічка, радіус росте від 0:00 (всередині) до 24:00 (зовні); 0 і 12 угорі. Одна вибірка на піксель. */
+function drawSpiralRibbon(cv, slots, cx, cy, R, th, pitch){
+  var TAU = Math.PI * 2, rEnd = R - th / 2, rStart = rEnd - 2 * pitch, hole = rStart - th / 2;
+  var tones = [];
+  for(var i = 0; i < 48; i++) tones.push(paint(slots[i]));
+  function clamp(v){ return v < 0 ? 0 : v > 1 ? 1 : v; }
+  for(var y = Math.floor(cy - R - 1); y <= Math.ceil(cy + R + 1); y++){
+    var dy = y + 0.5 - cy;
+    for(var x = Math.floor(cx - R - 1); x <= Math.ceil(cx + R + 1); x++){
+      var dx = x + 0.5 - cx, d2 = dx * dx + dy * dy;
+      if(d2 > (R + 1) * (R + 1) || d2 < (hole - 1) * (hole - 1)) continue;
+      var d = Math.sqrt(d2), a = Math.atan2(dx, -dy);
+      if(a < 0) a += TAU;
+      var f = a / TAU, u = (d - rStart) / pitch - f, k = Math.round(u);
+      if(k < 0 || k > 1) continue;
+      var cov = clamp(th / 2 - Math.abs((u - k) * pitch) + 0.5);
+      if(!cov) continue;
+      var pos = (k + f) * 24, idx = Math.min(47, pos | 0);
+      var m = pos / 2, edge = clamp(1.4 - Math.abs(m - Math.round(m)) * 2 * (TAU / 24) * d) * 0.45; // межа години
+      var tone = tones[idx], o = y * (cv.w * 3 + 1) + 1 + x * 3;
+      for(var j = 0; j < 3; j++){
+        var col = tone[j] * (1 - edge) + BG[j] * edge;
+        cv.raw[o + j] = Math.round(cv.raw[o + j] * (1 - cov) + col * cov);
+      }
+    }
+  }
+}
+
+function lum(c){ return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]; }
+function hoursOf(n){ return Math.floor(n / 2) + (n % 2 ? ",5" : ""); }
+
+async function renderSpiral(opts){
+  var slots = opts.slots || [];
+  while(slots.length < 48) slots = slots.concat(["none"]);
+  var rows = mergeRows(opts.slots || []);
+  var rowH = 42, W = 1140, foot = 66;
+  var H = Math.max(590, 80 + rows.length * rowH + 20) + foot;
+  var cv = createCanvas(W, H);
+  cv.fill(0, 0, W, H, BG);
+  var cx = 300, cy = 298, R = 262, th = 46, pitch = 52;
+  var TAU = Math.PI * 2, rStart = R - th / 2 - 2 * pitch;
+  function at(pos){ // центр стрічки в позиції pos (півгодин від 0:00)
+    var f = (pos % 24) / 24, rc = rStart + pitch * pos / 24, ang = f * TAU;
+    return { x: cx + Math.sin(ang) * rc, y: cy - Math.cos(ang) * rc };
+  }
+  drawSpiralRibbon(cv, slots, cx, cy, R, th, pitch);
+  // години на стрічці: чорні на світлому, світлі на темному
+  for(var h = 0; h < 24; h++){
+    var pt = at(h * 2 + 1), lab = (h < 10 ? "0" : "") + h; // посередині години, а не на межі
+    var dark = (lum(paint(slots[h * 2])) + lum(paint(slots[h * 2 + 1]))) / 2 > 140;
+    drawText(cv, lab, Math.round(pt.x - textWidth(lab, 5) / 2), Math.round(pt.y - 10), 5, dark ? [17, 24, 39] : [240, 243, 246]);
+  }
+  if(opts.nowFrac != null){
+    var np = opts.nowFrac * 48, na = (np % 24) / 24 * TAU, nr = rStart + pitch * np / 24;
+    var e0 = nr - th / 2 - 8, e1 = nr + th / 2 + 8;
+    line(cv, cx + Math.sin(na) * e0, cy - Math.cos(na) * e0, cx + Math.sin(na) * e1, cy - Math.cos(na) * e1, 10, BG);
+    line(cv, cx + Math.sin(na) * e0, cy - Math.cos(na) * e0, cx + Math.sin(na) * e1, cy - Math.cos(na) * e1, 5, MARK);
+  }
+  var queue = String(opts.queue || "").replace(/[^\d.]/g, "");
+  var date = cleanText(opts.date), tm = cleanText(opts.time).trim();
+  if(queue) drawText(cv, queue, cx - Math.round(textWidth(queue, 7) / 2), cy - 52, 7, INK);
+  if(date) drawText(cv, date, cx - Math.round(textWidth(date, 4) / 2), cy + 6, 4, SOFT);
+  if(tm) drawText(cv, tm, cx - Math.round(textWidth(tm, 5) / 2), cy + 46, 5, INK);
+  // підсумок доби над списком відключень
+  var cnt = { on: 0, off: 0 };
+  (opts.slots || []).forEach(function(st){ if(st === "on") cnt.on++; else if(st === "off") cnt.off++; });
+  var cuts = rows.filter(function(r){ return r.st === "off"; }).length;
+  if((opts.slots || []).length){
+    var sx = 640, sy = 18;
+    sx += 14 + drawText(cv, "-" + hoursOf(cnt.off), sx, sy, 5, OFF);
+    sx += 20 + drawText(cv, String(cuts), sx, sy, 5, MAYBE);
+    drawText(cv, "+" + hoursOf(cnt.on), sx + 20, sy, 5, light ? [22, 140, 84] : ON); // білий «є» не видно на світлому
+  }
+  rows.forEach(function(row, idx){
+    var y = 72 + idx * rowH;
     drawText(cv, T.hhmm(row.a) + " - " + T.hhmm(row.b), 640, y, 6, INK);
     swatch(cv, 950, y + 3, 120, 26, paint(row.st));
   });
