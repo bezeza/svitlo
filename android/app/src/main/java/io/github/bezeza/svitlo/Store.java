@@ -39,9 +39,23 @@ final class Store {
         return prefs(c).getString("queue", null);
     }
 
-    /** Чи малювати добу спіраллю на високому віджеті (інакше смужка). */
+    /** Вигляд доби за замовчуванням для віджетів без власного вибору: спіраль чи смужка. */
     static boolean spiral(Context c) {
         return prefs(c).getBoolean("spiral", false);
+    }
+
+    /** Вигляд доби конкретного віджета: власний вибір, а якщо його нема, то за замовчуванням. */
+    static boolean spiral(Context c, int widgetId) {
+        String key = "spiral_" + widgetId;
+        return prefs(c).contains(key) ? prefs(c).getBoolean(key, false) : spiral(c);
+    }
+
+    static void setSpiral(Context c, int widgetId, boolean on) {
+        prefs(c).edit().putBoolean("spiral_" + widgetId, on).apply();
+    }
+
+    static void forgetWidget(Context c, int widgetId) {
+        prefs(c).edit().remove("spiral_" + widgetId).apply();
     }
 
     static Theme theme(Context c) {

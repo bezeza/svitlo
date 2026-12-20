@@ -32,6 +32,11 @@ public class SvitloWidget extends AppWidgetProvider {
         super.onReceive(c, intent);
     }
 
+    @Override
+    public void onDeleted(Context c, int[] ids) {
+        for (int id : ids) Store.forgetWidget(c, id);
+    }
+
     /** Система кличе це, коли віджет додали, після перезавантаження й оновлення застосунку. */
     @Override
     public void onUpdate(Context c, AppWidgetManager manager, int[] ids) {
@@ -79,8 +84,6 @@ public class SvitloWidget extends AppWidgetProvider {
         } catch (Exception ignored) {
             // зіпсований кеш: покажемо «немає даних»
         }
-        Intent open = new Intent(c, MainActivity.class);
-        PendingIntent tap = PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE);
         String updated = updated(json);
         float density = c.getResources().getDisplayMetrics().density;
         float fontScale = c.getResources().getConfiguration().fontScale;
@@ -94,10 +97,15 @@ public class SvitloWidget extends AppWidgetProvider {
                 : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
             if (width <= 0) width = 320;
             if (height <= 0) height = 180;
+            // свій PendingIntent на кожен віджет: застосунок знає, чий вигляд змінює кнопка «Графік»
+            Intent open = new Intent(c, MainActivity.class)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent tap = PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
             v.setImageViewBitmap(R.id.picture,
                 Painter.draw(width, height, density, fontScale, Store.theme(c), s, now, queue, updated, stale(json),
-                    Store.newVersion(c), Store.spiral(c)));
+                    Store.newVersion(c), Store.spiral(c, id)));
             v.setContentDescription(R.id.picture, description(s, queue, stale(json), now, Store.newVersion(c)));
             v.setOnClickPendingIntent(R.id.root, tap);
             manager.updateAppWidget(id, v);
