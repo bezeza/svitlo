@@ -58,9 +58,14 @@ final class Painter {
         // Великий системний шрифт: малюємо на меншому «полотні» й збільшуємо, усе росте разом з текстом
         float k = Store.textScale(fontScale);
         Mode mode = modeFor(widthDp / k, heightDp / k);
+        // Спіраль малюється лише у своєму віджеті і сама заповнює його; замалий для неї лишається смужкою
         boolean spiralOk = spiral && mode == Mode.FULL && heightDp / k >= SPIRAL_HEIGHT;
-        // Дуже великий віджет: усе росте разом з ним, а не висить маленьким посередині
-        if (queue != null && s != null && mode == Mode.FULL) k *= growth(widthDp / k, heightDp / k);
+        // Великий віджет: усе росте разом з ним, щоб вміст заповнював висоту, а не висів маленьким посередині
+        if (queue != null && s != null && mode == Mode.FULL && !spiralOk) {
+            float need = plan(1000, s.outages(0).size(), s.outages(48).size(), s.slots[48] != Schedule.NONE,
+                stale, newVersion != null).used;
+            k *= growth(widthDp / k, heightDp / k, need);
+        }
         float lw = widthDp / k, lh = heightDp / k;
         Bitmap bmp = Bitmap.createBitmap(Math.round(widthDp * scale), Math.round(heightDp * scale), Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(bmp);
@@ -184,20 +189,18 @@ final class Painter {
     private static final float PAD_V = 5, HEAD_H = 20, CHANGE_H = 15, BAR_H = 12, BAR_GAP = 4, AFTER_BAR = 3,
         LABELS_H = 12, ROW_H = 20, ROW_GAP = 2, DAY_H = 18, DAY_BAR = 4 + BAR_H, LEGEND_H = 16, FOOT_H = 14, PILL_H = 24;
     private static final int MAX_ROWS = 6;
-    private static final float GAP_MAX = 24;
+    private static final float GAP_MAX = 72;
 
     /** Найвужче логічне полотно, на якому повний вигляд ще читається, і найбільше збільшення великого віджета. */
-    static final float GROW_MIN_WIDTH = 250, GROW_MAX = 1.6f;
-
-    /** Чи вміщується спіраль у віджет такого розміру (dp) при цьому масштабі шрифту; інакше малюється смужка. */
-    static boolean spiralFits(int widthDp, int heightDp, float fontScale) {
-        float k = Store.textScale(fontScale);
-        return modeFor(widthDp / k, heightDp / k) == Mode.FULL && heightDp / k >= SPIRAL_HEIGHT;
-    }
+    static final float GROW_MIN_WIDTH = 220, GROW_MAX = 2f;
 
     /** У скільки разів збільшити повний вигляд на полотні lw×lh (dp): 1, коли воно не більше за звичайне. */
     static float growth(float lw, float lh) {
-        float need = plan(1000, MAX_ROWS, MAX_ROWS, true, false, false).used;
+        return growth(lw, lh, plan(1000, MAX_ROWS, MAX_ROWS, true, false, false).used);
+    }
+
+    /** Те саме для вмісту, що справді є (need dp заввишки): менший вміст росте більше й заповнює висоту. */
+    static float growth(float lw, float lh, float need) {
         float g = Math.min(Math.min(lw / GROW_MIN_WIDTH, lh / need), GROW_MAX);
         return Math.max(1f, g);
     }
@@ -369,6 +372,9 @@ final class Painter {
         float top = HEAD_H + CHANGE_H + 8;
         float below = LEGEND_H + FOOT_H + 4;
         float size = Math.min(inner, h - 2 * PAD_V - top - below);
+        // високий віджет: вільне місце ділимо між колом, легендою і рядками, щоб не лишати порожнечі
+        float sg = Math.min(GAP_MAX, Math.max(0, h - 2 * PAD_V - top - size - below - (ROW_H + ROW_GAP + 8)) / 3);
+        top += sg;
         float cx = w / 2, cy = top + size / 2, r = size / 2;
         dial(s, nowSlot, cx, cy, r);
         // у центрі: дата і підсумок доби
@@ -392,9 +398,9 @@ final class Painter {
         cv.drawRoundRect(new RectF(x0 + wa + sp, ny - fs, x0 + wa + sp + wb, ny + 4), 5, 5, p);
         text(b, x0 + wa + sp + wb / 2, ny, fs, t.maybe, true, Paint.Align.CENTER);
         text(c, x0 + wa + wb + 2 * sp, ny, fs, t.on, true, Paint.Align.LEFT);
-        float y = top + size + 4;
+        float y = top + size + 4 + sg;
         legend(y, pad, inner);
-        y += LEGEND_H + 2;
+        y += LEGEND_H + 2 + sg;
         // вільне місце під колом: рядки відключень
         int room = (int) ((h - 2 * PAD_V - y - FOOT_H - 4) / (ROW_H + ROW_GAP));
         List<Schedule.Outage> today = s.outages(0);

@@ -18,6 +18,8 @@ import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 public class SvitloWidget extends AppWidgetProvider {
     /** Півгодинний будильник: лише перемалювати з кешу, без завантаження (його робить RefreshJob). */
@@ -30,11 +32,6 @@ public class SvitloWidget extends AppWidgetProvider {
             return;
         }
         super.onReceive(c, intent);
-    }
-
-    @Override
-    public void onDeleted(Context c, int[] ids) {
-        for (int id : ids) Store.forgetWidget(c, id);
     }
 
     /** Система кличе це, коли віджет додали, після перезавантаження й оновлення застосунку. */
@@ -63,7 +60,7 @@ public class SvitloWidget extends AppWidgetProvider {
 
     private static int[] allIds(Context c) {
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
-        Class<?>[] kinds = {SvitloWidget.class, SmallWidget.class, StripWidget.class, BigWidget.class};
+        Class<?>[] kinds = {SvitloWidget.class, SmallWidget.class, StripWidget.class, BigWidget.class, SpiralWidget.class};
         return Arrays.stream(kinds)
             .flatMapToInt(k -> Arrays.stream(manager.getAppWidgetIds(new ComponentName(c, k))))
             .toArray();
@@ -84,23 +81,23 @@ public class SvitloWidget extends AppWidgetProvider {
         } catch (Exception ignored) {
             // зіпсований кеш: покажемо «немає даних»
         }
+        Intent open = new Intent(c, MainActivity.class);
+        PendingIntent tap = PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE);
         String updated = updated(json);
         float density = c.getResources().getDisplayMetrics().density;
         float fontScale = c.getResources().getConfiguration().fontScale;
         // у книжковій орієнтації віджет вузький і високий, в альбомній — навпаки
         boolean landscape = c.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        // спіраль малюється лише у віджетах з пункту «Світло: спіраль»
+        Set<Integer> spirals = Arrays.stream(manager.getAppWidgetIds(new ComponentName(c, SpiralWidget.class)))
+            .boxed().collect(Collectors.toSet());
         for (int id : ids) {
             int[] size = sizeOf(manager, id, landscape);
             int width = size[0], height = size[1];
-            // свій PendingIntent на кожен віджет: застосунок знає, чий вигляд змінює кнопка «Графік»
-            Intent open = new Intent(c, MainActivity.class)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            PendingIntent tap = PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
             v.setImageViewBitmap(R.id.picture,
                 Painter.draw(width, height, density, fontScale, Store.theme(c), s, now, queue, updated, stale(json),
-                    Store.newVersion(c), Store.spiral(c, id)));
+                    Store.newVersion(c), spirals.contains(id)));
             v.setContentDescription(R.id.picture, description(s, queue, stale(json), now, Store.newVersion(c)));
             v.setOnClickPendingIntent(R.id.root, tap);
             manager.updateAppWidget(id, v);

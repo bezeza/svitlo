@@ -29,9 +29,6 @@ public class MainActivity extends Activity {
     private Button download;
     private boolean updating;
     private Button refreshButton;
-    private Button graphButton;
-    /** Віджет, з якого відкрито застосунок: кнопка «Графік» змінює саме його. INVALID — відкрито з іконки. */
-    private int widgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private TextView note;
     private final View[] swatches = new View[Theme.ALL.length];
     private TextView themeName;
@@ -39,7 +36,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        widgetId = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
         LinearLayout sheet = new LinearLayout(this);
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setPadding(dp(16), dp(16), dp(16), dp(14));
@@ -90,12 +86,6 @@ public class MainActivity extends Activity {
         refreshButton = button(buttons, "Оновити", v -> refresh());
         button(buttons, "Сайт",
             v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://bezeza.github.io/svitlo/"))));
-
-        graphButton = button(row(sheet), "", v -> {
-            Store.setSpiral(this, widgetId, !spiralNow());
-            show();
-            SvitloWidget.draw(this);
-        });
 
         download = button(row(sheet), "", v -> update());
         // яскрава золота кнопка: на неї мають натиснути
@@ -183,8 +173,8 @@ public class MainActivity extends Activity {
     }
 
     /** Які бувають віджети: назва для людини і клас із маніфесту. */
-    private static final String[] SIZES = {"Маленький 2×1", "Смужка 4×1", "Звичайний 4×2", "Із завтра 4×3"};
-    private static final Class<?>[] KINDS = {SmallWidget.class, StripWidget.class, SvitloWidget.class, BigWidget.class};
+    private static final String[] SIZES = {"Маленький 2×1", "Смужка 4×1", "Звичайний 4×2", "Із завтра 4×3", "Спіраль 4×4"};
+    private static final Class<?>[] KINDS = {SmallWidget.class, StripWidget.class, SvitloWidget.class, BigWidget.class, SpiralWidget.class};
 
     private void chooseSize(AppWidgetManager manager) {
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -273,43 +263,11 @@ public class MainActivity extends Activity {
         return "перевірено " + time.format(java.time.format.DateTimeFormatter.ofPattern(today ? "HH:mm" : "dd.MM HH:mm"));
     }
 
-    /** Віджет натиснули, поки застосунок уже відкритий: перемикаємося на його вигляд. */
-    @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
-        show();
-    }
-
-    private boolean spiralNow() {
-        return ofWidget() && Store.spiral(this, widgetId);
-    }
-
-    /** Застосунок відкрито натисканням на віджет, а не з іконки. */
-    private boolean ofWidget() {
-        return widgetId != AppWidgetManager.INVALID_APPWIDGET_ID;
-    }
-
     private void show() {
         String queue = Store.queue(this);
         Theme theme = Store.theme(this);
         queueButton.setText(queue == null ? "Обрати чергу" : "Черга " + queue);
         themeName.setText("Тема: " + theme.name);
-        boolean spiral = spiralNow();
-        graphButton.setVisibility(ofWidget() ? View.VISIBLE : View.GONE); // вибір є лише у віджета
-        String whose = "Цей віджет";
-        String hint = "";
-        if (ofWidget() && spiral) {
-            // спіраль потребує вищого віджета; на низькому лишається смужка
-            int[] size = SvitloWidget.sizeOf(getSystemService(AppWidgetManager.class), widgetId,
-                getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE);
-            if (!Painter.spiralFits(size[0], size[1], getResources().getConfiguration().fontScale)) hint = " (потрібен вищий)";
-        }
-        graphButton.setText(whose + ": " + (spiral ? "спіраль" : "смужка") + hint);
-        graphButton.setContentDescription(whose + ", графік доби: " + (spiral ? "спіраль" + (hint.isEmpty() ? ""
-            : ", але віджет замалий, тому показано смужку") + ". Натисніть, щоб змінити на смужку"
-            : "смужка. Натисніть, щоб змінити на спіраль"));
         for (int i = 0; i < swatches.length; i++) {
             Theme t = Theme.ALL[i];
             GradientDrawable dot = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -336,10 +294,9 @@ public class MainActivity extends Activity {
         int rows = s == null ? 1 : Math.max(1, s.outages(0).size());
         float fontScale = getResources().getConfiguration().fontScale;
         int height = Math.round((128 + rows * 27) * Store.textScale(fontScale));
-        if (spiral) height = Math.max(height, Math.round(430 * Store.textScale(fontScale))); // спіраль потребує висоти
         preview.setImageBitmap(
             Painter.draw(width, height, density, fontScale, theme, s, now, queue,
-                SvitloWidget.updated(json), SvitloWidget.stale(json), newVersion, spiral));
+                SvitloWidget.updated(json), SvitloWidget.stale(json), newVersion, false));
         preview.setContentDescription(SvitloWidget.description(s, queue, SvitloWidget.stale(json), now, newVersion));
     }
 }
