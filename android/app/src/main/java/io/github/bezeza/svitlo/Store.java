@@ -39,19 +39,6 @@ final class Store {
         return prefs(c).getString("queue", null);
     }
 
-    /** Чи малювати добу спіраллю у конкретному віджеті. Лише за його власним вибором: усі інші лишаються зі смужкою. */
-    static boolean spiral(Context c, int widgetId) {
-        return prefs(c).getBoolean("spiral_" + widgetId, false);
-    }
-
-    static void setSpiral(Context c, int widgetId, boolean on) {
-        prefs(c).edit().putBoolean("spiral_" + widgetId, on).apply();
-    }
-
-    static void forgetWidget(Context c, int widgetId) {
-        prefs(c).edit().remove("spiral_" + widgetId).apply();
-    }
-
     static Theme theme(Context c) {
         int i = prefs(c).getInt("theme", 0);
         return Theme.ALL[i >= 0 && i < Theme.ALL.length ? i : 0];
