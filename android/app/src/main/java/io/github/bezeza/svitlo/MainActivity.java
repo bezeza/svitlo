@@ -29,6 +29,7 @@ public class MainActivity extends Activity {
     private Button download;
     private boolean updating;
     private Button refreshButton;
+    private Button graphButton;
     private TextView note;
     private final View[] swatches = new View[Theme.ALL.length];
     private TextView themeName;
@@ -86,6 +87,12 @@ public class MainActivity extends Activity {
         refreshButton = button(buttons, "Оновити", v -> refresh());
         button(buttons, "Сайт",
             v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://bezeza.github.io/svitlo/"))));
+
+        graphButton = button(row(sheet), "", v -> {
+            Store.prefs(this).edit().putBoolean("spiral", !Store.spiral(this)).apply();
+            show();
+            SvitloWidget.draw(this);
+        });
 
         download = button(row(sheet), "", v -> update());
         // яскрава золота кнопка: на неї мають натиснути
@@ -268,6 +275,10 @@ public class MainActivity extends Activity {
         Theme theme = Store.theme(this);
         queueButton.setText(queue == null ? "Обрати чергу" : "Черга " + queue);
         themeName.setText("Тема: " + theme.name);
+        boolean spiral = Store.spiral(this);
+        graphButton.setText(spiral ? "Графік: спіраль" : "Графік: смужка");
+        graphButton.setContentDescription(spiral ? "Графік доби: спіраль. Натисніть, щоб змінити на смужку"
+            : "Графік доби: смужка. Натисніть, щоб змінити на спіраль");
         for (int i = 0; i < swatches.length; i++) {
             Theme t = Theme.ALL[i];
             GradientDrawable dot = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -294,9 +305,10 @@ public class MainActivity extends Activity {
         int rows = s == null ? 1 : Math.max(1, s.outages(0).size());
         float fontScale = getResources().getConfiguration().fontScale;
         int height = Math.round((128 + rows * 27) * Store.textScale(fontScale));
+        if (spiral) height = Math.max(height, Math.round(430 * Store.textScale(fontScale))); // спіраль потребує висоти
         preview.setImageBitmap(
             Painter.draw(width, height, density, fontScale, theme, s, now, queue,
-                SvitloWidget.updated(json), SvitloWidget.stale(json), newVersion));
+                SvitloWidget.updated(json), SvitloWidget.stale(json), newVersion, spiral));
         preview.setContentDescription(SvitloWidget.description(s, queue, SvitloWidget.stale(json), now, newVersion));
     }
 }
