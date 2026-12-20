@@ -578,7 +578,7 @@ export async function handleUpdate(update, ctx){
       await handleThemePick(ctx, cq, theme[1]);
       return;
     }
-    var spick = data.match(/^style:(strip|ring|bars|matrix)$/);
+    var spick = data.match(/^style:(strip|ring|spiral|bars|matrix)$/);
     if(spick){
       await handleStylePick(ctx, cq, spick[1]);
       return;

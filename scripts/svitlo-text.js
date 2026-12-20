@@ -432,7 +432,7 @@ function startText(s){
     "/sohodni — графік на сьогодні",
     "/zavtra — графік на завтра",
     "/cherha — обрати чергу кнопками (або /cherha 6.2)",
-    "/vyhlyad — вигляд графіка: смужки, коло, стовпчики, усі черги",
+    "/vyhlyad — вигляд графіка: смужки, коло, спіраль, стовпчики, усі черги",
     "/zavchasno — за скільки хвилин попереджати",
     "/tykho — вибрати тихі години кнопками (або /tykho 23-07)",
     "/pidsumok — підсумок дня й тижня",
@@ -522,12 +522,14 @@ function queuePickText(current, saved){
 var STYLES = [
   { id:"strip", label:"▬ Смужки" },
   { id:"ring", label:"◔ Коло" },
+  { id:"spiral", label:"🌀 Спіраль" },
   { id:"bars", label:"▮ Стовпчики" },
   { id:"matrix", label:"▦ Усі черги" }
 ];
 var STYLE_ALIASES = {
   strip:"strip", "смужки":"strip", "смужка":"strip",
   ring:"ring", "кружок":"ring", "коло":"ring", "кільце":"ring",
+  spiral:"spiral", "спіраль":"spiral", "спіралька":"spiral",
   bars:"bars", "стовпчики":"bars", "стовпці":"bars",
   matrix:"matrix", "таблиця":"matrix", "усі":"matrix", "всі":"matrix", "черги":"matrix"
 };
