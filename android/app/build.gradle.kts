@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.bezeza.svitlo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "2.4.1"
+        versionCode = 19
+        versionName = "2.4.2"
     }
     buildFeatures {
         buildConfig = true
