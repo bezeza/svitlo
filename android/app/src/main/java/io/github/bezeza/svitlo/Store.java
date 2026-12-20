@@ -39,6 +39,11 @@ final class Store {
         return prefs(c).getString("queue", null);
     }
 
+    /** Чи малювати добу спіраллю на високому віджеті (інакше смужка). */
+    static boolean spiral(Context c) {
+        return prefs(c).getBoolean("spiral", false);
+    }
+
     static Theme theme(Context c) {
         int i = prefs(c).getInt("theme", 0);
         return Theme.ALL[i >= 0 && i < Theme.ALL.length ? i : 0];

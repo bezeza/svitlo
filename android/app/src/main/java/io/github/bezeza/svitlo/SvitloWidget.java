@@ -97,7 +97,7 @@ public class SvitloWidget extends AppWidgetProvider {
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
             v.setImageViewBitmap(R.id.picture,
                 Painter.draw(width, height, density, fontScale, Store.theme(c), s, now, queue, updated, stale(json),
-                    Store.newVersion(c)));
+                    Store.newVersion(c), Store.spiral(c)));
             v.setContentDescription(R.id.picture, description(s, queue, stale(json), now, Store.newVersion(c)));
             v.setOnClickPendingIntent(R.id.root, tap);
             manager.updateAppWidget(id, v);

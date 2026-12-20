@@ -30,8 +30,8 @@ final class Painter {
 
     private static final float RADIUS = 20;
 
-    /** Прототип: подвійне коло замість смужки на високому віджеті. */
-    static boolean spiralPrototype;
+    /** Найнижчий віджет (dp полотна), на якому вміщується спіраль; нижче лишається смужка. */
+    static final float SPIRAL_HEIGHT = 330;
 
     private String updated = "";
     private boolean stale;
@@ -52,7 +52,8 @@ final class Painter {
 
     /** s == null, коли даних немає взагалі. stale — дані давно не оновлювались. */
     static Bitmap draw(int widthDp, int heightDp, float density, float fontScale, Theme theme, Schedule s,
-                       ZonedDateTime now, String queue, String updated, boolean stale, String newVersion) {
+                       ZonedDateTime now, String queue, String updated, boolean stale, String newVersion,
+                       boolean spiral) {
         float scale = Math.min(density, 3f);
         // Великий системний шрифт: малюємо на меншому «полотні» й збільшуємо, усе росте разом з текстом
         float k = Store.textScale(fontScale);
@@ -70,7 +71,7 @@ final class Painter {
         painter.background();
         if (queue == null) painter.message("Оберіть чергу", "натисніть тут");
         else if (s == null) painter.message("Немає даних", "Черга " + queue + " · натисніть тут");
-        else if (mode == Mode.FULL && spiralPrototype && lh >= 330) painter.spiralFull(s, now, queue);
+        else if (mode == Mode.FULL && spiral && lh >= SPIRAL_HEIGHT) painter.spiralFull(s, now, queue);
         else switch (mode) {
             case SMALL: painter.small(s, now, queue); break;
             case STRIP: painter.strip(s, now, queue); break;
