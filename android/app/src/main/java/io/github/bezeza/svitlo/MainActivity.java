@@ -293,9 +293,18 @@ public class MainActivity extends Activity {
         queueButton.setText(queue == null ? "Обрати чергу" : "Черга " + queue);
         themeName.setText("Тема: " + theme.name);
         boolean spiral = spiralNow();
-        String whose = widgetId != AppWidgetManager.INVALID_APPWIDGET_ID ? "Цей віджет" : "Нові віджети";
-        graphButton.setText(whose + ": " + (spiral ? "спіраль" : "смужка"));
-        graphButton.setContentDescription(whose + ", графік доби: " + (spiral ? "спіраль. Натисніть, щоб змінити на смужку"
+        boolean ofWidget = widgetId != AppWidgetManager.INVALID_APPWIDGET_ID;
+        String whose = ofWidget ? "Цей віджет" : "Нові віджети";
+        String hint = "";
+        if (ofWidget && spiral) {
+            // спіраль потребує вищого віджета; на низькому лишається смужка
+            int[] size = SvitloWidget.sizeOf(getSystemService(AppWidgetManager.class), widgetId,
+                getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE);
+            if (!Painter.spiralFits(size[0], size[1], getResources().getConfiguration().fontScale)) hint = " (потрібен вищий)";
+        }
+        graphButton.setText(whose + ": " + (spiral ? "спіраль" : "смужка") + hint);
+        graphButton.setContentDescription(whose + ", графік доби: " + (spiral ? "спіраль" + (hint.isEmpty() ? ""
+            : ", але віджет замалий, тому показано смужку") + ". Натисніть, щоб змінити на смужку"
             : "смужка. Натисніть, щоб змінити на спіраль"));
         for (int i = 0; i < swatches.length; i++) {
             Theme t = Theme.ALL[i];

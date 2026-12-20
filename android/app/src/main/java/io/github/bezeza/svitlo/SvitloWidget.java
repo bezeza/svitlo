@@ -90,13 +90,8 @@ public class SvitloWidget extends AppWidgetProvider {
         // у книжковій орієнтації віджет вузький і високий, в альбомній — навпаки
         boolean landscape = c.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         for (int id : ids) {
-            Bundle size = manager.getAppWidgetOptions(id);
-            int width = size.getInt(landscape ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
-                : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
-            int height = size.getInt(landscape ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
-                : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
-            if (width <= 0) width = 320;
-            if (height <= 0) height = 180;
+            int[] size = sizeOf(manager, id, landscape);
+            int width = size[0], height = size[1];
             // свій PendingIntent на кожен віджет: застосунок знає, чий вигляд змінює кнопка «Графік»
             Intent open = new Intent(c, MainActivity.class)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
@@ -121,6 +116,16 @@ public class SvitloWidget extends AppWidgetProvider {
         } else {
             alarms.set(AlarmManager.RTC, at, tick(c));
         }
+    }
+
+    /** Розмір віджета в dp: у книжковій орієнтації вузький і високий, в альбомній навпаки. */
+    static int[] sizeOf(AppWidgetManager manager, int id, boolean landscape) {
+        Bundle size = manager.getAppWidgetOptions(id);
+        int width = size.getInt(landscape ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+            : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
+        int height = size.getInt(landscape ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+            : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
+        return new int[]{width <= 0 ? 320 : width, height <= 0 ? 180 : height};
     }
 
     /** Що озвучить TalkBack замість картинки. */
