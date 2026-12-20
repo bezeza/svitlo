@@ -30,6 +30,9 @@ final class Painter {
 
     private static final float RADIUS = 20;
 
+    /** Прототип: подвійне коло замість смужки на високому віджеті. */
+    static boolean spiralPrototype;
+
     private String updated = "";
     private boolean stale;
     private String newVersion;
@@ -67,6 +70,7 @@ final class Painter {
         painter.background();
         if (queue == null) painter.message("Оберіть чергу", "натисніть тут");
         else if (s == null) painter.message("Немає даних", "Черга " + queue + " · натисніть тут");
+        else if (mode == Mode.FULL && spiralPrototype && lh >= 330) painter.spiralFull(s, now, queue);
         else switch (mode) {
             case SMALL: painter.small(s, now, queue); break;
             case STRIP: painter.strip(s, now, queue); break;
@@ -333,6 +337,118 @@ final class Painter {
                 Paint.Align.CENTER);
         }
         cv.restore();
+    }
+
+    /** Підвищений вигляд: заголовок, подвійне коло доби (0–12 всередині, 12–24 зовні), легенда. */
+    private void spiralFull(Schedule s, ZonedDateTime now, String queue) {
+        float pad = 16, inner = w - pad * 2;
+        int nowSlot = Schedule.slotOf(now);
+        int state = s.slots[nowSlot];
+        cv.save();
+        cv.translate(0, PAD_V);
+        dot(pad + 6, 10, state);
+        String pill = "Черга " + queue;
+        font(11, true);
+        float pillW = p.measureText(pill) + 18;
+        p.setColor(t.chip);
+        cv.drawRoundRect(new RectF(w - pad - pillW, 0, w - pad, HEAD_H), 10, 10, p);
+        text(pill, w - pad - pillW / 2, 14, 11, t.accent, true, Paint.Align.CENTER);
+        float statusRoom = inner - pillW - 28;
+        String status = fitText(Schedule.plain(state), 19, statusRoom, true);
+        text(status, pad + 21, 15, p.getTextSize(), t.text, true, Paint.Align.LEFT);
+        text(fitText(s.next(now), 13, inner, false), pad, HEAD_H + 11, p.getTextSize(), t.soft, false, Paint.Align.LEFT);
+
+        float top = HEAD_H + CHANGE_H + 8;
+        float below = LEGEND_H + FOOT_H + 4;
+        float size = Math.min(inner, h - 2 * PAD_V - top - below);
+        float cx = w / 2, cy = top + size / 2, r = size / 2;
+        dial(s, nowSlot, cx, cy, r);
+        // у центрі: дата і підсумок доби
+        int off = 0, on = 0;
+        for (int i = 0; i < 48; i++) {
+            if (s.slots[i] == Schedule.OFF) off++;
+            else if (s.slots[i] == Schedule.ON) on++;
+        }
+        int cuts = s.outages(0).size();
+        text("Сьогодні " + String.format("%02d.%02d", now.getDayOfMonth(), now.getMonthValue()), cx, cy - r * 0.12f,
+            Math.max(11, r * 0.13f), t.text, true, Paint.Align.CENTER);
+        float ny = cy + r * 0.2f, fs = Math.max(10, r * 0.12f);
+        String a = "−" + hours(off), b = String.valueOf(cuts), c = "+" + hours(on);
+        font(fs, true);
+        float wa = p.measureText(a), wb = p.measureText(b) + 10, wc = p.measureText(c), sp = 6;
+        float x0 = cx - (wa + wb + wc + 2 * sp) / 2;
+        text(a, x0, ny, fs, t.off, true, Paint.Align.LEFT);
+        p.setColor(t.chip);
+        cv.drawRoundRect(new RectF(x0 + wa + sp, ny - fs, x0 + wa + sp + wb, ny + 4), 5, 5, p);
+        text(b, x0 + wa + sp + wb / 2, ny, fs, t.maybe, true, Paint.Align.CENTER);
+        text(c, x0 + wa + wb + 2 * sp, ny, fs, t.on, true, Paint.Align.LEFT);
+        float y = top + size + 4;
+        legend(y, pad, inner);
+        y += LEGEND_H + 2;
+        // вільне місце під колом: рядки відключень
+        int room = (int) ((h - 2 * PAD_V - y - FOOT_H - 4) / (ROW_H + ROW_GAP));
+        List<Schedule.Outage> today = s.outages(0);
+        if (room >= 1 && !today.isEmpty()) {
+            Schedule.Shown shown = shownFor(today, Math.min(room, Math.min(MAX_ROWS, 4)), nowSlot);
+            rows(shown, s.known(0), pad, y, inner, nowSlot);
+            y += rowCount(shown) * (ROW_H + ROW_GAP);
+        }
+        text(fitText("за графіком · " + updated, 10, inner, false), w / 2, y + 11, p.getTextSize(),
+            t.faint, false, Paint.Align.CENTER);
+        cv.restore();
+    }
+
+    /** Години з півгодинних слотів: 19 слотів → «9,5». */
+    private static String hours(int slots) {
+        return slots / 2 + (slots % 2 == 1 ? ",5" : "");
+    }
+
+    /** Подвійне коло: слоти 0–23 (години 0–12) у внутрішньому, 24–47 (12–24) у зовнішньому; 12:00 і 0:00 угорі. */
+    private void dial(Schedule s, int nowSlot, float cx, float cy, float r) {
+        float th = r * 0.21f, gap = r * 0.03f;
+        float outerMid = r - th / 2, innerMid = r - th - gap - th / 2;
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(th);
+        for (int i = 0; i < 48; i++) {
+            int st = s.slots[i];
+            p.setColor(st == Schedule.ON ? t.on : st == Schedule.OFF ? t.off : st == Schedule.MAYBE ? t.maybe : t.unknown);
+            float mid = i < 24 ? innerMid : outerMid;
+            cv.drawArc(new RectF(cx - mid, cy - mid, cx + mid, cy + mid), -90 + (i % 24) * 15f, 15.6f, false, p);
+        }
+        // межі годин
+        p.setStrokeWidth(1);
+        p.setColor(0x33000000);
+        for (int ring = 0; ring < 2; ring++) {
+            float mid = ring == 0 ? innerMid : outerMid;
+            for (int hh = 0; hh < 12; hh++) {
+                double a = Math.toRadians(-90 + hh * 30);
+                cv.drawLine(cx + (float) Math.cos(a) * (mid - th / 2), cy + (float) Math.sin(a) * (mid - th / 2),
+                    cx + (float) Math.cos(a) * (mid + th / 2), cy + (float) Math.sin(a) * (mid + th / 2), p);
+            }
+        }
+        p.setStyle(Paint.Style.FILL);
+        // години на кільцях
+        float fs = Math.max(8, th * 0.45f);
+        for (int ring = 0; ring < 2; ring++) {
+            float mid = ring == 0 ? innerMid : outerMid;
+            for (int hh = 0; hh < 12; hh++) {
+                double a = Math.toRadians(-90 + hh * 30);
+                float x = cx + (float) Math.cos(a) * mid, y = cy + (float) Math.sin(a) * mid;
+                p.setShadowLayer(2f, 0, 0, 0xCC000000);
+                text(String.valueOf(hh + ring * 12), x, y + fs * 0.35f, fs, 0xFFFFFFFF, true, Paint.Align.CENTER);
+                p.clearShadowLayer();
+            }
+        }
+        // зараз
+        int ring = nowSlot / 24;
+        float mid = ring == 0 ? innerMid : outerMid;
+        double a = Math.toRadians(-90 + (nowSlot % 24) * 15 + 7.5);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2.5f);
+        p.setColor(0xFFFFFFFF);
+        cv.drawLine(cx + (float) Math.cos(a) * (mid - th / 2 - 1), cy + (float) Math.sin(a) * (mid - th / 2 - 1),
+            cx + (float) Math.cos(a) * (mid + th / 2 + 1), cy + (float) Math.sin(a) * (mid + th / 2 + 1), p);
+        p.setStyle(Paint.Style.FILL);
     }
 
     /** Що означають кольори смужки доби. */
