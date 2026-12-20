@@ -92,8 +92,7 @@ public class MainActivity extends Activity {
             v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://bezeza.github.io/svitlo/"))));
 
         graphButton = button(row(sheet), "", v -> {
-            if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) Store.setSpiral(this, widgetId, !spiralNow());
-            else Store.prefs(this).edit().putBoolean("spiral", !Store.spiral(this)).apply();
+            Store.setSpiral(this, widgetId, !spiralNow());
             show();
             SvitloWidget.draw(this);
         });
@@ -284,7 +283,12 @@ public class MainActivity extends Activity {
     }
 
     private boolean spiralNow() {
-        return widgetId != AppWidgetManager.INVALID_APPWIDGET_ID ? Store.spiral(this, widgetId) : Store.spiral(this);
+        return ofWidget() && Store.spiral(this, widgetId);
+    }
+
+    /** Застосунок відкрито натисканням на віджет, а не з іконки. */
+    private boolean ofWidget() {
+        return widgetId != AppWidgetManager.INVALID_APPWIDGET_ID;
     }
 
     private void show() {
@@ -293,10 +297,10 @@ public class MainActivity extends Activity {
         queueButton.setText(queue == null ? "Обрати чергу" : "Черга " + queue);
         themeName.setText("Тема: " + theme.name);
         boolean spiral = spiralNow();
-        boolean ofWidget = widgetId != AppWidgetManager.INVALID_APPWIDGET_ID;
-        String whose = ofWidget ? "Цей віджет" : "Нові віджети";
+        graphButton.setVisibility(ofWidget() ? View.VISIBLE : View.GONE); // вибір є лише у віджета
+        String whose = "Цей віджет";
         String hint = "";
-        if (ofWidget && spiral) {
+        if (ofWidget() && spiral) {
             // спіраль потребує вищого віджета; на низькому лишається смужка
             int[] size = SvitloWidget.sizeOf(getSystemService(AppWidgetManager.class), widgetId,
                 getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE);

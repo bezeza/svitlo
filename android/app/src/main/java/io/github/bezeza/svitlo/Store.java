@@ -39,15 +39,9 @@ final class Store {
         return prefs(c).getString("queue", null);
     }
 
-    /** Вигляд доби за замовчуванням для віджетів без власного вибору: спіраль чи смужка. */
-    static boolean spiral(Context c) {
-        return prefs(c).getBoolean("spiral", false);
-    }
-
-    /** Вигляд доби конкретного віджета: власний вибір, а якщо його нема, то за замовчуванням. */
+    /** Чи малювати добу спіраллю у конкретному віджеті. Лише за його власним вибором: усі інші лишаються зі смужкою. */
     static boolean spiral(Context c, int widgetId) {
-        String key = "spiral_" + widgetId;
-        return prefs(c).contains(key) ? prefs(c).getBoolean(key, false) : spiral(c);
+        return prefs(c).getBoolean("spiral_" + widgetId, false);
     }
 
     static void setSpiral(Context c, int widgetId, boolean on) {
