@@ -370,9 +370,11 @@ final class Painter {
             else if (s.slots[i] == Schedule.ON) on++;
         }
         int cuts = s.outages(0).size();
-        text("Сьогодні " + String.format("%02d.%02d", now.getDayOfMonth(), now.getMonthValue()), cx, cy - r * 0.12f,
-            Math.max(11, r * 0.13f), t.text, true, Paint.Align.CENTER);
-        float ny = cy + r * 0.2f, fs = Math.max(10, r * 0.12f);
+        String[] wd = {"пн", "вт", "ср", "чт", "пт", "сб", "нд"};
+        text("Сьогодні", cx, cy - r * 0.17f, Math.max(11, r * 0.12f), t.text, true, Paint.Align.CENTER);
+        text(wd[now.getDayOfWeek().getValue() - 1] + " " + String.format("%02d.%02d.%d", now.getDayOfMonth(),
+            now.getMonthValue(), now.getYear()), cx, cy - r * 0.03f, Math.max(9, r * 0.08f), t.soft, false, Paint.Align.CENTER);
+        float ny = cy + r * 0.2f, fs = Math.max(10, r * 0.095f);
         String a = "−" + hours(off), b = String.valueOf(cuts), c = "+" + hours(on);
         font(fs, true);
         float wa = p.measureText(a), wb = p.measureText(b) + 10, wc = p.measureText(c), sp = 6;
@@ -403,51 +405,78 @@ final class Painter {
         return slots / 2 + (slots % 2 == 1 ? ",5" : "");
     }
 
-    /** Подвійне коло: слоти 0–23 (години 0–12) у внутрішньому, 24–47 (12–24) у зовнішньому; 12:00 і 0:00 угорі. */
+    /**
+     * Спіраль на два витки: одна стрічка, радіус якої росте безперервно від 0:00 (всередині) до 24:00 (зовні).
+     * Перший виток — години 0–12, другий — 12–24; 12:00 і 0:00 угорі. Слот — півгодини, 15° кута.
+     */
     private void dial(Schedule s, int nowSlot, float cx, float cy, float r) {
-        float th = r * 0.21f, gap = r * 0.03f;
-        float outerMid = r - th / 2, innerMid = r - th - gap - th / 2;
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(th);
+        float th = r * 0.18f, pitch = r * 0.20f;
+        float rEnd = r - th / 2, rStart = rEnd - 2 * pitch;
+        float step = 1f / 4;               // підкроків на слот: стрічка плавно вигинається
+        p.setStyle(Paint.Style.FILL);
         for (int i = 0; i < 48; i++) {
             int st = s.slots[i];
             p.setColor(st == Schedule.ON ? t.on : st == Schedule.OFF ? t.off : st == Schedule.MAYBE ? t.maybe : t.unknown);
-            float mid = i < 24 ? innerMid : outerMid;
-            cv.drawArc(new RectF(cx - mid, cy - mid, cx + mid, cy + mid), -90 + (i % 24) * 15f, 15.6f, false, p);
+            Path seg = new Path();
+            int n = Math.round(1 / step);
+            for (int k = 0; k <= n; k++) {
+                float x = i + k * step + (k == n ? 0.04f : 0);
+                float rc = rStart + pitch * x / 24f + th / 2;
+                double a = Math.toRadians(-90 + x * 15);
+                float px = cx + (float) Math.cos(a) * rc, py = cy + (float) Math.sin(a) * rc;
+                if (k == 0) seg.moveTo(px, py); else seg.lineTo(px, py);
+            }
+            for (int k = n; k >= 0; k--) {
+                float x = i + k * step + (k == n ? 0.04f : 0);
+                float rc = rStart + pitch * x / 24f - th / 2;
+                double a = Math.toRadians(-90 + x * 15);
+                seg.lineTo(cx + (float) Math.cos(a) * rc, cy + (float) Math.sin(a) * rc);
+            }
+            seg.close();
+            cv.drawPath(seg, p);
         }
-        // межі годин
+        // межі годин поперек стрічки
+        p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(1);
         p.setColor(0x33000000);
-        for (int ring = 0; ring < 2; ring++) {
-            float mid = ring == 0 ? innerMid : outerMid;
-            for (int hh = 0; hh < 12; hh++) {
-                double a = Math.toRadians(-90 + hh * 30);
-                cv.drawLine(cx + (float) Math.cos(a) * (mid - th / 2), cy + (float) Math.sin(a) * (mid - th / 2),
-                    cx + (float) Math.cos(a) * (mid + th / 2), cy + (float) Math.sin(a) * (mid + th / 2), p);
-            }
+        for (int hh = 0; hh < 24; hh++) {
+            float x = hh * 2;
+            float rc = rStart + pitch * x / 24f;
+            double a = Math.toRadians(-90 + x * 15);
+            cv.drawLine(cx + (float) Math.cos(a) * (rc - th / 2), cy + (float) Math.sin(a) * (rc - th / 2),
+                cx + (float) Math.cos(a) * (rc + th / 2), cy + (float) Math.sin(a) * (rc + th / 2), p);
         }
-        p.setStyle(Paint.Style.FILL);
-        // години на кільцях
-        float fs = Math.max(8, th * 0.45f);
-        for (int ring = 0; ring < 2; ring++) {
-            float mid = ring == 0 ? innerMid : outerMid;
-            for (int hh = 0; hh < 12; hh++) {
-                double a = Math.toRadians(-90 + hh * 30);
-                float x = cx + (float) Math.cos(a) * mid, y = cy + (float) Math.sin(a) * mid;
-                p.setShadowLayer(2f, 0, 0, 0xCC000000);
-                text(String.valueOf(hh + ring * 12), x, y + fs * 0.35f, fs, 0xFFFFFFFF, true, Paint.Align.CENTER);
-                p.clearShadowLayer();
-            }
+        // години на стрічці
+        float fs = Math.max(9, th * 0.6f);
+        for (int hh = 0; hh < 24; hh++) {
+            float x = hh * 2;
+            float rc = rStart + pitch * x / 24f;
+            double a = Math.toRadians(-90 + x * 15);
+            float px = cx + (float) Math.cos(a) * rc, py = cy + (float) Math.sin(a) * rc + fs * 0.35f;
+            int st = s.slots[hh * 2];
+            int bg = st == Schedule.ON ? t.on : st == Schedule.OFF ? t.off : st == Schedule.MAYBE ? t.maybe : t.unknown;
+            boolean light = (0.299f * Color.red(bg) + 0.587f * Color.green(bg) + 0.114f * Color.blue(bg)) > 140;
+            int ink = light ? 0xFF111111 : 0xFFFFFFFF, halo = light ? 0x99FFFFFF : 0x99000000;
+            font(fs, true);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(fs * 0.22f);
+            p.setColor(halo);
+            cv.drawText(String.valueOf(hh), px, py, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(ink);
+            cv.drawText(String.valueOf(hh), px, py, p);
+            p.setTextAlign(Paint.Align.LEFT);
         }
-        // зараз
-        int ring = nowSlot / 24;
-        float mid = ring == 0 ? innerMid : outerMid;
-        double a = Math.toRadians(-90 + (nowSlot % 24) * 15 + 7.5);
+        // зараз: біла риска поперек стрічки в середині поточного слота
+        float xn = nowSlot + 0.5f;
+        float rn = rStart + pitch * xn / 24f;
+        double an = Math.toRadians(-90 + xn * 15);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(2.5f);
         p.setColor(0xFFFFFFFF);
-        cv.drawLine(cx + (float) Math.cos(a) * (mid - th / 2 - 1), cy + (float) Math.sin(a) * (mid - th / 2 - 1),
-            cx + (float) Math.cos(a) * (mid + th / 2 + 1), cy + (float) Math.sin(a) * (mid + th / 2 + 1), p);
+        cv.drawLine(cx + (float) Math.cos(an) * (rn - th / 2 - 1), cy + (float) Math.sin(an) * (rn - th / 2 - 1),
+            cx + (float) Math.cos(an) * (rn + th / 2 + 1), cy + (float) Math.sin(an) * (rn + th / 2 + 1), p);
         p.setStyle(Paint.Style.FILL);
     }
 
