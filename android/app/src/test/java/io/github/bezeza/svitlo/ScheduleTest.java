@@ -380,4 +380,12 @@ public class ScheduleTest {
         assertTrue(360 / little >= Painter.GROW_MIN_WIDTH - 0.01f);
         assertEquals(1f, Painter.growth(320, 140, 200), 0f);
     }
+
+    @Test
+    public void spiralNeedsATallWidget() {
+        assertTrue(Painter.spiralFits(360, 640, 1f));
+        assertFalse(Painter.spiralFits(360, 250, 1f));
+        assertFalse(Painter.spiralFits(160, 640, 1f)); // вузький віджет 2×1 лишається смужкою
+        assertFalse("великий шрифт робить віджет «нижчим»", Painter.spiralFits(360, 400, 1.5f));
+    }
 }

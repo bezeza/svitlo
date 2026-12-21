@@ -194,6 +194,12 @@ final class Painter {
     /** Найвужче логічне полотно, на якому повний вигляд ще читається, і найбільше збільшення великого віджета. */
     static final float GROW_MIN_WIDTH = 220, GROW_MAX = 2f;
 
+    /** Чи вміщується спіраль у віджет такого розміру (dp) при цьому масштабі шрифту; інакше малюється смужка. */
+    static boolean spiralFits(int widthDp, int heightDp, float fontScale) {
+        float k = Store.textScale(fontScale);
+        return modeFor(widthDp / k, heightDp / k) == Mode.FULL && heightDp / k >= SPIRAL_HEIGHT;
+    }
+
     /** У скільки разів збільшити повний вигляд на полотні lw×lh (dp): 1, коли воно не більше за звичайне. */
     static float growth(float lw, float lh) {
         return growth(lw, lh, plan(1000, MAX_ROWS, MAX_ROWS, true, false, false).used);

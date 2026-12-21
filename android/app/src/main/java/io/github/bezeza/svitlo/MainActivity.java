@@ -32,10 +32,18 @@ public class MainActivity extends Activity {
     private TextView note;
     private final View[] swatches = new View[Theme.ALL.length];
     private TextView themeName;
+    /** Віджет, з якого відкрито застосунок: меню вигляду графіка змінює саме його. INVALID — відкрито з іконки. */
+    private int widgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+    private TextView graphTitle;
+    private LinearLayout graphRow;
+    private final LinearLayout[] graphCard = new LinearLayout[2];
+    private final ImageView[] graphImage = new ImageView[2];
+    private final TextView[] graphCaption = new TextView[2];
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        widgetId = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
         LinearLayout sheet = new LinearLayout(this);
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setPadding(dp(16), dp(16), dp(16), dp(14));
@@ -80,6 +88,43 @@ public class MainActivity extends Activity {
         themeName.setGravity(Gravity.CENTER);
         themeName.setPadding(0, dp(2), 0, 0);
         sheet.addView(themeName);
+
+        // меню вигляду графіка з картинками: лише коли застосунок відкрито натисканням на віджет
+        graphTitle = new TextView(this);
+        graphTitle.setText("Графік у цьому віджеті");
+        graphTitle.setTextColor(0xFFB8BDC7);
+        graphTitle.setTextSize(13);
+        graphTitle.setGravity(Gravity.CENTER);
+        graphTitle.setPadding(0, dp(10), 0, dp(4));
+        sheet.addView(graphTitle);
+        graphRow = new LinearLayout(this);
+        for (int i = 0; i < 2; i++) {
+            final boolean spiral = i == 1;
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            card.setPadding(dp(6), dp(6), dp(6), dp(6));
+            card.setOnClickListener(v -> {
+                Store.setSpiral(this, widgetId, spiral);
+                show();
+                SvitloWidget.draw(this);
+            });
+            ImageView image = new ImageView(this);
+            image.setAdjustViewBounds(true);
+            card.addView(image, new LinearLayout.LayoutParams(-1, -2));
+            TextView caption = new TextView(this);
+            caption.setTextSize(13);
+            caption.setGravity(Gravity.CENTER);
+            caption.setPadding(0, dp(4), 0, 0);
+            card.addView(caption, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            lp.setMargins(dp(3), 0, dp(3), 0);
+            graphRow.addView(card, lp);
+            graphCard[i] = card;
+            graphImage[i] = image;
+            graphCaption[i] = caption;
+        }
+        sheet.addView(graphRow, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout buttons = row(sheet);
         queueButton = button(buttons, "", v -> chooseQueue());
@@ -173,8 +218,8 @@ public class MainActivity extends Activity {
     }
 
     /** Які бувають віджети: назва для людини і клас із маніфесту. */
-    private static final String[] SIZES = {"Маленький 2×1", "Смужка 4×1", "Звичайний 4×2", "Із завтра 4×3", "Спіраль 4×4"};
-    private static final Class<?>[] KINDS = {SmallWidget.class, StripWidget.class, SvitloWidget.class, BigWidget.class, SpiralWidget.class};
+    private static final String[] SIZES = {"Маленький 2×1", "Смужка 4×1", "Звичайний 4×2", "Із завтра 4×3"};
+    private static final Class<?>[] KINDS = {SmallWidget.class, StripWidget.class, SvitloWidget.class, BigWidget.class};
 
     private void chooseSize(AppWidgetManager manager) {
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -263,6 +308,45 @@ public class MainActivity extends Activity {
         return "перевірено " + time.format(java.time.format.DateTimeFormatter.ofPattern(today ? "HH:mm" : "dd.MM HH:mm"));
     }
 
+    /** Віджет натиснули, поки застосунок уже відкритий: меню стає меню саме цього віджета. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+        show();
+    }
+
+    /** Дві картинки (смужка, спіраль) з поточними даними й темою; вибрана має золоту рамку. */
+    private void showGraphMenu(Schedule s, ZonedDateTime now, String queue, Theme theme, String updated, boolean stale) {
+        boolean ofWidget = widgetId != AppWidgetManager.INVALID_APPWIDGET_ID;
+        graphTitle.setVisibility(ofWidget ? View.VISIBLE : View.GONE);
+        graphRow.setVisibility(ofWidget ? View.VISIBLE : View.GONE);
+        if (!ofWidget) return;
+        boolean chosen = Store.spiral(this, widgetId);
+        int[] size = SvitloWidget.sizeOf(getSystemService(AppWidgetManager.class), widgetId,
+            getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE);
+        boolean fits = Painter.spiralFits(size[0], size[1], getResources().getConfiguration().fontScale);
+        float density = Math.min(2f, getResources().getDisplayMetrics().density);
+        for (int i = 0; i < 2; i++) {
+            boolean spiral = i == 1;
+            graphImage[i].setImageBitmap(Painter.draw(320, spiral ? 360 : 250, density, 1f, theme, s, now, queue,
+                updated, stale, null, spiral));
+            boolean on = spiral == chosen;
+            GradientDrawable frame = new GradientDrawable();
+            frame.setColor(on ? 0x22D9B877 : 0x00000000);
+            frame.setCornerRadius(dp(14));
+            frame.setStroke(dp(on ? 2 : 1), on ? 0xFFD9B877 : 0x33FFFFFF);
+            graphCard[i].setBackground(frame);
+            String name = spiral ? "Спіраль" : "Смужка";
+            boolean tooLow = spiral && !fits;
+            graphCaption[i].setText(tooLow ? name + " · віджет замалий" : name);
+            graphCaption[i].setTextColor(on ? 0xFFD9B877 : 0xFFB8BDC7);
+            graphCard[i].setContentDescription("Графік: " + name + (on ? ", вибрано" : "")
+                + (tooLow ? ". Віджет замалий для спіралі, поки що показує смужку" : ""));
+        }
+    }
+
     private void show() {
         String queue = Store.queue(this);
         Theme theme = Store.theme(this);
@@ -294,6 +378,7 @@ public class MainActivity extends Activity {
         int rows = s == null ? 1 : Math.max(1, s.outages(0).size());
         float fontScale = getResources().getConfiguration().fontScale;
         int height = Math.round((128 + rows * 27) * Store.textScale(fontScale));
+        showGraphMenu(s, now, queue, theme, SvitloWidget.updated(json), SvitloWidget.stale(json));
         preview.setImageBitmap(
             Painter.draw(width, height, density, fontScale, theme, s, now, queue,
                 SvitloWidget.updated(json), SvitloWidget.stale(json), newVersion, false));
