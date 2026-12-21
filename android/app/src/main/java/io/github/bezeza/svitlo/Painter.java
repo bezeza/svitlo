@@ -60,6 +60,8 @@ final class Painter {
         Mode mode = modeFor(widthDp / k, heightDp / k);
         // Спіраль малюється лише у своєму віджеті і сама заповнює його; замалий для неї лишається смужкою
         boolean spiralOk = spiral && mode == Mode.FULL && heightDp / k >= SPIRAL_HEIGHT;
+        // Вузький віджет (2×1 і подібні) теж росте разом з розміром, а не висить маленьким у великій плитці
+        if (queue != null && s != null && mode == Mode.SMALL) k *= smallGrowth(widthDp / k, heightDp / k);
         // Великий віджет: усе росте разом з ним, щоб вміст заповнював висоту, а не висів маленьким посередині
         if (queue != null && s != null && mode == Mode.FULL && !spiralOk) {
             float need = plan(1000, s.outages(0).size(), s.outages(48).size(), s.slots[48] != Schedule.NONE,
@@ -198,6 +200,14 @@ final class Painter {
     static boolean spiralFits(int widthDp, int heightDp, float fontScale) {
         float k = Store.textScale(fontScale);
         return modeFor(widthDp / k, heightDp / k) == Mode.FULL && heightDp / k >= SPIRAL_HEIGHT;
+    }
+
+    /** Найменша плитка «маленького» вигляду (dp) і найбільше його збільшення. */
+    static final float SMALL_BASE_W = 110, SMALL_BASE_H = 100, SMALL_GROW_MAX = 2f;
+
+    /** У скільки разів збільшити «маленький» вигляд на полотні lw×lh (dp): 1, коли воно не більше за 2×1. */
+    static float smallGrowth(float lw, float lh) {
+        return Math.max(1f, Math.min(Math.min(lw / SMALL_BASE_W, lh / SMALL_BASE_H), SMALL_GROW_MAX));
     }
 
     /** У скільки разів збільшити повний вигляд на полотні lw×lh (dp): 1, коли воно не більше за звичайне. */
@@ -389,21 +399,14 @@ final class Painter {
             if (s.slots[i] == Schedule.OFF) off++;
             else if (s.slots[i] == Schedule.ON) on++;
         }
-        int cuts = s.outages(0).size();
         String[] wd = {"пн", "вт", "ср", "чт", "пт", "сб", "нд"};
         text("Сьогодні", cx, cy - r * 0.17f, Math.max(11, r * 0.12f), t.text, true, Paint.Align.CENTER);
         text(wd[now.getDayOfWeek().getValue() - 1] + " " + String.format("%02d.%02d.%d", now.getDayOfMonth(),
             now.getMonthValue(), now.getYear()), cx, cy - r * 0.03f, Math.max(9, r * 0.08f), t.soft, false, Paint.Align.CENTER);
-        float ny = cy + r * 0.2f, fs = Math.max(10, r * 0.095f);
-        String a = "−" + hours(off), b = String.valueOf(cuts), c = "+" + hours(on);
-        font(fs, true);
-        float wa = p.measureText(a), wb = p.measureText(b) + 10, wc = p.measureText(c), sp = 6;
-        float x0 = cx - (wa + wb + wc + 2 * sp) / 2;
-        text(a, x0, ny, fs, t.off, true, Paint.Align.LEFT);
-        p.setColor(t.chip);
-        cv.drawRoundRect(new RectF(x0 + wa + sp, ny - fs, x0 + wa + sp + wb, ny + 4), 5, 5, p);
-        text(b, x0 + wa + sp + wb / 2, ny, fs, t.maybe, true, Paint.Align.CENTER);
-        text(c, x0 + wa + wb + 2 * sp, ny, fs, t.on, true, Paint.Align.LEFT);
+        // підсумок словами: цифри без підпису (−8 · 3 · +14,5) ніхто не розумів
+        float ny = cy + r * 0.2f, fs = Math.max(9, r * 0.075f);
+        text(hours(off) + " год без світла", cx, ny, fs, t.off, true, Paint.Align.CENTER);
+        text(hours(on) + " год зі світлом", cx, ny + fs * 1.45f, fs, t.on, true, Paint.Align.CENTER);
         float y = top + size + 4 + sg;
         legend(y, pad, inner);
         y += LEGEND_H + 2 + sg;

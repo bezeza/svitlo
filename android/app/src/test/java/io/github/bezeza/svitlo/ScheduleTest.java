@@ -388,4 +388,13 @@ public class ScheduleTest {
         assertFalse(Painter.spiralFits(160, 640, 1f)); // вузький віджет 2×1 лишається смужкою
         assertFalse("великий шрифт робить віджет «нижчим»", Painter.spiralFits(360, 400, 1.5f));
     }
+
+    @Test
+    public void smallWidgetGrowsWithItsTile() {
+        assertEquals(1f, Painter.smallGrowth(110, 110), 0.001f);
+        assertEquals(1f, Painter.smallGrowth(110, 60), 0f); // низька плитка не збільшується
+        assertEquals(1.45f, Painter.smallGrowth(160, 640), 0.01f); // вузька й висока росте за шириною
+        assertEquals(Painter.SMALL_GROW_MAX, Painter.smallGrowth(900, 900), 0f);
+        assertTrue(160 / Painter.smallGrowth(160, 640) >= Painter.SMALL_BASE_W - 0.01f);
+    }
 }
