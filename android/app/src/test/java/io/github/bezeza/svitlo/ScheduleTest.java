@@ -390,6 +390,14 @@ public class ScheduleTest {
     }
 
     @Test
+    public void todayBarStretchesOnlyWithoutTomorrow() {
+        assertEquals(0f, Painter.stretch(300, 150, true), 0f);
+        assertEquals(20f, Painter.stretch(190, 150, false), 0f);
+        assertEquals(Painter.STRETCH_MAX, Painter.stretch(900, 150, false), 0f);
+        assertEquals(0f, Painter.stretch(100, 150, false), 0f);
+    }
+
+    @Test
     public void smallWidgetGrowsWithItsTile() {
         assertEquals(1f, Painter.smallGrowth(110, 110), 0.001f);
         assertEquals(1f, Painter.smallGrowth(110, 60), 0f); // низька плитка не збільшується
