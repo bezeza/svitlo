@@ -192,6 +192,14 @@ final class Painter {
         LABELS_H = 12, ROW_H = 20, ROW_GAP = 2, DAY_H = 18, DAY_BAR = 4 + BAR_H, LEGEND_H = 16, FOOT_H = 14, PILL_H = 24;
     private static final int MAX_ROWS = 6;
     private static final float GAP_MAX = 72;
+    /** Наскільки найбільше стає вищою смужка сьогодні, коли графіка на завтра ще немає. */
+    static final float STRETCH_MAX = 40;
+
+    /** Скільки dp висоти віддати смужці сьогодні: половину вільного місця, коли завтра ще немає, інакше 0. */
+    static float stretch(float height, float used, boolean tomorrowKnown) {
+        if (tomorrowKnown) return 0;
+        return Math.min(STRETCH_MAX, Math.max(0, height - used) / 2);
+    }
 
     /** Найвужче логічне полотно, на якому повний вигляд ще читається, і найбільше збільшення великого віджета. */
     static final float GROW_MIN_WIDTH = 220, GROW_MAX = 2f;
@@ -306,9 +314,11 @@ final class Painter {
         Schedule.Shown second = shownFor(tomorrow, plan.tomorrowRows, -1);
 
         // вільне місце розподіляємо між блоками (не більше GAP_MAX на проміжок), решту лишаємо по краях
+        // коли графіка на завтра ще немає, смужка сьогодні стає вищою замість порожнього місця
+        float stretch = stretch(h, plan.used, known);
         int gaps = 2 + (plan.todayRows > 0 ? 1 : 0) + (plan.tomorrow ? 1 : 0);
-        float gap = Math.min(GAP_MAX, Math.max(0, h - plan.used) / gaps);
-        float spare = Math.max(0, h - plan.used - gap * gaps);
+        float gap = Math.min(GAP_MAX, Math.max(0, h - plan.used - stretch) / gaps);
+        float spare = Math.max(0, h - plan.used - stretch - gap * gaps);
         cv.save();
         cv.translate(0, spare / 2 + PAD_V);
         int state = s.slots[nowSlot];
@@ -328,8 +338,8 @@ final class Painter {
         text(fitText(s.next(now), 13, inner, false), pad, HEAD_H + 11, p.getTextSize(), t.soft, false, Paint.Align.LEFT);
 
         float y = HEAD_H + CHANGE_H + BAR_GAP + gap;
-        bar(s, 0, now, pad, y, inner, BAR_H, plan.labels);
-        y += BAR_H + (plan.labels ? LABELS_H : 0) + AFTER_BAR + gap;
+        bar(s, 0, now, pad, y, inner, BAR_H + stretch, plan.labels);
+        y += BAR_H + stretch + (plan.labels ? LABELS_H : 0) + AFTER_BAR + gap;
         if (plan.todayRows > 0) {
             rows(first, s.known(0), pad, y, inner, nowSlot);
             y += rowCount(first) * (ROW_H + ROW_GAP) + gap;
