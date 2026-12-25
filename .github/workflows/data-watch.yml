@@ -1,0 +1,24 @@
+name: Чи свіжий графік
+
+# Падіння цього запуску — сигнал, що дані стоять (роутер, токен чи збірка): GitHub надішле лист.
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Вік data/poe.json не більший за 3 години
+        run: |
+          node -e '
+            const at = Date.parse(require("./data/poe.json").lastUpdated);
+            const hours = (Date.now() - at) / 3600000;
+            console.log("останнє оновлення " + hours.toFixed(1) + " год тому");
+            if (!(hours <= 3)) { console.log("::error::Графік не оновлювався понад 3 години: перевірте роутер і токен"); process.exit(1); }
+          '
