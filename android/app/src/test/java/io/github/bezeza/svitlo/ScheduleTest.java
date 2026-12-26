@@ -256,7 +256,7 @@ public class ScheduleTest {
 
     @Test
     public void fullAt110dpKeepsTimelineAndTwoRows() {
-        Painter.Plan pl = Painter.plan(110, 4, 1, true, false, false);
+        Painter.Plan pl = Painter.plan(110, 4, 1, false, false);
         assertEquals(2, pl.todayRows);
         assertTrue(pl.used <= 110);
     }
@@ -264,33 +264,33 @@ public class ScheduleTest {
     @Test
     public void fullFoldsRowsInsteadOfShrinking() {
         // стара дата і оновлення разом: місця менше, зникають рядки, а не все стискається
-        Painter.Plan tight = Painter.plan(110, 5, 2, true, true, true);
+        Painter.Plan tight = Painter.plan(110, 5, 2, true, true);
         assertTrue(tight.used <= 110);
-        Painter.Plan roomy = Painter.plan(200, 5, 2, true, false, false);
+        Painter.Plan roomy = Painter.plan(200, 5, 2, false, false);
         assertTrue(roomy.tomorrow);
         assertTrue(roomy.todayRows >= 2);
         assertTrue(roomy.used <= 200);
-        for (int h = 104; h <= 300; h += 4) assertTrue("h=" + h, Painter.plan(h, 6, 6, true, true, true).used <= h);
+        for (int h = 104; h <= 300; h += 4) assertTrue("h=" + h, Painter.plan(h, 6, 6, true, true).used <= h);
     }
 
     @Test
     public void fullAt180dpShowsTomorrowAndLegend() {
-        Painter.Plan pl = Painter.plan(180, 3, 2, true, false, false);
+        Painter.Plan pl = Painter.plan(180, 3, 2, false, false);
         assertTrue(pl.tomorrow);
         assertTrue(pl.legend);
         assertTrue(pl.used <= 180);
         // 4×2 легенду не отримує
-        assertFalse(Painter.plan(110, 3, 2, true, false, false).legend);
+        assertFalse(Painter.plan(110, 3, 2, false, false).legend);
     }
 
     @Test
     public void staleWarningComesWithUpdatePillAndNeverInsteadOfIt() {
-        Painter.Plan pl = Painter.plan(180, 3, 2, true, true, true);
+        Painter.Plan pl = Painter.plan(180, 3, 2, true, true);
         assertTrue(pl.footer);
         assertTrue(pl.pill);
         assertTrue(pl.used <= 180);
         // на тісному місці ідуть обидва, а рядки відключень згортаються
-        Painter.Plan tight = Painter.plan(110, 3, 2, true, true, true);
+        Painter.Plan tight = Painter.plan(110, 3, 2, true, true);
         assertTrue(tight.footer);
         assertTrue(tight.pill);
         assertTrue(tight.used <= 110);
@@ -372,29 +372,11 @@ public class ScheduleTest {
     }
 
     @Test
-    public void smallerContentGrowsMoreToFillTheHeight() {
-        float full = Painter.growth(360, 600);
-        float little = Painter.growth(360, 600, 200);
-        assertTrue("менше вмісту, більше збільшення: " + little + " проти " + full, little > full);
-        assertTrue(little <= Painter.GROW_MAX);
-        assertTrue(360 / little >= Painter.GROW_MIN_WIDTH - 0.01f);
-        assertEquals(1f, Painter.growth(320, 140, 200), 0f);
-    }
-
-    @Test
     public void spiralNeedsATallWidget() {
         assertTrue(Painter.spiralFits(360, 640, 1f));
         assertFalse(Painter.spiralFits(360, 250, 1f));
         assertFalse(Painter.spiralFits(160, 640, 1f)); // вузький віджет 2×1 лишається смужкою
         assertFalse("великий шрифт робить віджет «нижчим»", Painter.spiralFits(360, 400, 1.5f));
-    }
-
-    @Test
-    public void todayBarStretchesOnlyWithoutTomorrow() {
-        assertEquals(0f, Painter.stretch(300, 150, true), 0f);
-        assertEquals(20f, Painter.stretch(190, 150, false), 0f);
-        assertEquals(Painter.STRETCH_MAX, Painter.stretch(900, 150, false), 0f);
-        assertEquals(0f, Painter.stretch(100, 150, false), 0f);
     }
 
     @Test

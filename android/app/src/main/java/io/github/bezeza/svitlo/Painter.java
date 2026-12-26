@@ -64,9 +64,7 @@ final class Painter {
         if (queue != null && s != null && mode == Mode.SMALL) k *= smallGrowth(widthDp / k, heightDp / k);
         // Великий віджет: усе росте разом з ним, щоб вміст заповнював висоту, а не висів маленьким посередині
         if (queue != null && s != null && mode == Mode.FULL && !spiralOk) {
-            float need = plan(1000, s.outages(0).size(), s.outages(48).size(), s.slots[48] != Schedule.NONE,
-                stale, newVersion != null).used;
-            k *= growth(widthDp / k, heightDp / k, need);
+            k *= growth(widthDp / k, heightDp / k);
         }
         float lw = widthDp / k, lh = heightDp / k;
         Bitmap bmp = Bitmap.createBitmap(Math.round(widthDp * scale), Math.round(heightDp * scale), Bitmap.Config.ARGB_8888);
@@ -192,15 +190,6 @@ final class Painter {
         LABELS_H = 12, ROW_H = 20, ROW_GAP = 2, DAY_H = 18, DAY_BAR = 4 + BAR_H, LEGEND_H = 16, FOOT_H = 14, PILL_H = 24;
     private static final int MAX_ROWS = 6;
     private static final float GAP_MAX = 72;
-    /** Наскільки найбільше стає вищою смужка сьогодні, коли графіка на завтра ще немає. */
-    static final float STRETCH_MAX = 40;
-
-    /** Скільки dp висоти віддати смужці сьогодні: половину вільного місця, коли завтра ще немає, інакше 0. */
-    static float stretch(float height, float used, boolean tomorrowKnown) {
-        if (tomorrowKnown) return 0;
-        return Math.min(STRETCH_MAX, Math.max(0, height - used) / 2);
-    }
-
     /** Найвужче логічне полотно, на якому повний вигляд ще читається, і найбільше збільшення великого віджета. */
     static final float GROW_MIN_WIDTH = 220, GROW_MAX = 2f;
 
@@ -218,25 +207,26 @@ final class Painter {
         return Math.max(1f, Math.min(Math.min(lw / SMALL_BASE_W, lh / SMALL_BASE_H), SMALL_GROW_MAX));
     }
 
-    /** У скільки разів збільшити повний вигляд на полотні lw×lh (dp): 1, коли воно не більше за звичайне. */
-    static float growth(float lw, float lh) {
-        return growth(lw, lh, plan(1000, MAX_ROWS, MAX_ROWS, true, false, false).used);
-    }
+    /** Скільки відключень на добу закладено в масштаб великого віджета. */
+    private static final int TYPICAL_ROWS = 3;
 
-    /** Те саме для вмісту, що справді є (need dp заввишки): менший вміст росте більше й заповнює висоту. */
-    static float growth(float lw, float lh, float need) {
+    /**
+     * У скільки разів збільшити великий віджет. Залежить лише від його розміру: коли з’являється чи зникає
+     * графік на завтра або міняється кількість відключень, шрифти й смужки лишаються тими самими.
+     */
+    static float growth(float lw, float lh) {
+        float need = plan(1000, TYPICAL_ROWS, TYPICAL_ROWS, false, false).used;
         float g = Math.min(Math.min(lw / GROW_MIN_WIDTH, lh / need), GROW_MAX);
         return Math.max(1f, g);
     }
 
-    /** Що з повного вигляду вміщується у висоту: чиста арифметика, її перевіряють тести. */
     static final class Plan {
         int todayRows, tomorrowRows;
         boolean labels, tomorrow, legend, footer, pill;
         float used;
     }
 
-    static Plan plan(float height, int todayCount, int tomorrowCount, boolean tomorrowKnown,
+    static Plan plan(float height, int todayCount, int tomorrowCount,
                      boolean stale, boolean hasUpdate) {
         Plan pl = new Plan();
         float base = 2 * PAD_V + HEAD_H + CHANGE_H + BAR_GAP + BAR_H + AFTER_BAR;
@@ -265,7 +255,7 @@ final class Painter {
             pl.labels = true;
             left -= LABELS_H;
         }
-        float day = tomorrowKnown ? DAY_H + DAY_BAR : DAY_H;
+        float day = DAY_H + DAY_BAR;
         if (pl.todayRows >= Math.min(2, wantToday) && left >= day) {
             pl.tomorrow = true;
             left -= day;
@@ -278,7 +268,7 @@ final class Painter {
             pl.footer = true;
             left -= FOOT_H;
         }
-        int wantTomorrow = pl.tomorrow && tomorrowKnown ? Math.min(MAX_ROWS, Math.max(1, tomorrowCount)) : 0;
+        int wantTomorrow = pl.tomorrow ? Math.min(MAX_ROWS, Math.max(1, tomorrowCount)) : 0;
         // лишок роздаємо рядкам: спершу перший рядок завтра, далі по черзі сьогодні й завтра
         while (left >= row && (pl.todayRows < wantToday || pl.tomorrowRows < wantTomorrow)) {
             if (pl.tomorrowRows == 0 && wantTomorrow > 0) pl.tomorrowRows++;
@@ -308,17 +298,16 @@ final class Painter {
         float pad = 16, inner = w - pad * 2;
         List<Schedule.Outage> today = s.outages(0), tomorrow = s.outages(48);
         boolean known = s.slots[48] != Schedule.NONE;
-        Plan plan = plan(h, today.size(), tomorrow.size(), known, stale, newVersion != null);
+        Plan plan = plan(h, today.size(), Math.max(TYPICAL_ROWS, tomorrow.size()), stale, newVersion != null);
         int nowSlot = Schedule.slotOf(now);
         Schedule.Shown first = shownFor(today, plan.todayRows, nowSlot);
         Schedule.Shown second = shownFor(tomorrow, plan.tomorrowRows, -1);
 
         // вільне місце розподіляємо між блоками (не більше GAP_MAX на проміжок), решту лишаємо по краях
-        // коли графіка на завтра ще немає, смужка сьогодні стає вищою замість порожнього місця
-        float stretch = stretch(h, plan.used, known);
+        // графіка на завтра ще немає: місце під нього лишаємо, щоб нічого не зсувалося й не міняло розмір
         int gaps = 2 + (plan.todayRows > 0 ? 1 : 0) + (plan.tomorrow ? 1 : 0);
-        float gap = Math.min(GAP_MAX, Math.max(0, h - plan.used - stretch) / gaps);
-        float spare = Math.max(0, h - plan.used - stretch - gap * gaps);
+        float gap = Math.min(GAP_MAX, Math.max(0, h - plan.used) / gaps);
+        float spare = Math.max(0, h - plan.used - gap * gaps);
         cv.save();
         cv.translate(0, spare / 2 + PAD_V);
         int state = s.slots[nowSlot];
@@ -338,8 +327,8 @@ final class Painter {
         text(fitText(s.next(now), 13, inner, false), pad, HEAD_H + 11, p.getTextSize(), t.soft, false, Paint.Align.LEFT);
 
         float y = HEAD_H + CHANGE_H + BAR_GAP + gap;
-        bar(s, 0, now, pad, y, inner, BAR_H + stretch, plan.labels);
-        y += BAR_H + stretch + (plan.labels ? LABELS_H : 0) + AFTER_BAR + gap;
+        bar(s, 0, now, pad, y, inner, BAR_H, plan.labels);
+        y += BAR_H + (plan.labels ? LABELS_H : 0) + AFTER_BAR + gap;
         if (plan.todayRows > 0) {
             rows(first, s.known(0), pad, y, inner, nowSlot);
             y += rowCount(first) * (ROW_H + ROW_GAP) + gap;
@@ -347,13 +336,11 @@ final class Painter {
         if (plan.tomorrow) {
             text(known ? "Завтра" : "Завтра: графіка ще немає", pad, y + 13, 13, t.accent, true, Paint.Align.LEFT);
             y += DAY_H;
-            if (known) {
-                bar(s, 48, null, pad, y, inner, BAR_H, false);
-                y += DAY_BAR;
-                if (plan.tomorrowRows > 0) {
-                    rows(second, s.known(48), pad, y, inner, -1);
-                    y += rowCount(second) * (ROW_H + ROW_GAP);
-                }
+            bar(s, 48, null, pad, y, inner, BAR_H, false); // без графіка смужка сіра
+            y += DAY_BAR;
+            if (plan.tomorrowRows > 0) {
+                if (known) rows(second, s.known(48), pad, y, inner, -1);
+                y += plan.tomorrowRows * (ROW_H + ROW_GAP);
             }
             y += gap;
         }
