@@ -203,15 +203,12 @@ function draw(family, queue, json, now) {
   }
 
   const known = slots.slice(48).some(v => v !== NONE);
-  // коли графіка на завтра ще нема, смужка сьогодні стає вищою замість порожнього місця
-  const tall = known ? 22 : 100;
-  bar(0, 66, tall, true);
-  rows(0, tall + 86, 4);
-  text(known ? "Завтра" : "Завтра: графіка ще немає", 16, known ? 210 : 300, 13, C.accent, true);
-  if (known) {
-    bar(48, 232, 18, false);
-    rows(48, 268, 2);
-  }
+  // розкладка однакова, є графік на завтра чи ні: тоді смужка завтра просто сіра
+  bar(0, 66, 22, true);
+  rows(0, 108, 4);
+  text(known ? "Завтра" : "Завтра: графіка ще немає", 16, 210, 13, C.accent, true);
+  bar(48, 232, 18, false);
+  if (known) rows(48, 268, 2);
   text(foot, w / 2, 333, 10, stale ? FILL[MAYBE] : C.faint, stale, "center");
   return d.getImage();
 }
