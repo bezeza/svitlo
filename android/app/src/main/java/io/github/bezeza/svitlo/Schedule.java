@@ -69,6 +69,18 @@ final class Schedule {
             return offTo > offFrom;
         }
 
+        /** Заголовок сповіщення: коли саме чекати темряви. */
+        String headline() {
+            boolean exact = sure() && from == offFrom;
+            return "О " + clock(from) + (exact ? " вимкнуть світло" : " можуть вимкнути світло");
+        }
+
+        /** Другий рядок сповіщення. */
+        String details() {
+            if (!sure()) return "Можливо без світла " + clock(from) + "–" + end(to);
+            return "Без світла " + clock(offFrom) + "–" + end(offTo) + (to > offTo ? ", можливо до " + end(to) : "");
+        }
+
         /** Підпис праворуч у рядку: де ще «можливо», а коли такого нема — скільки триває. */
         String note() {
             if (!sure()) return "можуть вимкнути";
@@ -101,6 +113,31 @@ final class Schedule {
             i = j;
         }
         return out;
+    }
+
+    /** Перше відключення, що почнеться пізніше за півгодину after, сьогодні чи завтра; або null. */
+    Outage upcoming(int after) {
+        for (int i = Math.max(0, after + 1); i < slots.length; i++) {
+            if (!dark(slots[i]) || (i > 0 && dark(slots[i - 1]))) continue;
+            int j = i, offFrom = -1, offTo = -1;
+            for (; j < slots.length && dark(slots[j]); j++) {
+                if (slots[j] != OFF) continue;
+                if (offFrom < 0) offFrom = j;
+                offTo = j + 1;
+            }
+            return new Outage(i, j, offFrom < 0 ? i : offFrom, offFrom < 0 ? i : offTo);
+        }
+        return null;
+    }
+
+    /** Мить півгодини slot, рахуючи від початку доби today. */
+    static long millis(LocalDate today, int slot) {
+        return today.plusDays(slot / 48).atTime(slot % 48 / 2, slot % 2 * 30).atZone(KYIV).toInstant().toEpochMilli();
+    }
+
+    /** Кінець проміжку: північ пишемо як «24:00», а не «00:00». */
+    private static String end(int slot) {
+        return time((slot - 1) % 48 + 1);
     }
 
     /** Чи відомий графік на всю добу. Без цього не можна казати, що відключень нема. */

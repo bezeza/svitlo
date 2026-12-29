@@ -2,9 +2,11 @@ package io.github.bezeza.svitlo;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.NotificationManager;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -26,6 +28,7 @@ public class MainActivity extends Activity {
     private ImageView preview;
     private TextView problem;
     private Button queueButton;
+    private Button noticeButton;
     private Button download;
     private boolean updating;
     private Button refreshButton;
@@ -132,6 +135,8 @@ public class MainActivity extends Activity {
         button(buttons, "Сайт",
             v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://bezeza.github.io/svitlo/"))));
 
+        noticeButton = button(row(sheet), "", v -> chooseLead());
+
         download = button(row(sheet), "", v -> update());
         // яскрава золота кнопка: на неї мають натиснути
         download.setTextColor(0xFF15161B);
@@ -163,8 +168,8 @@ public class MainActivity extends Activity {
         screen.addView(scroll, bottom);
         setContentView(screen);
 
-        // фонове оновлення потрібне лише віджетам; без них вистачить оновлення при відкритті
-        if (SvitloWidget.hasWidgets(this)) RefreshJob.schedule(this);
+        // фонове оновлення потрібне віджетам і сповіщенням; без них вистачить оновлення при відкритті
+        if (SvitloWidget.hasWidgets(this) || Notices.lead(this) > 0) RefreshJob.schedule(this);
         refresh();
         if (saved == null && Store.queue(this) == null) chooseQueue();
     }
@@ -215,6 +220,60 @@ public class MainActivity extends Activity {
                 SvitloWidget.draw(this);
             })
             .show();
+    }
+
+    private static final int[] LEADS = {0, 15, 30, 60};
+    private static final String[] LEAD_NAMES = {"Не сповіщати", "За 15 хв", "За 30 хв", "За 1 годину"};
+
+    private void chooseLead() {
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Сповіщати перед вимкненням")
+            .setItems(LEAD_NAMES, (d, i) -> {
+                Store.prefs(this).edit().putInt("lead", LEADS[i]).apply();
+                if (LEADS[i] > 0) {
+                    RefreshJob.schedule(this);
+                    // Android 13+ питає дозвіл сам; раніші версії — лише через налаштування
+                    if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(
+                            android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
+                    } else if (!notificationsAllowed()) {
+                        askInSettings();
+                    }
+                }
+                show();
+                SvitloWidget.draw(this);
+            })
+            .show();
+    }
+
+    private boolean notificationsAllowed() {
+        return getSystemService(NotificationManager.class).areNotificationsEnabled();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        if (!notificationsAllowed()) askInSettings();
+        show();
+        SvitloWidget.draw(this);
+    }
+
+    private void askInSettings() {
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Сповіщення заборонені")
+            .setMessage("Дозвольте сповіщення для «Світла» в налаштуваннях телефона.")
+            .setPositiveButton("Відкрити налаштування", (d, i) -> startActivity(
+                new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())))
+            .setNegativeButton("Закрити", null)
+            .show();
+    }
+
+    /** Повернулись із налаштувань: напис на кнопці й будильник мають знати про новий дозвіл. */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        show();
+        Notices.check(this);
     }
 
     /** Які бувають віджети: назва для людини і клас із маніфесту. */
@@ -352,6 +411,10 @@ public class MainActivity extends Activity {
         Theme theme = Store.theme(this);
         queueButton.setText(queue == null ? "Обрати чергу" : "Черга " + queue);
         themeName.setText("Тема: " + theme.name);
+        int lead = Notices.lead(this);
+        noticeButton.setText(lead == 0 ? "🔕 Сповіщення вимкнені"
+            : !notificationsAllowed() ? "⚠️ Сповіщення заборонені в телефоні"
+            : "🔔 Сповіщати за " + (lead == 60 ? "1 годину" : lead + " хв"));
         for (int i = 0; i < swatches.length; i++) {
             Theme t = Theme.ALL[i];
             GradientDrawable dot = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
