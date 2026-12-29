@@ -53,7 +53,7 @@ public class SvitloWidget extends AppWidgetProvider {
     @Override
     public void onDisabled(Context c) {
         if (allIds(c).length > 0) return; // ще лишилися віджети іншого розміру
-        RefreshJob.cancel(c);
+        if (Notices.lead(c) == 0) RefreshJob.cancel(c);
         c.getSystemService(AlarmManager.class).cancel(tick(c));
     }
 
@@ -72,6 +72,7 @@ public class SvitloWidget extends AppWidgetProvider {
     /** Перемальовує всі віджети з кешу й ставить будильник на наступну півгодину. */
     static void draw(Context c) {
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
+        Notices.check(c); // сповіщенням віджет не потрібен
         int[] ids = allIds(c);
         if (ids.length == 0) return;
 

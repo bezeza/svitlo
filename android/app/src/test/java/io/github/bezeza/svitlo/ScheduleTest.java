@@ -387,4 +387,30 @@ public class ScheduleTest {
         assertEquals(Painter.SMALL_GROW_MAX, Painter.smallGrowth(900, 900), 0f);
         assertTrue(160 / Painter.smallGrowth(160, 640) >= Painter.SMALL_BASE_W - 0.01f);
     }
+
+    @Test
+    public void upcomingOutageForNotices() {
+        Schedule s = new Schedule();
+        java.util.Arrays.fill(s.slots, Schedule.ON);
+        s.slots[19] = Schedule.MAYBE;                       // 09:30
+        for (int i = 20; i < 24; i++) s.slots[i] = Schedule.OFF;
+        for (int i = 46; i < 50; i++) s.slots[i] = Schedule.OFF; // через північ
+
+        Schedule.Outage first = s.upcoming(0);
+        assertEquals("О 09:30 можуть вимкнути світло", first.headline());
+        assertEquals("Без світла 10:00–12:00", first.details());
+        // те, що вже почалося, не «наступне»
+        Schedule.Outage night = s.upcoming(19);
+        assertEquals(46, night.from);
+        assertEquals("О 23:00 вимкнуть світло", night.headline());
+        assertEquals("Без світла 23:00–01:00", night.details());
+        assertEquals(null, s.upcoming(46));
+    }
+
+    @Test
+    public void halfHourToTimeAcrossDays() {
+        java.time.LocalDate day = java.time.LocalDate.of(2026, 12, 30);
+        assertEquals(java.time.ZonedDateTime.of(2026, 12, 31, 0, 30, 0, 0, Schedule.KYIV).toInstant().toEpochMilli(),
+            Schedule.millis(day, 49));
+    }
 }
