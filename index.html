@@ -247,7 +247,7 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
   #todaycard{grid-column:1}
   #tomcard{grid-column:2}
   #chg{grid-column:3}
-  .allbtn,#gridcard{grid-column:1/-1}
+  .allbtn,#gridcard,.donate{grid-column:1/-1}
   .notes{grid-column:1}
   .theme,.pal,.palhint,.foot,.walllink,.author{grid-column:1/-1}
   .hero-b{font-size:84px}
@@ -263,12 +263,14 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
   .card,.hero,.allbtn{margin:0}
   #hero{grid-column:1;grid-row:span 4;background:none;border:0;padding:0}
   #nextcard,#todaycard,#tomcard,#chg{grid-column:2}
-  .allbtn,#gridcard,.notes,.theme,.pal,.palhint,.foot,.walllink,.author{grid-column:1/-1}
+  .allbtn,#gridcard,.donate,.notes,.theme,.pal,.palhint,.foot,.walllink,.author{grid-column:1/-1}
   .hero-b{font-size:54px}
 }
 
-.donate{text-align:center;margin-top:16px}
-.donate p{color:var(--mut);font-size:12px;margin:6px 0 0}
+.donate{text-align:center;border-color:color-mix(in srgb,var(--maybe) 55%,var(--line));background:color-mix(in srgb,var(--maybe) 8%,var(--card))}
+.donate p{font-size:14px}
+.donate b{display:block}
+.donate .small{color:var(--mut);font-size:12px;margin-top:8px}
 .author{color:var(--mut);font-size:12px;text-align:center;margin:12px 0 4px;line-height:1.4}
 .author b{display:block;color:var(--tx);font-size:16px;font-weight:760;letter-spacing:.04em}
 
@@ -434,6 +436,12 @@ body.wall .hero-now{margin-left:0}
   <div class="dmatrix" id="dmatrix" hidden></div>
 </div>
 
+<div class="card donate">
+  <p><b>☕ Сайт і віджет безкоштовні.</b> Стали в пригоді — підтримайте автора.</p>
+  <a class="tgbot" href="https://send.monobank.ua/jar/8Hqt4ZL4oD" target="_blank" rel="noopener">Підтримати проєкт</a>
+  <p class="small">Банка monobank автора. Сайт неофіційний і не пов’язаний з обленерго.</p>
+</div>
+
 <section class="card notes">
   <button type="button" id="notifyBtn">Сповіщати мене</button>
   <a id="tgBot" class="tgbot" hidden target="_blank" rel="noopener">🔔 Сповіщення в Telegram</a>
@@ -457,10 +465,6 @@ body.wall .hero-now{margin-left:0}
 <p class="palhint" id="palhint"></p>
 <a class="walllink" id="wallLink" href="?v=wall">Режим на стіну</a>
 <p class="foot" id="foot"></p>
-<div class="donate">
-  <a class="tgbot" href="https://send.monobank.ua/jar/8Hqt4ZL4oD" target="_blank" rel="noopener">☕ Підтримати проєкт</a>
-  <p>Банка monobank автора сайту. Сайт неофіційний і не пов’язаний з обленерго.</p>
-</div>
 <p class="author"><b>bezeza</b>чекаємо на світло разом</p>
 <a class="walloff" href="./">Вийти з режиму на стіну</a>
 
