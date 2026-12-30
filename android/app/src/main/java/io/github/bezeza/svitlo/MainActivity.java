@@ -23,7 +23,7 @@ import org.json.JSONObject;
 
 import java.time.ZonedDateTime;
 
-/** Маленьке вікно знизу поверх головного екрана: графік, черга, тема. */
+/** Маленьке вікно знизу поверх головного екрана: графік, черга, сповіщення, вигляд. */
 public class MainActivity extends Activity {
     private ImageView preview;
     private TextView problem;
@@ -37,11 +37,8 @@ public class MainActivity extends Activity {
     private TextView themeName;
     /** Віджет, з якого відкрито застосунок: меню вигляду графіка змінює саме його. INVALID — відкрито з іконки. */
     private int widgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
-    private TextView graphTitle;
     private LinearLayout graphRow;
-    private final LinearLayout[] graphCard = new LinearLayout[2];
-    private final ImageView[] graphImage = new ImageView[2];
-    private final TextView[] graphCaption = new TextView[2];
+    private final Button[] graphButton = new Button[2];
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -68,7 +65,31 @@ public class MainActivity extends Activity {
         problem.setVisibility(View.GONE);
         sheet.addView(problem);
 
-        LinearLayout themes = row(sheet);
+        // доки черга не обрана, на картинці написано «натисніть тут»
+        preview.setOnClickListener(v -> {
+            if (Store.queue(this) == null) chooseQueue();
+        });
+
+        download = button(row(sheet), "", v -> update());
+        // яскрава золота кнопка: на неї мають натиснути
+        download.setTextColor(0xFF15161B);
+        download.setTypeface(download.getTypeface(), android.graphics.Typeface.BOLD);
+        GradientDrawable gold = new GradientDrawable();
+        gold.setColor(0xFFD9B877);
+        gold.setCornerRadius(dp(13));
+        download.setBackground(gold);
+
+        queueButton = button(row(sheet), "", v -> chooseQueue());
+        noticeButton = button(row(sheet), "", v -> chooseLead());
+
+        themeName = new TextView(this);
+        themeName.setTextColor(0xFFB8BDC7);
+        themeName.setTextSize(13);
+        themeName.setGravity(Gravity.CENTER);
+        themeName.setPadding(0, dp(12), 0, 0);
+        sheet.addView(themeName);
+        LinearLayout themes = new LinearLayout(this);
+        sheet.addView(themes, new LinearLayout.LayoutParams(-1, -2));
         for (int i = 0; i < Theme.ALL.length; i++) {
             final int index = i;
             View dot = new View(this);
@@ -85,77 +106,33 @@ public class MainActivity extends Activity {
             cell.addView(dot, new LinearLayout.LayoutParams(dp(34), dp(34)));
             themes.addView(cell, new LinearLayout.LayoutParams(0, dp(TOUCH), 1));
         }
-        themeName = new TextView(this);
-        themeName.setTextColor(0xFFB8BDC7);
-        themeName.setTextSize(13);
-        themeName.setGravity(Gravity.CENTER);
-        themeName.setPadding(0, dp(2), 0, 0);
-        sheet.addView(themeName);
-
-        // меню вигляду графіка з картинками: лише коли застосунок відкрито натисканням на віджет
-        graphTitle = new TextView(this);
-        graphTitle.setText("Графік у цьому віджеті");
-        graphTitle.setTextColor(0xFFB8BDC7);
-        graphTitle.setTextSize(13);
-        graphTitle.setGravity(Gravity.CENTER);
-        graphTitle.setPadding(0, dp(10), 0, dp(4));
-        sheet.addView(graphTitle);
-        graphRow = new LinearLayout(this);
+        // смужка чи спіраль: лише коли застосунок відкрито натисканням на віджет
+        graphRow = row(sheet);
+        graphRow.setBaselineAligned(false); // інакше напис у два рядки обрізається
         for (int i = 0; i < 2; i++) {
             final boolean spiral = i == 1;
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setGravity(Gravity.CENTER_HORIZONTAL);
-            card.setPadding(dp(6), dp(6), dp(6), dp(6));
-            card.setOnClickListener(v -> {
+            graphButton[i] = button(graphRow, "", v -> {
                 Store.setSpiral(this, widgetId, spiral);
                 show();
                 SvitloWidget.draw(this);
             });
-            ImageView image = new ImageView(this);
-            image.setAdjustViewBounds(true);
-            card.addView(image, new LinearLayout.LayoutParams(-1, -2));
-            TextView caption = new TextView(this);
-            caption.setTextSize(13);
-            caption.setGravity(Gravity.CENTER);
-            caption.setPadding(0, dp(4), 0, 0);
-            card.addView(caption, new LinearLayout.LayoutParams(-1, -2));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
-            lp.setMargins(dp(3), 0, dp(3), 0);
-            graphRow.addView(card, lp);
-            graphCard[i] = card;
-            graphImage[i] = image;
-            graphCaption[i] = caption;
         }
-        sheet.addView(graphRow, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout buttons = row(sheet);
-        queueButton = button(buttons, "", v -> chooseQueue());
-        refreshButton = button(buttons, "Оновити", v -> refresh());
-        button(buttons, "Сайт",
-            v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://bezeza.github.io/svitlo/"))));
-
-        noticeButton = button(row(sheet), "", v -> chooseLead());
-
-        download = button(row(sheet), "", v -> update());
-        // яскрава золота кнопка: на неї мають натиснути
-        download.setTextColor(0xFF15161B);
-        download.setTypeface(download.getTypeface(), android.graphics.Typeface.BOLD);
-        GradientDrawable gold = new GradientDrawable();
-        gold.setColor(0xFFD9B877);
-        gold.setCornerRadius(dp(13));
-        download.setBackground(gold);
 
         AppWidgetManager manager = getSystemService(AppWidgetManager.class);
         if (manager.isRequestPinAppWidgetSupported()) {
             button(row(sheet), "Додати віджет на екран", v -> chooseSize(manager));
         }
 
+        LinearLayout links = row(sheet);
+        refreshButton = link(links, "Перевірити графік", v -> refresh());
+        link(links, "Сайт",
+            v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://bezeza.github.io/svitlo/"))));
+
         note = new TextView(this);
         note.setTextColor(0xFF7E848E);
         note.setTextSize(11);
         note.setGravity(Gravity.CENTER);
-        note.setPadding(0, dp(10), 0, 0);
+        note.setPadding(0, dp(2), 0, 0);
         sheet.addView(note);
 
         ScrollView scroll = new ScrollView(this);
@@ -208,6 +185,15 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
         if (row.getChildCount() > 0) lp.leftMargin = dp(8);
         row.addView(b, lp);
+        return b;
+    }
+
+    /** Другорядна дія: дрібний напис без тла, але з тією ж зоною дотику. */
+    private Button link(LinearLayout row, String label, View.OnClickListener click) {
+        Button b = button(row, label, click);
+        b.setBackground(null);
+        b.setTextSize(12);
+        b.setTextColor(0xFFB8BDC7);
         return b;
     }
 
@@ -343,7 +329,7 @@ public class MainActivity extends Activity {
     private void refresh() {
         show();
         refreshButton.setEnabled(false);
-        refreshButton.setText("Оновлюю…");
+        refreshButton.setText("Перевіряю…");
         new Thread(() -> {
             boolean ok = Store.refresh(this);
             SvitloWidget.draw(getApplicationContext());
@@ -353,7 +339,7 @@ public class MainActivity extends Activity {
                 refreshButton.setEnabled(true);
                 refreshButton.setText(ok ? "✓ Перевірено" : "✗ Нема зв’язку");
                 // кілька секунд показуємо результат, потім кнопка знову готова
-                refreshButton.postDelayed(() -> refreshButton.setText("Оновити"), 3000);
+                refreshButton.postDelayed(() -> refreshButton.setText("Перевірити графік"), 3000);
             });
         }).start();
     }
@@ -376,45 +362,43 @@ public class MainActivity extends Activity {
         show();
     }
 
-    /** Дві картинки (смужка, спіраль) з поточними даними й темою; вибрана має золоту рамку. */
-    private void showGraphMenu(Schedule s, ZonedDateTime now, String queue, Theme theme, String updated, boolean stale) {
+    /** Кнопки «Смужка» і «Спіраль»; вибрана має золоту рамку. Повертає, чи показувати зверху спіраль. */
+    private boolean showGraphChoice(int previewWidth, int previewHeight) {
         boolean ofWidget = widgetId != AppWidgetManager.INVALID_APPWIDGET_ID;
-        graphTitle.setVisibility(ofWidget ? View.VISIBLE : View.GONE);
         graphRow.setVisibility(ofWidget ? View.VISIBLE : View.GONE);
-        if (!ofWidget) return;
+        if (!ofWidget) return false;
         boolean chosen = Store.spiral(this, widgetId);
+        float fontScale = getResources().getConfiguration().fontScale;
         int[] size = SvitloWidget.sizeOf(getSystemService(AppWidgetManager.class), widgetId,
             getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE);
-        boolean fits = Painter.spiralFits(size[0], size[1], getResources().getConfiguration().fontScale);
-        float density = Math.min(2f, getResources().getDisplayMetrics().density);
+        boolean fits = Painter.spiralFits(size[0], size[1], fontScale);
         for (int i = 0; i < 2; i++) {
             boolean spiral = i == 1;
-            graphImage[i].setImageBitmap(Painter.draw(320, spiral ? 360 : 250, density, 1f, theme, s, now, queue,
-                updated, stale, null, spiral));
             boolean on = spiral == chosen;
             GradientDrawable frame = new GradientDrawable();
-            frame.setColor(on ? 0x22D9B877 : 0x00000000);
-            frame.setCornerRadius(dp(14));
-            frame.setStroke(dp(on ? 2 : 1), on ? 0xFFD9B877 : 0x33FFFFFF);
-            graphCard[i].setBackground(frame);
+            frame.setColor(on ? 0xFF33302A : 0xFF23252C);
+            frame.setCornerRadius(dp(13));
+            frame.setStroke(dp(on ? 2 : 0), 0xFFD9B877);
+            graphButton[i].setBackground(frame);
+            graphButton[i].setTextColor(on ? 0xFFD9B877 : 0xFFF7F3EA);
             String name = spiral ? "Спіраль" : "Смужка";
             boolean tooLow = spiral && !fits;
-            graphCaption[i].setText(tooLow ? name + " · віджет замалий" : name);
-            graphCaption[i].setTextColor(on ? 0xFFD9B877 : 0xFFB8BDC7);
-            graphCard[i].setContentDescription("Графік: " + name + (on ? ", вибрано" : "")
+            graphButton[i].setText(tooLow ? name + " (збільште віджет)" : name);
+            graphButton[i].setContentDescription("Графік: " + name + (on ? ", вибрано" : "")
                 + (tooLow ? ". Віджет замалий для спіралі, поки що показує смужку" : ""));
         }
+        return chosen && Painter.spiralFits(previewWidth, previewHeight, fontScale);
     }
 
     private void show() {
         String queue = Store.queue(this);
         Theme theme = Store.theme(this);
-        queueButton.setText(queue == null ? "Обрати чергу" : "Черга " + queue);
-        themeName.setText("Тема: " + theme.name);
+        queueButton.setText(queue == null ? "Оберіть свою чергу" : "Ваша черга: " + queue);
+        themeName.setText("Вигляд: " + theme.name);
         int lead = Notices.lead(this);
-        noticeButton.setText(lead == 0 ? "🔕 Сповіщення вимкнені"
+        noticeButton.setText(lead == 0 ? "🔕 Сповіщення: вимкнені"
             : !notificationsAllowed() ? "⚠️ Сповіщення заборонені в телефоні"
-            : "🔔 Сповіщати за " + (lead == 60 ? "1 годину" : lead + " хв"));
+            : "🔔 Сповіщення: за " + (lead == 60 ? "1 годину" : lead + " хв"));
         for (int i = 0; i < swatches.length; i++) {
             Theme t = Theme.ALL[i];
             GradientDrawable dot = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -441,10 +425,12 @@ public class MainActivity extends Activity {
         int rows = s == null ? 1 : Math.max(1, s.outages(0).size());
         float fontScale = getResources().getConfiguration().fontScale;
         int height = Math.round((128 + rows * 27) * Store.textScale(fontScale));
-        showGraphMenu(s, now, queue, theme, SvitloWidget.updated(json), SvitloWidget.stale(json));
+        // про нову версію тут каже золота кнопка, тому на картинці напису немає
+        int spiralHeight = width * 9 / 8;
+        boolean spiral = showGraphChoice(width, spiralHeight);
         preview.setImageBitmap(
-            Painter.draw(width, height, density, fontScale, theme, s, now, queue,
-                SvitloWidget.updated(json), SvitloWidget.stale(json), newVersion, false));
-        preview.setContentDescription(SvitloWidget.description(s, queue, SvitloWidget.stale(json), now, newVersion));
+            Painter.draw(width, spiral ? spiralHeight : height, density, fontScale, theme, s, now, queue,
+                SvitloWidget.updated(json), SvitloWidget.stale(json), null, spiral));
+        preview.setContentDescription(SvitloWidget.description(s, queue, SvitloWidget.stale(json), now, null));
     }
 }
