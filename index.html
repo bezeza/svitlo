@@ -100,7 +100,7 @@ h1{font-size:22px;font-weight:750;letter-spacing:-.02em;line-height:1}
 .hcap{display:block;font-size:11px;font-weight:700;color:var(--mut);white-space:nowrap}
 .detail{margin-top:10px;font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}
 .dayh{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:8px}
-.dayh h2{margin:0}
+.dayh h2{margin:0;white-space:nowrap}
 .dayh span{font-size:12px;color:var(--mut);text-align:right}
 .irow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 0;border-top:1px solid var(--line);width:100%}
 .irow:first-of-type{border-top:0}
@@ -128,8 +128,8 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 .sw.split b+b{background:repeating-linear-gradient(90deg,rgba(255,255,255,.7) 0 2px,transparent 2px 4px),var(--off);box-shadow:-1px 0 0 var(--card)}
 .st.on{color:var(--on)}.st.off{color:var(--off)}.st.maybe{color:var(--maybe)}
 .st{font-size:13px;font-weight:750;white-space:nowrap}
-.views{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:0 0 10px;padding:3px;border-radius:12px;background:var(--seg)}
-.views button{border:0;border-radius:9px;background:transparent;color:var(--mut);font-size:12px;font-weight:700;padding:7px 2px;cursor:pointer;white-space:nowrap}
+.views{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;margin:0 0 10px;padding:3px;border-radius:12px;background:var(--seg)}
+.views button{border:0;border-radius:9px;background:transparent;color:var(--mut);font-size:clamp(9.5px,2.8vw,11px);font-weight:700;padding:6px 0;cursor:pointer;line-height:1.35;word-spacing:100px}
 .views button[aria-pressed=true]{background:var(--card);color:var(--tx)}
 .gfx .track{visibility:hidden}
 .chart{margin:2px 0 8px;cursor:pointer}
@@ -225,6 +225,14 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 .dmatrix.v tr.now .c{outline:2px solid var(--tx);outline-offset:-1px}
 .dmatrix.v td.now .c{outline:0}
 
+@media (max-width:639px){
+  /* на телефоні кнопки на всю ширину й зручні для пальця */
+  .notes{display:flex;flex-direction:column}
+  #notifyBtn,.tgbot{padding:12px 14px}
+  .leads button{flex:1;padding:10px}
+  .pal{max-width:220px}
+  .walllink{padding:8px}
+}
 @media (min-width:640px){
   body{max-width:720px}
   .hero-b{font-size:76px}
