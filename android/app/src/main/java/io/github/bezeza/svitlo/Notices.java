@@ -10,6 +10,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.SystemClock;
+import android.view.View;
+import android.widget.RemoteViews;
 
 import org.json.JSONObject;
 
@@ -72,7 +75,7 @@ public class Notices extends BroadcastReceiver {
             if (Long.parseLong(at.substring(at.indexOf('@') + 1)) > System.currentTimeMillis()) sent.add(at);
         }
 
-        long wake = timer ? showTimer(c, s, now, queue, SvitloWidget.stale(json)) : Long.MAX_VALUE;
+        long wake = timer ? showTimer(c, s, now, queue, json) : Long.MAX_VALUE;
         for (Schedule.Outage o = lead == 0 ? null : s.upcoming(Schedule.slotOf(now)); o != null; o = s.upcoming(o.from)) {
             long start = Schedule.millis(now.toLocalDate(), o.from);
             String key = queue + "@" + start; // після зміни черги той самий час — уже інше відключення
@@ -101,7 +104,8 @@ public class Notices extends BroadcastReceiver {
     private static final String TIMER_CHANNEL = "timer";
 
     /** Постійне тихе повідомлення з відліком; його веде сама система. Повертає, коли його оновити. */
-    private static long showTimer(Context c, Schedule s, ZonedDateTime now, String queue, boolean stale) {
+    private static long showTimer(Context c, Schedule s, ZonedDateTime now, String queue, JSONObject json) {
+        boolean stale = SvitloWidget.stale(json);
         NotificationManager manager = c.getSystemService(NotificationManager.class);
         manager.createNotificationChannel(
             new NotificationChannel(TIMER_CHANNEL, "Таймер у шторці", NotificationManager.IMPORTANCE_LOW));
@@ -109,24 +113,51 @@ public class Notices extends BroadcastReceiver {
         int change = s.changeAt(cur);
         // коли змін не видно, оновимось опівночі: графік стане іншою добою
         long until = Schedule.millis(now.toLocalDate(), change < 0 ? 48 : change);
-        String text = s.next(now) + " · черга " + queue + (stale ? " · дані могли застаріти" : "");
+        String state = Schedule.plain(s.slots[cur]);
+        String note = "черга " + queue + (stale ? " · дані могли застаріти" : "");
+        // та сама смужка, що й у віджеті; позначку «зараз» посуває фонове оновлення раз на 15 хвилин
+        float font = c.getResources().getConfiguration().fontScale;
+        android.graphics.Bitmap graph = Painter.draw(360, Math.round(96 * Store.textScale(font)),
+            c.getResources().getDisplayMetrics().density, font, Store.theme(c), s, now, queue,
+            SvitloWidget.updated(json), stale, null, false);
+        String verb = change < 0 ? null : Schedule.verb(s.slots[cur], s.slots[change]);
+        long left = until - System.currentTimeMillis();
+        RemoteViews small = timerView(c, state, verb, left, note);
+        small.setViewVisibility(R.id.note, View.GONE);
+        small.setViewVisibility(R.id.graph, View.GONE);
+        RemoteViews big = timerView(c, state, verb, left, note);
+        big.setImageViewBitmap(R.id.graph, graph);
         Notification.Builder b = new Notification.Builder(c, TIMER_CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(Schedule.plain(s.slots[cur]))
-            .setContentText(text)
-            .setStyle(new Notification.BigTextStyle().bigText(text))
+            // ці два рядки — для годинників і читачів екрана; на телефоні видно власний вигляд
+            .setContentTitle(state)
+            .setContentText(s.next(now) + " · " + note)
+            .setStyle(new Notification.DecoratedCustomViewStyle())
+            .setCustomContentView(small)
+            .setCustomBigContentView(big)
             .setContentIntent(PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setShowWhen(change >= 0);
-        if (change >= 0) {
-            b.setWhen(until).setUsesChronometer(true).setChronometerCountDown(true)
-                // якщо телефон проспав зміну, краще зникнути, ніж рахувати в мінус
-                .setTimeoutAfter(until - System.currentTimeMillis() + 60_000);
-        }
+            .setShowWhen(false);
+        // якщо телефон проспав зміну, краще зникнути, ніж рахувати в мінус
+        if (change >= 0) b.setTimeoutAfter(left + 60_000);
         manager.notify(TIMER_ID, b.build());
         return until;
+    }
+
+    /** «Увімкнуть через 42:10»: секунди відраховує сама система. verb == null — змін не видно. */
+    private static RemoteViews timerView(Context c, String state, String verb, long left, String note) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.notify_timer);
+        v.setTextViewText(R.id.state, state);
+        v.setTextViewText(R.id.note, note);
+        if (verb == null) {
+            v.setViewVisibility(R.id.countdown, View.GONE);
+        } else {
+            v.setChronometerCountDown(R.id.countdown, true);
+            v.setChronometer(R.id.countdown, SystemClock.elapsedRealtime() + left, verb + " через %s", true);
+        }
+        return v;
     }
 
     private static void post(Context c, Schedule.Outage o, String queue, boolean stale) {
