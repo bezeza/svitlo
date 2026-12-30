@@ -7,6 +7,8 @@ const URLS = [
   "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Poltavaoblenergo.json",
   "https://raw.githubusercontent.com/findme88/poltava-outage-data/main/data/Poltavaoblenergo.json",
 ];
+// оголошення про аварійні відключення (ГАВ, СГАВ), його кладе в репозиторій роутер
+const EMERGENCY_URL = "https://raw.githubusercontent.com/bezeza/svitlo/main/data/emergency.json";
 const STALE = 3 * 3600e3, SLACK = 10 * 60e3;
 const NONE = 0, ON = 1, OFF = 2, MAYBE = 3;
 const PAIRS = { yes: [ON, ON], no: [OFF, OFF], first: [OFF, ON], second: [ON, OFF], mfirst: [MAYBE, ON],
@@ -89,7 +91,37 @@ async function load(now) {
   return best;
 }
 
-function draw(family, queue, json, now) {
+// "08:30" — з якої години сьогодні діють аварійні відключення, або null
+function emergency(list, now) {
+  const t = kyiv(now), today = t.day.split("-").reverse().join("-");
+  let from = null;
+  for (const x of Array.isArray(list) ? list : []) {
+    if (!x || (x.unloadingtypeid !== 1 && x.unloadingtypeid !== 2) || x.unloaddata !== today
+      || t.min >= x.endhour * 60 + x.endminute) continue;
+    const begin = x.beginhour * 60 + x.beginminute;
+    if (from === null || begin < from) from = begin;
+  }
+  const two = n => String(n).padStart(2, "0");
+  return from === null ? null : two(Math.floor(from / 60)) + ":" + two(from % 60);
+}
+
+// без мережі лишається останнє отримане оголошення
+async function loadEmergency(now) {
+  const fm = FileManager.local();
+  const file = fm.joinPath(fm.documentsDirectory(), "svitlo-emergency.json");
+  try {
+    const r = new Request(EMERGENCY_URL + "?t=" + now.getTime());
+    r.timeoutInterval = 8;
+    const list = await r.loadJSON();
+    if (Array.isArray(list)) {
+      fm.writeString(file, JSON.stringify(list));
+      return list;
+    }
+  } catch (e) { /* беремо збережене */ }
+  return fm.fileExists(file) ? JSON.parse(fm.readString(file)) : [];
+}
+
+function draw(family, queue, json, now, gav) {
   const [w, h] = { small: [158, 158], medium: [338, 158], large: [338, 354] }[family];
   const d = new DrawContext();
   d.size = new Size(w, h);
@@ -126,7 +158,9 @@ function draw(family, queue, json, now) {
   const t = kyiv(now), cur = Math.floor(t.min / 30), state = slots[cur];
   const stale = !(now - Date.parse(json.lastUpdated) <= STALE);
   const updated = kyiv(new Date(json.lastUpdated));
-  const foot = (stale ? "⚠️ дані застаріли · " : "за графіком · дані ") + updated.dm + " " + updated.hm;
+  const foot = gav ? `⚠️ Аварійні відключення з ${gav}` + (stale ? " · дані застаріли" : "")
+    : (stale ? "⚠️ дані застаріли · " : "за графіком · дані ") + updated.dm + " " + updated.hm;
+  const warn = stale || Boolean(gav);
   const dot = () => { d.setFillColor(new Color(FILL[state])); d.fillEllipse(new Rect(16, 19, 11, 11)); };
 
   if (family === "small") {
@@ -139,7 +173,7 @@ function draw(family, queue, json, now) {
     const n = next(slots, cur), at = n.search(/ (о|опівночі|завтра)( |$)/);
     text(at < 0 ? n : n.slice(0, at), 16, 102, 12, C.soft, false);
     if (at >= 0) text(n.slice(at + 1), 16, 118, 14, C.accent, true);
-    if (stale) text("⚠️ дані застаріли", 16, 138, 10, FILL[MAYBE], true);
+    if (warn) text(gav ? "⚠️ Аварійні з " + gav : "⚠️ дані застаріли", 16, 138, 10, FILL[MAYBE], true);
     return d.getImage();
   }
 
@@ -198,7 +232,7 @@ function draw(family, queue, json, now) {
     const list = outages(slots, 0).filter(o => o.to > cur).slice(0, 2);
     const line = list.map(o => `${time(o.a)}–${time(o.b)}${o.sure ? "" : "?"}`).join("   ");
     text(line ? "Далі без світла: " + line : "Відключень більше не заплановано", 16, 118, 12, C.text, true);
-    text(foot, 16, 138, 9.5, stale ? FILL[MAYBE] : C.faint, stale);
+    text(foot, 16, 138, 9.5, warn ? FILL[MAYBE] : C.faint, warn);
     return d.getImage();
   }
 
@@ -209,7 +243,7 @@ function draw(family, queue, json, now) {
   text(known ? "Завтра" : "Завтра: графіка ще немає", 16, 210, 13, C.accent, true);
   bar(48, 232, 18, false);
   if (known) rows(48, 268, 2);
-  text(foot, w / 2, 333, 10, stale ? FILL[MAYBE] : C.faint, stale, "center");
+  text(foot, w / 2, 333, 10, warn ? FILL[MAYBE] : C.faint, warn, "center");
   return d.getImage();
 }
 
@@ -217,9 +251,10 @@ const now = new Date();
 const queue = (String(args.widgetParameter || "").match(/[1-6]\.[12]/) || [])[0]
   || (config.runsInWidget ? null : "1.1");
 const json = queue ? await load(now) : null;
+const gav = queue ? emergency(await loadEmergency(now), now) : null;
 const family = config.widgetFamily || "large";
 const widget = new ListWidget();
-widget.backgroundImage = draw(["small", "medium"].includes(family) ? family : "large", queue, json, now);
+widget.backgroundImage = draw(["small", "medium"].includes(family) ? family : "large", queue, json, now, gav);
 widget.url = "https://bezeza.github.io/svitlo/";
 widget.refreshAfterDate = new Date(now.getTime() + 15 * 60e3);
 if (config.runsInWidget) Script.setWidget(widget);
