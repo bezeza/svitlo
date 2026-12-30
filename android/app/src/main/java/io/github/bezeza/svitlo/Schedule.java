@@ -1,5 +1,8 @@
 package io.github.bezeza.svitlo;
 
+import java.util.Locale;
+import java.time.format.DateTimeFormatter;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -289,6 +292,25 @@ final class Schedule {
     }
 
     /** Півгодина, коли поточний стан зміниться (для відліку в шторці); -1, якщо це невідомо. */
+    /**
+     * З котрої години сьогодні оголошені аварійні відключення (1 — ГАВ, 2 — СГАВ), «08:30», або null.
+     * list — відповідь poe.pl.ua як є: там різні доби й обмеження для підприємств (тип 5).
+     */
+    static String emergency(JSONArray list, ZonedDateTime now) {
+        String today = now.toLocalDate().format(DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+        int minute = now.getHour() * 60 + now.getMinute(), from = -1;
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject x = list.optJSONObject(i);
+            if (x == null) continue;
+            int type = x.optInt("unloadingtypeid");
+            if ((type != 1 && type != 2) || !today.equals(x.optString("unloaddata"))
+                || minute >= x.optInt("endhour") * 60 + x.optInt("endminute")) continue;
+            int begin = x.optInt("beginhour") * 60 + x.optInt("beginminute");
+            if (from < 0 || begin < from) from = begin;
+        }
+        return from < 0 ? null : String.format(Locale.ROOT, "%02d:%02d", from / 60, from % 60);
+    }
+
     int changeAt(int cur) {
         if (slots[cur] == NONE) return -1;
         int i = change(cur);

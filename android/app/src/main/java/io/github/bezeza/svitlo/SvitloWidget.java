@@ -99,10 +99,12 @@ public class SvitloWidget extends AppWidgetProvider {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             PendingIntent tap = PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
+            String emergency = Store.emergency(c, now);
             v.setImageViewBitmap(R.id.picture,
                 Painter.draw(width, height, density, fontScale, Store.theme(c), s, now, queue, updated, stale(json),
-                    Store.newVersion(c), Store.spiral(c, id)));
-            v.setContentDescription(R.id.picture, description(s, queue, stale(json), now, Store.newVersion(c)));
+                    Store.newVersion(c), Store.spiral(c, id), emergency));
+            v.setContentDescription(R.id.picture, warned(emergency)
+                + description(s, queue, stale(json), now, Store.newVersion(c)));
             v.setOnClickPendingIntent(R.id.root, tap);
             manager.updateAppWidget(id, v);
         }
@@ -135,6 +137,11 @@ public class SvitloWidget extends AppWidgetProvider {
         if (queue == null) return "Світло Полтавщина. Натисніть, щоб обрати чергу." + update;
         if (s == null) return "Немає даних для черги " + queue + ". Натисніть, щоб оновити." + update;
         return (stale ? "Дані застаріли. " : "") + "Черга " + queue + ". " + s.describe(now) + update;
+    }
+
+    /** Початок опису для TalkBack, коли оголошені аварійні відключення. */
+    static String warned(String emergency) {
+        return emergency == null ? "" : "Аварійні відключення з " + emergency + ". ";
     }
 
     static boolean stale(JSONObject json) {

@@ -36,6 +36,8 @@ final class Painter {
     private String updated = "";
     private boolean stale;
     private String newVersion;
+    /** З котрої години оголошені аварійні відключення, або null. */
+    private String emergency;
 
     /** Вигляд за розміром полотна: 2×1, смужка 4×1, повний 4×2 і 4×3. */
     enum Mode { SMALL, STRIP, FULL }
@@ -53,7 +55,7 @@ final class Painter {
     /** s == null, коли даних немає взагалі. stale — дані давно не оновлювались. */
     static Bitmap draw(int widthDp, int heightDp, float density, float fontScale, Theme theme, Schedule s,
                        ZonedDateTime now, String queue, String updated, boolean stale, String newVersion,
-                       boolean spiral) {
+                       boolean spiral, String emergency) {
         float scale = Math.min(density, 3f);
         // Великий системний шрифт: малюємо на меншому «полотні» й збільшуємо, усе росте разом з текстом
         float k = Store.textScale(fontScale);
@@ -74,6 +76,7 @@ final class Painter {
         painter.updated = updated;
         painter.stale = stale;
         painter.newVersion = newVersion;
+        painter.emergency = emergency;
         painter.background();
         if (queue == null) painter.message("Оберіть чергу", "натисніть тут");
         else if (s == null) painter.message("Немає даних", "Черга " + queue + " · натисніть тут");
@@ -114,12 +117,13 @@ final class Painter {
     private void small(Schedule s, ZonedDateTime now, String queue) {
         int state = s.slots[Schedule.slotOf(now)];
         float mid = h / 2;
+        String urgent = emergency == null ? null : "⚠️ Аварійні з " + emergency;
         boolean tall = h >= 90;
         boolean two = h >= SMALL_TWO_LINES;
         float room = w - 26;
         // одного рядка мало: застарілі дані важливіші за стан, тож говоримо про них
-        boolean oldOnly = !two && stale;
-        String word = oldOnly ? "Дані застаріли" : Schedule.plain(state);
+        boolean oldOnly = !two && (stale || urgent != null);
+        String word = !oldOnly ? Schedule.plain(state) : urgent != null ? "Аварійні з " + emergency : "Дані застаріли";
         fit(word, 18, room, true);
         if (p.measureText(word) > room && !oldOnly) word = Schedule.brief(state);
         word = fitText(word, 18, room, true);
@@ -131,8 +135,8 @@ final class Painter {
         text(word, x + 16, y, size, oldOnly ? t.warn : t.text, true, Paint.Align.LEFT);
         if (!two) return;
         boolean third = tall && h >= 100;
-        if (stale && !third) {
-            String old = fitText("⚠️ Дані застаріли", 13, w - 12, true);
+        if ((stale || urgent != null) && !third) {
+            String old = fitText(urgent != null ? urgent : "⚠️ Дані застаріли", 13, w - 12, true);
             text(old, w / 2, y + 22, p.getTextSize(), t.warn, true, Paint.Align.CENTER);
             return;
         }
@@ -143,7 +147,9 @@ final class Painter {
         if (third) {
             String last = stale ? "⚠️ Дані застаріли" : "Черга " + queue + " · за графіком";
             if (!stale && w < 150) last = "Черга " + queue;
-            text(last, w / 2, y + 40, 11, stale ? t.warn : t.faint, stale, Paint.Align.CENTER);
+            if (urgent != null) last = urgent;
+            text(fitText(last, 11, w - 12, true), w / 2, y + 40, p.getTextSize(),
+                stale || urgent != null ? t.warn : t.faint, stale || urgent != null, Paint.Align.CENTER);
         }
     }
 
@@ -171,11 +177,13 @@ final class Painter {
         float used = p.measureText(word);
         text(word, pad + 18, top + 15, p.getTextSize(), t.text, true, Paint.Align.LEFT);
         float room = w - pad * 2 - used - 28;
-        String till = stale ? "⚠️ Дані застаріли" : "черга " + queue + " · " + s.shortNext(now);
+        boolean warn = stale || emergency != null;
+        String till = emergency != null ? "⚠️ Аварійні з " + emergency
+            : stale ? "⚠️ Дані застаріли" : "черга " + queue + " · " + s.shortNext(now);
         fit(till, 14, room, true);
-        if (p.measureText(till) > room && !stale) till = s.shortNext(now);
+        if (p.measureText(till) > room && !warn) till = s.shortNext(now);
         till = fitText(till, 14, room, true);
-        text(till, w - pad, top + 15, p.getTextSize(), stale ? t.warn : t.accent, true, Paint.Align.RIGHT);
+        text(till, w - pad, top + 15, p.getTextSize(), warn ? t.warn : t.accent, true, Paint.Align.RIGHT);
         if (!bar) return;
         float y = top + STRIP_HEAD + STRIP_GAP;
         bar(s, 0, now, pad, y, w - pad * 2, STRIP_BAR_H, labels);
@@ -298,7 +306,7 @@ final class Painter {
         float pad = 16, inner = w - pad * 2;
         List<Schedule.Outage> today = s.outages(0), tomorrow = s.outages(48);
         boolean known = s.slots[48] != Schedule.NONE;
-        Plan plan = plan(h, today.size(), Math.max(TYPICAL_ROWS, tomorrow.size()), stale, newVersion != null);
+        Plan plan = plan(h, today.size(), Math.max(TYPICAL_ROWS, tomorrow.size()), stale || emergency != null, newVersion != null);
         int nowSlot = Schedule.slotOf(now);
         Schedule.Shown first = shownFor(today, plan.todayRows, nowSlot);
         Schedule.Shown second = shownFor(tomorrow, plan.tomorrowRows, -1);
@@ -348,15 +356,17 @@ final class Painter {
             legend(y + 1, pad, inner);
             y += LEGEND_H;
         }
-        if (stale) {
-            // «Дані застаріли» стоїть над плашкою оновлення, а не замість неї
+        if (stale || emergency != null) {
+            // попередження стоїть над плашкою оновлення, а не замість неї
             String since = updated.replace("⚠️ ", "").replace("дані від ", "від ");
-            String old = "⚠️ Дані застаріли" + (since.isEmpty() ? "" : " · " + since);
+            String old = emergency != null
+                ? "⚠️ Аварійні відключення з " + emergency + (stale ? " · дані застаріли" : "")
+                : "⚠️ Дані застаріли" + (since.isEmpty() ? "" : " · " + since);
             text(fitText(old, 11, inner, true), w / 2, y + 11, p.getTextSize(), t.warn, true, Paint.Align.CENTER);
             y += FOOT_H;
         }
         if (plan.pill) updatePill(y + 2, pad, inner);
-        else if (plan.footer && !stale) {
+        else if (plan.footer && !stale && emergency == null) {
             text(fitText("за графіком · " + updated, 10, inner, false), w / 2, y + 11, p.getTextSize(), t.faint, false,
                 Paint.Align.CENTER);
         }
@@ -415,8 +425,9 @@ final class Painter {
             rows(shown, s.known(0), pad, y, inner, nowSlot);
             y += rowCount(shown) * (ROW_H + ROW_GAP);
         }
-        text(fitText("за графіком · " + updated, 10, inner, false), w / 2, y + 11, p.getTextSize(),
-            t.faint, false, Paint.Align.CENTER);
+        String foot = emergency == null ? "за графіком · " + updated : "⚠️ Аварійні відключення з " + emergency;
+        text(fitText(foot, 10, inner, emergency != null), w / 2, y + 11, p.getTextSize(),
+            emergency == null ? t.faint : t.warn, emergency != null, Paint.Align.CENTER);
         cv.restore();
     }
 
