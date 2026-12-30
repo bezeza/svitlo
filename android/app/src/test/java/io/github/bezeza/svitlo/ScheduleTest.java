@@ -408,6 +408,18 @@ public class ScheduleTest {
     }
 
     @Test
+    public void countdownTarget() {
+        Schedule s = new Schedule();
+        java.util.Arrays.fill(s.slots, Schedule.NONE);
+        java.util.Arrays.fill(s.slots, 0, 48, Schedule.ON);
+        s.slots[20] = Schedule.OFF;
+        assertEquals(20, s.changeAt(0));
+        assertEquals(21, s.changeAt(20));
+        assertEquals(-1, s.changeAt(21)); // завтрашнього графіка нема
+        assertEquals(-1, s.changeAt(50));
+    }
+
+    @Test
     public void halfHourToTimeAcrossDays() {
         java.time.LocalDate day = java.time.LocalDate.of(2026, 12, 30);
         assertEquals(java.time.ZonedDateTime.of(2026, 12, 31, 0, 30, 0, 0, Schedule.KYIV).toInstant().toEpochMilli(),

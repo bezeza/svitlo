@@ -33,7 +33,7 @@ public class RefreshJob extends JobService {
     @Override
     public boolean onStartJob(JobParameters params) {
         // ні віджетів, ні сповіщень: качати графік нікому, і завдання більше не потрібне
-        if (!SvitloWidget.hasWidgets(this) && Notices.lead(this) == 0) {
+        if (!SvitloWidget.hasWidgets(this) && !Notices.active(this)) {
             cancel(this);
             return false;
         }

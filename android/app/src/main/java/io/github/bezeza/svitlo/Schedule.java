@@ -288,6 +288,13 @@ final class Schedule {
         return false;
     }
 
+    /** Півгодина, коли поточний стан зміниться (для відліку в шторці); -1, якщо це невідомо. */
+    int changeAt(int cur) {
+        if (slots[cur] == NONE) return -1;
+        int i = change(cur);
+        return i == slots.length || slots[i] == NONE ? -1 : i;
+    }
+
     private int change(int cur) {
         int i = cur + 1;
         while (i < slots.length && slots[i] == slots[cur]) i++;
