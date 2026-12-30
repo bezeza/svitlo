@@ -425,4 +425,16 @@ public class ScheduleTest {
         assertEquals(java.time.ZonedDateTime.of(2026, 12, 31, 0, 30, 0, 0, Schedule.KYIV).toInstant().toEpochMilli(),
             Schedule.millis(day, 49));
     }
+
+    @Test
+    public void emergencyNotice() throws Exception {
+        org.json.JSONArray list = new org.json.JSONArray("["
+            + "{'unloaddata':'30-12-2026','unloadingtypeid':1,'beginhour':8,'beginminute':30,'endhour':23,'endminute':59},"
+            + "{'unloaddata':'30-12-2026','unloadingtypeid':5,'beginhour':0,'beginminute':0,'endhour':23,'endminute':59}]");
+        java.time.ZonedDateTime day = java.time.ZonedDateTime.of(2026, 12, 30, 7, 0, 0, 0, Schedule.KYIV);
+        assertEquals("08:30", Schedule.emergency(list, day));
+        assertEquals(null, Schedule.emergency(list, day.withHour(23).withMinute(59)));
+        assertEquals(null, Schedule.emergency(list, day.plusDays(1)));
+        assertEquals(null, Schedule.emergency(null, day));
+    }
 }

@@ -15,6 +15,7 @@ var DATA_URLS = [
   "https://rawcdn.githack.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Poltavaoblenergo.json",
   "https://cdn.jsdelivr.net/gh/findme88/poltava-outage-data@main/data/Poltavaoblenergo.json"
 ];
+var EMERGENCY_URL = "https://raw.githubusercontent.com/bezeza/svitlo/main/data/emergency.json";
 var QUEUES = ["1.1","1.2","2.1","2.2","3.1","3.2","4.1","4.2","5.1","5.2","6.1","6.2"];
 var CODES = {
   yes:["on","on"], no:["off","off"], first:["off","on"], second:["on","off"],
@@ -168,7 +169,27 @@ function pickFreshest(list){
   ok.sort(function(a,b){ return (stamp(b)-stamp(a)) || (ndays(b)-ndays(a)); });
   return ok[0];
 }
+/** Рядок про аварійні відключення (1 — ГАВ, 2 — СГАВ), оголошені на сьогодні, або "". */
+function emergencyLine(list, kp){
+  var day = kp.date.split("-").reverse().join("-"), now = kp.h*60 + kp.m, from = null, names = [];
+  (Array.isArray(list) ? list : []).forEach(function(x){
+    var name = x && ({ 1:"ГАВ", 2:"СГАВ" })[x.unloadingtypeid];
+    if(!name || x.unloaddata !== day || now >= x.endhour*60 + x.endminute) return;
+    var begin = x.beginhour*60 + x.beginminute;
+    if(from === null || begin < from) from = begin;
+    if(names.indexOf(name) < 0) names.push(name);
+  });
+  if(from === null) return "";
+  return "⚠️ Аварійні відключення ("+names.sort().join(", ")+") з "+pad(Math.floor(from/60))+":"+pad(from%60)+" — графік може не діяти";
+}
+async function loadEmergency(){
+  try {
+    var r = await fetch(EMERGENCY_URL + "?t=" + Date.now(), { cache:"no-store" });
+    return r.ok ? await r.json() : [];
+  } catch(e){ return []; }
+}
 async function loadSchedule(){
+  var emergency = loadEmergency();
   var list = await Promise.all(DATA_URLS.map(function(u){
     return fetch(u + "?t=" + Date.now(), { cache:"no-store" }).then(function(r){
       if(!r.ok) throw new Error("HTTP "+r.status);
@@ -180,6 +201,7 @@ async function loadSchedule(){
   }));
   var best = pickFreshest(list);
   if(!best) throw new Error("Жодне джерело графіка не відповіло");
+  best.emergency = await emergency;
   return best;
 }
 function html(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
@@ -716,7 +738,7 @@ module.exports = {
   daysForQueue: daysForQueue, parseQueues: parseQueues, oneQueue: oneQueue,
   leadMinutes: leadMinutes, dailyAtMinutes: dailyAtMinutes, shortDate: shortDate,
   inWarnWindow: inWarnWindow, inBackWindow: inBackWindow, eventsFor: eventsFor, eventMs: eventMs,
-  pickFreshest: pickFreshest, loadSchedule: loadSchedule, html: html, siteLine: siteLine, withSite: withSite,
+  pickFreshest: pickFreshest, emergencyLine: emergencyLine, loadSchedule: loadSchedule, html: html, siteLine: siteLine, withSite: withSite,
   queueMark: queueMark, durMin: durMin, durHours: durHours, hoursOf: hoursOf, diffSlots: diffSlots,
   changeText: changeText, reminderText: reminderText, summaryText: summaryText, dayText: dayText,
   scheduleMessage: scheduleMessage, nowText: nowText, allQueuesText: allQueuesText,

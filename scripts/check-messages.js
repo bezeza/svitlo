@@ -62,3 +62,15 @@ console.log(T.reminderText({ kind:"back", st:"on", slot:32, idx:32 }, seq, 0, "6
 console.log("---");
 console.log(T.summaryText("6.2", { off:9, maybe:1.5 }));
 console.log("тексти збігаються");
+var gav = [
+  { unloaddata:"30-12-2026", beginhour:8, beginminute:30, endhour:23, endminute:59, unloadingtypeid:1 },
+  { unloaddata:"30-12-2026", beginhour:10, beginminute:56, endhour:23, endminute:59, unloadingtypeid:2 },
+  { unloaddata:"30-12-2026", beginhour:0, beginminute:0, endhour:23, endminute:59, unloadingtypeid:5 }
+];
+var line = "⚠️ Аварійні відключення (ГАВ, СГАВ) з 08:30 — графік може не діяти";
+assert.strictEqual(T.emergencyLine(gav, { date:"2026-12-30", h:7, m:0 }), line);
+assert.strictEqual(T.emergencyLine(gav, { date:"2026-12-30", h:23, m:59 }), "");
+assert.strictEqual(T.emergencyLine(gav, { date:"2026-12-31", h:12, m:0 }), "");
+assert.strictEqual(T.emergencyLine([gav[2]], { date:"2026-12-30", h:12, m:0 }), "");
+assert.strictEqual(T.emergencyLine(undefined, { date:"2026-12-30", h:12, m:0 }), "");
+console.log("аварійні відключення ok");

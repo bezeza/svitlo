@@ -3,6 +3,7 @@ package io.github.bezeza.svitlo;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -14,6 +15,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.function.LongConsumer;
 
 /** Обрана черга та останні завантажені дані. */
@@ -25,6 +27,8 @@ final class Store {
         "https://raw.githubusercontent.com/findme88/poltava-outage-data/main/data/Poltavaoblenergo.json",
     };
 
+    private static final String EMERGENCY_URL =
+        "https://raw.githubusercontent.com/bezeza/svitlo/main/data/emergency.json";
     private static final String VERSION_URL =
         "https://raw.githubusercontent.com/bezeza/svitlo/main/android/version.json";
     /** Звідки качати нову версію. Адреса зашита в застосунок, а не береться з мережі. */
@@ -156,9 +160,30 @@ final class Store {
     /** Завантажує графік і заодно дивиться, чи нема нової версії. Не з головного потоку. */
     static boolean refresh(Context c) {
         boolean ok = loadData(c);
+        loadEmergency(c);
         // версію після даних: повільна мережа не має затримувати графік
         checkVersion(c);
         return ok;
+    }
+
+    /** Оголошення про аварійні відключення. Не відповіло — лишаємо попереднє: воно з датою. */
+    private static void loadEmergency(Context c) {
+        try {
+            String text = get(EMERGENCY_URL + "?t=" + System.currentTimeMillis());
+            new JSONArray(text);
+            prefs(c).edit().putString("emergency", text).apply();
+        } catch (Exception ignored) {
+            // спробуємо наступного разу
+        }
+    }
+
+    /** «08:30», якщо на сьогодні оголошені аварійні відключення, інакше null. */
+    static String emergency(Context c, ZonedDateTime now) {
+        try {
+            return Schedule.emergency(new JSONArray(prefs(c).getString("emergency", "[]")), now);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static boolean loadData(Context c) {

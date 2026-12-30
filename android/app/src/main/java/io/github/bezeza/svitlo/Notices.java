@@ -113,13 +113,16 @@ public class Notices extends BroadcastReceiver {
         int change = s.changeAt(cur);
         // коли змін не видно, оновимось опівночі: графік стане іншою добою
         long until = Schedule.millis(now.toLocalDate(), change < 0 ? 48 : change);
-        String state = Schedule.plain(s.slots[cur]);
-        String note = "черга " + queue + (stale ? " · дані могли застаріти" : "");
+        String emergency = Store.emergency(c, now);
+        // у згорнутому вигляді видно лише стан і відлік, тож позначка стоїть біля стану
+        String state = Schedule.plain(s.slots[cur]) + (emergency == null ? "" : " · ⚠️ аварійні");
+        String note = (emergency == null ? "" : "⚠️ аварійні з " + emergency + " · ")
+            + "черга " + queue + (stale ? " · дані могли застаріти" : "");
         // та сама смужка, що й у віджеті; позначку «зараз» посуває фонове оновлення раз на 15 хвилин
         float font = c.getResources().getConfiguration().fontScale;
         android.graphics.Bitmap graph = Painter.draw(360, Math.round(96 * Store.textScale(font)),
             c.getResources().getDisplayMetrics().density, font, Store.theme(c), s, now, queue,
-            SvitloWidget.updated(json), stale, null, false);
+            SvitloWidget.updated(json), stale, null, false, null);
         String verb = change < 0 ? null : Schedule.verb(s.slots[cur], s.slots[change]);
         long left = until - System.currentTimeMillis();
         RemoteViews small = timerView(c, state, verb, left, note);
@@ -166,7 +169,9 @@ public class Notices extends BroadcastReceiver {
             new NotificationChannel(CHANNEL, "Перед вимкненням", NotificationManager.IMPORTANCE_HIGH));
         PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class),
             PendingIntent.FLAG_IMMUTABLE);
-        String text = o.details() + " · черга " + queue + (stale ? " · дані могли застаріти" : "");
+        String emergency = Store.emergency(c, ZonedDateTime.now(Schedule.KYIV));
+        String text = o.details() + " · черга " + queue + (stale ? " · дані могли застаріти" : "")
+            + (emergency == null ? "" : " · ⚠️ аварійні з " + emergency);
         manager.notify(1, new Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(o.headline())

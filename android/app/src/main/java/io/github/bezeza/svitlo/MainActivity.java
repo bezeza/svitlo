@@ -80,6 +80,19 @@ public class MainActivity extends Activity {
         gold.setCornerRadius(dp(13));
         download.setBackground(gold);
 
+        // головна дія під картинкою: велика кнопка з золотою рамкою
+        refreshButton = button(row(sheet), "Перевірити графік", v -> refresh());
+        refreshButton.setTextColor(0xFFD9B877);
+        refreshButton.setTextSize(17);
+        refreshButton.setTypeface(refreshButton.getTypeface(), android.graphics.Typeface.BOLD);
+        refreshButton.setMinHeight(dp(56));
+        refreshButton.setMinimumHeight(dp(56));
+        GradientDrawable framed = new GradientDrawable();
+        framed.setColor(0xFF33302A);
+        framed.setCornerRadius(dp(13));
+        framed.setStroke(dp(2), 0xFFD9B877);
+        refreshButton.setBackground(framed);
+
         queueButton = button(row(sheet), "", v -> chooseQueue());
         noticeButton = button(row(sheet), "", v -> chooseLead());
         timerButton = button(row(sheet), "", v -> toggleTimer());
@@ -126,7 +139,6 @@ public class MainActivity extends Activity {
         }
 
         LinearLayout links = row(sheet);
-        refreshButton = link(links, "Перевірити графік", v -> refresh());
         link(links, "Сайт",
             v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://bezeza.github.io/svitlo/"))));
 
@@ -439,13 +451,16 @@ public class MainActivity extends Activity {
         int width = Math.round(getResources().getDisplayMetrics().widthPixels / density) - 48;
         int rows = s == null ? 1 : Math.max(1, s.outages(0).size());
         float fontScale = getResources().getConfiguration().fontScale;
-        int height = Math.round((128 + rows * 27) * Store.textScale(fontScale));
+        String emergency = Store.emergency(this, now);
+        // рядок попередження не має забирати місце у відключень
+        int height = Math.round((128 + rows * 27 + (emergency == null ? 0 : 16)) * Store.textScale(fontScale));
         // про нову версію тут каже золота кнопка, тому на картинці напису немає
         int spiralHeight = width * 9 / 8;
         boolean spiral = showGraphChoice(width, spiralHeight);
         preview.setImageBitmap(
             Painter.draw(width, spiral ? spiralHeight : height, density, fontScale, theme, s, now, queue,
-                SvitloWidget.updated(json), SvitloWidget.stale(json), null, spiral));
-        preview.setContentDescription(SvitloWidget.description(s, queue, SvitloWidget.stale(json), now, null));
+                SvitloWidget.updated(json), SvitloWidget.stale(json), null, spiral, emergency));
+        preview.setContentDescription(SvitloWidget.warned(emergency)
+            + SvitloWidget.description(s, queue, SvitloWidget.stale(json), now, null));
     }
 }

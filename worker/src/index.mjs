@@ -217,6 +217,11 @@ async function scheduleOf(ctx){
   ctx.schedule = await T.loadSchedule();
   return ctx.schedule;
 }
+/** Попередження про аварійні відключення новим рядком, або "". */
+function warnFor(json, kp){
+  var w = T.emergencyLine(json && json.emergency, kp);
+  return w ? "\n" + w : "";
+}
 async function isGroupAdmin(ctx, chat, user){
   if(!chat || chat.type === "private") return true;
   var status = await ctx.tg.getChatMember({ chat: chat.id, user: user.id });
@@ -318,17 +323,19 @@ async function sendDayPhoto(ctx, chatId, settings, kind, date, slots, kp){
   }
   var png = await renderScheduleCardPng(await cardOptsFor(ctx, kind, date, slots, kp, settings));
   var cap = kind === "tom" ? T.captionTomorrow(settings.queue, settings.place) : T.captionToday(settings.queue, settings.place);
+  if(kind !== "tom") cap += warnFor(await scheduleOf(ctx), kp);
   await ctx.tg.sendPhoto({ chat: chatId, png: png, caption: T.withSite(cap) });
 }
 async function replyNow(ctx, chatId, settings){
   var json = await scheduleOf(ctx);
   var kp = T.kyivParts(ctx.now || new Date());
   var days = T.daysForQueue(json, settings.queue);
-  return T.nowText(settings.queue, days[kp.date] || null, days[T.shiftDate(kp.date, 1)] || null, kp, settings.place);
+  return T.nowText(settings.queue, days[kp.date] || null, days[T.shiftDate(kp.date, 1)] || null, kp, settings.place) + warnFor(json, kp);
 }
 async function replyQueues(ctx){
   var json = await scheduleOf(ctx);
-  return T.allQueuesText(json, T.kyivParts(ctx.now || new Date()));
+  var kp = T.kyivParts(ctx.now || new Date());
+  return T.allQueuesText(json, kp) + warnFor(json, kp);
 }
 async function replySummary(ctx, chatId, settings){
   var json = await scheduleOf(ctx);
@@ -1002,6 +1009,7 @@ async function syncPhoto(ctx, chatId, settings, kind, date, slots, kp){
     var dailyAt = T.dailyAtMinutes(env.SEND_DAILY_AT || "07:00");
     if(kind === "today" && nowMin < dailyAt) return 0;
     var cap0 = kind === "tom" ? T.captionTomorrow(settings.queue, settings.place) : T.captionToday(settings.queue, settings.place);
+    if(kind === "today") cap0 += warnFor(await scheduleOf(ctx), kp);
     var id = await ctx.tg.sendPhoto({ chat: chatId, png: await png(), caption: T.withSite(cap0) });
     await env.CHATS.put(snapKey, JSON.stringify({ message_id: id, hash: hash, slots: slots }), { expirationTtl: 4 * 86400 });
     return 1;
@@ -1017,6 +1025,7 @@ async function syncPhoto(ctx, chatId, settings, kind, date, slots, kp){
   }
   var notes = T.diffSlots(snap.slots, slots);
   var text = T.changeText(settings.queue, notes, slots, kp, settings.place, date);
+  if(kind === "today") text += warnFor(await scheduleOf(ctx), kp);
   var soon = T.changeAffectsSoon(snap.slots, slots, date, kp);
   await ctx.tg.sendMessage({ chat: chatId, text: text, silent: !soon });
   var caption = T.withSite(text);
@@ -1126,7 +1135,7 @@ async function postChannel(ctx, json, kp, force){
     var links = [{ text: "Відкрити сайт", url: "https://bezeza.github.io/svitlo" }];
     if(env.BOT_USERNAME) links.unshift({ text: "Моя черга в боті", url: "https://t.me/" + env.BOT_USERNAME });
     await ctx.tg.sendPhoto({
-      chat: channel, png: await channelCard(env, all, date), caption: T.channelCaption(kind, date, changed, env.BOT_USERNAME),
+      chat: channel, png: await channelCard(env, all, date), caption: T.channelCaption(kind, date, changed, env.BOT_USERNAME) + (kind === "today" ? warnFor(json, kp) : ""),
       markup: { inline_keyboard: [links] }, silent: kp.h >= 22 || kp.h < 7
     });
   });
@@ -1140,7 +1149,7 @@ async function postViber(ctx, json, kp, force){
     // Viber забирає картинку за посиланням, тому вона тиждень лежить у KV
     var name = date + "-" + await shortId(jpeg) + ".jpeg";
     await env.CHATS.put("vimg:" + name, jpeg, { expirationTtl: 7 * 86400 });
-    await sendViberPicture(ctx.viber, String(env.WORKER_URL).replace(/\/$/, "") + "/img/" + name, T.viberCaption(kind, date, changed, env.BOT_USERNAME));
+    await sendViberPicture(ctx.viber, String(env.WORKER_URL).replace(/\/$/, "") + "/img/" + name, T.viberCaption(kind, date, changed, env.BOT_USERNAME) + (kind === "today" ? warnFor(json, kp) : ""));
   });
 }
 export async function runCron(ctx0){
@@ -1188,7 +1197,7 @@ export async function runCron(ctx0){
   var now = ctx.now || new Date();
   var kp = T.kyivParts(now);
   var json = ctx.schedule;
-  if(!json){ json = await T.loadSchedule(); bg.b.n += T.DATA_URLS.length; }
+  if(!json){ json = ctx.schedule = await T.loadSchedule(); bg.b.n += T.DATA_URLS.length + 1; }
   meta.source = json && json._source;
   meta.lastUpdated = json && json.lastUpdated;
   var updMs = json && json.lastUpdated ? Date.parse(json.lastUpdated) : NaN;
@@ -1305,7 +1314,7 @@ async function cronChat(ctx, id, json, kp, now, lead, summaryAt, weeklyAt, urgen
       var soon = ev.kind === "out" && (ms - now.getTime()) <= 30 * 60 * 1000;
       var silent = quiet && !(soon && urgentOk);
       var mins = Math.max(1, Math.round((ms - now.getTime()) / 60000));
-      var text = T.reminderText(ev, seq, mins, settings.queue, settings.place);
+      var text = T.reminderText(ev, seq, mins, settings.queue, settings.place) + warnFor(json, kp);
       if(silent) text += "\n🌙 без звуку";
       await ctx.tg.sendMessage({ chat: id, text: text, silent: silent });
       await mark(ctx, sid, kp);
