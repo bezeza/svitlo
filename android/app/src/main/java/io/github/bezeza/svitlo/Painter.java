@@ -36,6 +36,8 @@ final class Painter {
     private String updated = "";
     private boolean stale;
     private String newVersion;
+    /** З котрої години оголошені аварійні відключення, або null. */
+    private String emergency;
 
     /** Вигляд за розміром полотна: 2×1, смужка 4×1, повний 4×2 і 4×3. */
     enum Mode { SMALL, STRIP, FULL }
@@ -53,7 +55,7 @@ final class Painter {
     /** s == null, коли даних немає взагалі. stale — дані давно не оновлювались. */
     static Bitmap draw(int widthDp, int heightDp, float density, float fontScale, Theme theme, Schedule s,
                        ZonedDateTime now, String queue, String updated, boolean stale, String newVersion,
-                       boolean spiral) {
+                       boolean spiral, String emergency) {
         float scale = Math.min(density, 3f);
         // Великий системний шрифт: малюємо на меншому «полотні» й збільшуємо, усе росте разом з текстом
         float k = Store.textScale(fontScale);
@@ -64,9 +66,7 @@ final class Painter {
         if (queue != null && s != null && mode == Mode.SMALL) k *= smallGrowth(widthDp / k, heightDp / k);
         // Великий віджет: усе росте разом з ним, щоб вміст заповнював висоту, а не висів маленьким посередині
         if (queue != null && s != null && mode == Mode.FULL && !spiralOk) {
-            float need = plan(1000, s.outages(0).size(), s.outages(48).size(), s.slots[48] != Schedule.NONE,
-                stale, newVersion != null).used;
-            k *= growth(widthDp / k, heightDp / k, need);
+            k *= growth(widthDp / k, heightDp / k);
         }
         float lw = widthDp / k, lh = heightDp / k;
         Bitmap bmp = Bitmap.createBitmap(Math.round(widthDp * scale), Math.round(heightDp * scale), Bitmap.Config.ARGB_8888);
@@ -76,6 +76,7 @@ final class Painter {
         painter.updated = updated;
         painter.stale = stale;
         painter.newVersion = newVersion;
+        painter.emergency = emergency;
         painter.background();
         if (queue == null) painter.message("Оберіть чергу", "натисніть тут");
         else if (s == null) painter.message("Немає даних", "Черга " + queue + " · натисніть тут");
@@ -116,12 +117,13 @@ final class Painter {
     private void small(Schedule s, ZonedDateTime now, String queue) {
         int state = s.slots[Schedule.slotOf(now)];
         float mid = h / 2;
+        String urgent = emergency == null ? null : "⚠️ Аварійні з " + emergency;
         boolean tall = h >= 90;
         boolean two = h >= SMALL_TWO_LINES;
         float room = w - 26;
         // одного рядка мало: застарілі дані важливіші за стан, тож говоримо про них
-        boolean oldOnly = !two && stale;
-        String word = oldOnly ? "Дані застаріли" : Schedule.plain(state);
+        boolean oldOnly = !two && (stale || urgent != null);
+        String word = !oldOnly ? Schedule.plain(state) : urgent != null ? "Аварійні з " + emergency : "Дані застаріли";
         fit(word, 18, room, true);
         if (p.measureText(word) > room && !oldOnly) word = Schedule.brief(state);
         word = fitText(word, 18, room, true);
@@ -133,8 +135,8 @@ final class Painter {
         text(word, x + 16, y, size, oldOnly ? t.warn : t.text, true, Paint.Align.LEFT);
         if (!two) return;
         boolean third = tall && h >= 100;
-        if (stale && !third) {
-            String old = fitText("⚠️ Дані застаріли", 13, w - 12, true);
+        if ((stale || urgent != null) && !third) {
+            String old = fitText(urgent != null ? urgent : "⚠️ Дані застаріли", 13, w - 12, true);
             text(old, w / 2, y + 22, p.getTextSize(), t.warn, true, Paint.Align.CENTER);
             return;
         }
@@ -145,7 +147,9 @@ final class Painter {
         if (third) {
             String last = stale ? "⚠️ Дані застаріли" : "Черга " + queue + " · за графіком";
             if (!stale && w < 150) last = "Черга " + queue;
-            text(last, w / 2, y + 40, 11, stale ? t.warn : t.faint, stale, Paint.Align.CENTER);
+            if (urgent != null) last = urgent;
+            text(fitText(last, 11, w - 12, true), w / 2, y + 40, p.getTextSize(),
+                stale || urgent != null ? t.warn : t.faint, stale || urgent != null, Paint.Align.CENTER);
         }
     }
 
@@ -173,11 +177,13 @@ final class Painter {
         float used = p.measureText(word);
         text(word, pad + 18, top + 15, p.getTextSize(), t.text, true, Paint.Align.LEFT);
         float room = w - pad * 2 - used - 28;
-        String till = stale ? "⚠️ Дані застаріли" : "черга " + queue + " · " + s.shortNext(now);
+        boolean warn = stale || emergency != null;
+        String till = emergency != null ? "⚠️ Аварійні з " + emergency
+            : stale ? "⚠️ Дані застаріли" : "черга " + queue + " · " + s.shortNext(now);
         fit(till, 14, room, true);
-        if (p.measureText(till) > room && !stale) till = s.shortNext(now);
+        if (p.measureText(till) > room && !warn) till = s.shortNext(now);
         till = fitText(till, 14, room, true);
-        text(till, w - pad, top + 15, p.getTextSize(), stale ? t.warn : t.accent, true, Paint.Align.RIGHT);
+        text(till, w - pad, top + 15, p.getTextSize(), warn ? t.warn : t.accent, true, Paint.Align.RIGHT);
         if (!bar) return;
         float y = top + STRIP_HEAD + STRIP_GAP;
         bar(s, 0, now, pad, y, w - pad * 2, STRIP_BAR_H, labels);
@@ -192,15 +198,6 @@ final class Painter {
         LABELS_H = 12, ROW_H = 20, ROW_GAP = 2, DAY_H = 18, DAY_BAR = 4 + BAR_H, LEGEND_H = 16, FOOT_H = 14, PILL_H = 24;
     private static final int MAX_ROWS = 6;
     private static final float GAP_MAX = 72;
-    /** Наскільки найбільше стає вищою смужка сьогодні, коли графіка на завтра ще немає. */
-    static final float STRETCH_MAX = 40;
-
-    /** Скільки dp висоти віддати смужці сьогодні: половину вільного місця, коли завтра ще немає, інакше 0. */
-    static float stretch(float height, float used, boolean tomorrowKnown) {
-        if (tomorrowKnown) return 0;
-        return Math.min(STRETCH_MAX, Math.max(0, height - used) / 2);
-    }
-
     /** Найвужче логічне полотно, на якому повний вигляд ще читається, і найбільше збільшення великого віджета. */
     static final float GROW_MIN_WIDTH = 220, GROW_MAX = 2f;
 
@@ -218,25 +215,26 @@ final class Painter {
         return Math.max(1f, Math.min(Math.min(lw / SMALL_BASE_W, lh / SMALL_BASE_H), SMALL_GROW_MAX));
     }
 
-    /** У скільки разів збільшити повний вигляд на полотні lw×lh (dp): 1, коли воно не більше за звичайне. */
-    static float growth(float lw, float lh) {
-        return growth(lw, lh, plan(1000, MAX_ROWS, MAX_ROWS, true, false, false).used);
-    }
+    /** Скільки відключень на добу закладено в масштаб великого віджета. */
+    private static final int TYPICAL_ROWS = 3;
 
-    /** Те саме для вмісту, що справді є (need dp заввишки): менший вміст росте більше й заповнює висоту. */
-    static float growth(float lw, float lh, float need) {
+    /**
+     * У скільки разів збільшити великий віджет. Залежить лише від його розміру: коли з’являється чи зникає
+     * графік на завтра або міняється кількість відключень, шрифти й смужки лишаються тими самими.
+     */
+    static float growth(float lw, float lh) {
+        float need = plan(1000, TYPICAL_ROWS, TYPICAL_ROWS, false, false).used;
         float g = Math.min(Math.min(lw / GROW_MIN_WIDTH, lh / need), GROW_MAX);
         return Math.max(1f, g);
     }
 
-    /** Що з повного вигляду вміщується у висоту: чиста арифметика, її перевіряють тести. */
     static final class Plan {
         int todayRows, tomorrowRows;
         boolean labels, tomorrow, legend, footer, pill;
         float used;
     }
 
-    static Plan plan(float height, int todayCount, int tomorrowCount, boolean tomorrowKnown,
+    static Plan plan(float height, int todayCount, int tomorrowCount,
                      boolean stale, boolean hasUpdate) {
         Plan pl = new Plan();
         float base = 2 * PAD_V + HEAD_H + CHANGE_H + BAR_GAP + BAR_H + AFTER_BAR;
@@ -265,7 +263,7 @@ final class Painter {
             pl.labels = true;
             left -= LABELS_H;
         }
-        float day = tomorrowKnown ? DAY_H + DAY_BAR : DAY_H;
+        float day = DAY_H + DAY_BAR;
         if (pl.todayRows >= Math.min(2, wantToday) && left >= day) {
             pl.tomorrow = true;
             left -= day;
@@ -278,7 +276,7 @@ final class Painter {
             pl.footer = true;
             left -= FOOT_H;
         }
-        int wantTomorrow = pl.tomorrow && tomorrowKnown ? Math.min(MAX_ROWS, Math.max(1, tomorrowCount)) : 0;
+        int wantTomorrow = pl.tomorrow ? Math.min(MAX_ROWS, Math.max(1, tomorrowCount)) : 0;
         // лишок роздаємо рядкам: спершу перший рядок завтра, далі по черзі сьогодні й завтра
         while (left >= row && (pl.todayRows < wantToday || pl.tomorrowRows < wantTomorrow)) {
             if (pl.tomorrowRows == 0 && wantTomorrow > 0) pl.tomorrowRows++;
@@ -308,17 +306,16 @@ final class Painter {
         float pad = 16, inner = w - pad * 2;
         List<Schedule.Outage> today = s.outages(0), tomorrow = s.outages(48);
         boolean known = s.slots[48] != Schedule.NONE;
-        Plan plan = plan(h, today.size(), tomorrow.size(), known, stale, newVersion != null);
+        Plan plan = plan(h, today.size(), Math.max(TYPICAL_ROWS, tomorrow.size()), stale || emergency != null, newVersion != null);
         int nowSlot = Schedule.slotOf(now);
         Schedule.Shown first = shownFor(today, plan.todayRows, nowSlot);
         Schedule.Shown second = shownFor(tomorrow, plan.tomorrowRows, -1);
 
         // вільне місце розподіляємо між блоками (не більше GAP_MAX на проміжок), решту лишаємо по краях
-        // коли графіка на завтра ще немає, смужка сьогодні стає вищою замість порожнього місця
-        float stretch = stretch(h, plan.used, known);
+        // графіка на завтра ще немає: місце під нього лишаємо, щоб нічого не зсувалося й не міняло розмір
         int gaps = 2 + (plan.todayRows > 0 ? 1 : 0) + (plan.tomorrow ? 1 : 0);
-        float gap = Math.min(GAP_MAX, Math.max(0, h - plan.used - stretch) / gaps);
-        float spare = Math.max(0, h - plan.used - stretch - gap * gaps);
+        float gap = Math.min(GAP_MAX, Math.max(0, h - plan.used) / gaps);
+        float spare = Math.max(0, h - plan.used - gap * gaps);
         cv.save();
         cv.translate(0, spare / 2 + PAD_V);
         int state = s.slots[nowSlot];
@@ -338,8 +335,8 @@ final class Painter {
         text(fitText(s.next(now), 13, inner, false), pad, HEAD_H + 11, p.getTextSize(), t.soft, false, Paint.Align.LEFT);
 
         float y = HEAD_H + CHANGE_H + BAR_GAP + gap;
-        bar(s, 0, now, pad, y, inner, BAR_H + stretch, plan.labels);
-        y += BAR_H + stretch + (plan.labels ? LABELS_H : 0) + AFTER_BAR + gap;
+        bar(s, 0, now, pad, y, inner, BAR_H, plan.labels);
+        y += BAR_H + (plan.labels ? LABELS_H : 0) + AFTER_BAR + gap;
         if (plan.todayRows > 0) {
             rows(first, s.known(0), pad, y, inner, nowSlot);
             y += rowCount(first) * (ROW_H + ROW_GAP) + gap;
@@ -347,13 +344,11 @@ final class Painter {
         if (plan.tomorrow) {
             text(known ? "Завтра" : "Завтра: графіка ще немає", pad, y + 13, 13, t.accent, true, Paint.Align.LEFT);
             y += DAY_H;
-            if (known) {
-                bar(s, 48, null, pad, y, inner, BAR_H, false);
-                y += DAY_BAR;
-                if (plan.tomorrowRows > 0) {
-                    rows(second, s.known(48), pad, y, inner, -1);
-                    y += rowCount(second) * (ROW_H + ROW_GAP);
-                }
+            bar(s, 48, null, pad, y, inner, BAR_H, false); // без графіка смужка сіра
+            y += DAY_BAR;
+            if (plan.tomorrowRows > 0) {
+                if (known) rows(second, s.known(48), pad, y, inner, -1);
+                y += plan.tomorrowRows * (ROW_H + ROW_GAP);
             }
             y += gap;
         }
@@ -361,15 +356,17 @@ final class Painter {
             legend(y + 1, pad, inner);
             y += LEGEND_H;
         }
-        if (stale) {
-            // «Дані застаріли» стоїть над плашкою оновлення, а не замість неї
+        if (stale || emergency != null) {
+            // попередження стоїть над плашкою оновлення, а не замість неї
             String since = updated.replace("⚠️ ", "").replace("дані від ", "від ");
-            String old = "⚠️ Дані застаріли" + (since.isEmpty() ? "" : " · " + since);
+            String old = emergency != null
+                ? "⚠️ Аварійні відключення з " + emergency + (stale ? " · дані застаріли" : "")
+                : "⚠️ Дані застаріли" + (since.isEmpty() ? "" : " · " + since);
             text(fitText(old, 11, inner, true), w / 2, y + 11, p.getTextSize(), t.warn, true, Paint.Align.CENTER);
             y += FOOT_H;
         }
         if (plan.pill) updatePill(y + 2, pad, inner);
-        else if (plan.footer && !stale) {
+        else if (plan.footer && !stale && emergency == null) {
             text(fitText("за графіком · " + updated, 10, inner, false), w / 2, y + 11, p.getTextSize(), t.faint, false,
                 Paint.Align.CENTER);
         }
@@ -428,8 +425,9 @@ final class Painter {
             rows(shown, s.known(0), pad, y, inner, nowSlot);
             y += rowCount(shown) * (ROW_H + ROW_GAP);
         }
-        text(fitText("за графіком · " + updated, 10, inner, false), w / 2, y + 11, p.getTextSize(),
-            t.faint, false, Paint.Align.CENTER);
+        String foot = emergency == null ? "за графіком · " + updated : "⚠️ Аварійні відключення з " + emergency;
+        text(fitText(foot, 10, inner, emergency != null), w / 2, y + 11, p.getTextSize(),
+            emergency == null ? t.faint : t.warn, emergency != null, Paint.Align.CENTER);
         cv.restore();
     }
 

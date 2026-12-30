@@ -372,6 +372,7 @@ body.wall .hero-now{margin-left:0}
   <button type="button" id="banner-x" aria-label="Закрити">×</button>
 </div>
 <div class="stale" id="stale" hidden></div>
+<div class="stale" id="gav" role="status" hidden></div>
 <p class="err" id="err" hidden></p>
 
 <section class="card" id="nextcard" aria-labelledby="nexth">
@@ -467,6 +468,7 @@ body.wall .hero-now{margin-left:0}
 
 <script>
 "use strict";
+var EMERGENCY_URL = "https://raw.githubusercontent.com/bezeza/svitlo/main/data/emergency.json";
 var DATA_URLS = [
   "https://raw.githubusercontent.com/bezeza/svitlo/main/data/poe.json",
   "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/Poltavaoblenergo.json",
@@ -977,6 +979,20 @@ function renderMeta(s){
     st.textContent="Дані не оновлювались "+Math.floor(age/3600000)+" год — можуть бути застарілими";
     st.hidden=false;
   } else st.hidden=true;
+  renderEmergency(s);
+}
+/* ГАВ (1) і СГАВ (2), оголошені на сьогодні: графік тоді може не діяти */
+function renderEmergency(s){
+  var el=$("gav"), day=s.kp.date.split("-").reverse().join("-"), now=s.kp.h*60+s.kp.m, from=null, names=[];
+  (Array.isArray(state.emergency)?state.emergency:[]).forEach(function(x){
+    var name=x&&({1:"ГАВ",2:"СГАВ"})[x.unloadingtypeid];
+    if(!name||x.unloaddata!==day||now>=x.endhour*60+x.endminute) return;
+    var begin=x.beginhour*60+x.beginminute;
+    if(from===null||begin<from) from=begin;
+    if(names.indexOf(name)<0) names.push(name);
+  });
+  el.hidden=from===null;
+  if(from!==null) el.textContent="⚠️ Аварійні відключення ("+names.sort().join(", ")+") з "+pad(Math.floor(from/60))+":"+pad(from%60)+" — графік може не діяти";
 }
 function render(){
   var s=snapshot();
@@ -1004,6 +1020,7 @@ function load(){
       if(!r.ok) throw new Error("HTTP "+r.status); return r.json();
     });
   }
+  one(EMERGENCY_URL).then(function(j){ state.emergency=j; if(state.data) render(); }).catch(function(){});
   Promise.all(DATA_URLS.map(function(u){ return one(u).catch(function(){ return null; }); })).then(function(list){
     var ok=list.filter(function(j){ return j&&j.fact&&j.fact.data; });
     if(!ok.length) throw new Error("no source");

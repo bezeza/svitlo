@@ -256,7 +256,7 @@ public class ScheduleTest {
 
     @Test
     public void fullAt110dpKeepsTimelineAndTwoRows() {
-        Painter.Plan pl = Painter.plan(110, 4, 1, true, false, false);
+        Painter.Plan pl = Painter.plan(110, 4, 1, false, false);
         assertEquals(2, pl.todayRows);
         assertTrue(pl.used <= 110);
     }
@@ -264,33 +264,33 @@ public class ScheduleTest {
     @Test
     public void fullFoldsRowsInsteadOfShrinking() {
         // стара дата і оновлення разом: місця менше, зникають рядки, а не все стискається
-        Painter.Plan tight = Painter.plan(110, 5, 2, true, true, true);
+        Painter.Plan tight = Painter.plan(110, 5, 2, true, true);
         assertTrue(tight.used <= 110);
-        Painter.Plan roomy = Painter.plan(200, 5, 2, true, false, false);
+        Painter.Plan roomy = Painter.plan(200, 5, 2, false, false);
         assertTrue(roomy.tomorrow);
         assertTrue(roomy.todayRows >= 2);
         assertTrue(roomy.used <= 200);
-        for (int h = 104; h <= 300; h += 4) assertTrue("h=" + h, Painter.plan(h, 6, 6, true, true, true).used <= h);
+        for (int h = 104; h <= 300; h += 4) assertTrue("h=" + h, Painter.plan(h, 6, 6, true, true).used <= h);
     }
 
     @Test
     public void fullAt180dpShowsTomorrowAndLegend() {
-        Painter.Plan pl = Painter.plan(180, 3, 2, true, false, false);
+        Painter.Plan pl = Painter.plan(180, 3, 2, false, false);
         assertTrue(pl.tomorrow);
         assertTrue(pl.legend);
         assertTrue(pl.used <= 180);
         // 4×2 легенду не отримує
-        assertFalse(Painter.plan(110, 3, 2, true, false, false).legend);
+        assertFalse(Painter.plan(110, 3, 2, false, false).legend);
     }
 
     @Test
     public void staleWarningComesWithUpdatePillAndNeverInsteadOfIt() {
-        Painter.Plan pl = Painter.plan(180, 3, 2, true, true, true);
+        Painter.Plan pl = Painter.plan(180, 3, 2, true, true);
         assertTrue(pl.footer);
         assertTrue(pl.pill);
         assertTrue(pl.used <= 180);
         // на тісному місці ідуть обидва, а рядки відключень згортаються
-        Painter.Plan tight = Painter.plan(110, 3, 2, true, true, true);
+        Painter.Plan tight = Painter.plan(110, 3, 2, true, true);
         assertTrue(tight.footer);
         assertTrue(tight.pill);
         assertTrue(tight.used <= 110);
@@ -372,29 +372,11 @@ public class ScheduleTest {
     }
 
     @Test
-    public void smallerContentGrowsMoreToFillTheHeight() {
-        float full = Painter.growth(360, 600);
-        float little = Painter.growth(360, 600, 200);
-        assertTrue("менше вмісту, більше збільшення: " + little + " проти " + full, little > full);
-        assertTrue(little <= Painter.GROW_MAX);
-        assertTrue(360 / little >= Painter.GROW_MIN_WIDTH - 0.01f);
-        assertEquals(1f, Painter.growth(320, 140, 200), 0f);
-    }
-
-    @Test
     public void spiralNeedsATallWidget() {
         assertTrue(Painter.spiralFits(360, 640, 1f));
         assertFalse(Painter.spiralFits(360, 250, 1f));
         assertFalse(Painter.spiralFits(160, 640, 1f)); // вузький віджет 2×1 лишається смужкою
         assertFalse("великий шрифт робить віджет «нижчим»", Painter.spiralFits(360, 400, 1.5f));
-    }
-
-    @Test
-    public void todayBarStretchesOnlyWithoutTomorrow() {
-        assertEquals(0f, Painter.stretch(300, 150, true), 0f);
-        assertEquals(20f, Painter.stretch(190, 150, false), 0f);
-        assertEquals(Painter.STRETCH_MAX, Painter.stretch(900, 150, false), 0f);
-        assertEquals(0f, Painter.stretch(100, 150, false), 0f);
     }
 
     @Test
@@ -404,5 +386,55 @@ public class ScheduleTest {
         assertEquals(1.45f, Painter.smallGrowth(160, 640), 0.01f); // вузька й висока росте за шириною
         assertEquals(Painter.SMALL_GROW_MAX, Painter.smallGrowth(900, 900), 0f);
         assertTrue(160 / Painter.smallGrowth(160, 640) >= Painter.SMALL_BASE_W - 0.01f);
+    }
+
+    @Test
+    public void upcomingOutageForNotices() {
+        Schedule s = new Schedule();
+        java.util.Arrays.fill(s.slots, Schedule.ON);
+        s.slots[19] = Schedule.MAYBE;                       // 09:30
+        for (int i = 20; i < 24; i++) s.slots[i] = Schedule.OFF;
+        for (int i = 46; i < 50; i++) s.slots[i] = Schedule.OFF; // через північ
+
+        Schedule.Outage first = s.upcoming(0);
+        assertEquals("О 09:30 можуть вимкнути світло", first.headline());
+        assertEquals("Без світла 10:00–12:00", first.details());
+        // те, що вже почалося, не «наступне»
+        Schedule.Outage night = s.upcoming(19);
+        assertEquals(46, night.from);
+        assertEquals("О 23:00 вимкнуть світло", night.headline());
+        assertEquals("Без світла 23:00–01:00", night.details());
+        assertEquals(null, s.upcoming(46));
+    }
+
+    @Test
+    public void countdownTarget() {
+        Schedule s = new Schedule();
+        java.util.Arrays.fill(s.slots, Schedule.NONE);
+        java.util.Arrays.fill(s.slots, 0, 48, Schedule.ON);
+        s.slots[20] = Schedule.OFF;
+        assertEquals(20, s.changeAt(0));
+        assertEquals(21, s.changeAt(20));
+        assertEquals(-1, s.changeAt(21)); // завтрашнього графіка нема
+        assertEquals(-1, s.changeAt(50));
+    }
+
+    @Test
+    public void halfHourToTimeAcrossDays() {
+        java.time.LocalDate day = java.time.LocalDate.of(2026, 12, 30);
+        assertEquals(java.time.ZonedDateTime.of(2026, 12, 31, 0, 30, 0, 0, Schedule.KYIV).toInstant().toEpochMilli(),
+            Schedule.millis(day, 49));
+    }
+
+    @Test
+    public void emergencyNotice() throws Exception {
+        org.json.JSONArray list = new org.json.JSONArray("["
+            + "{'unloaddata':'30-12-2026','unloadingtypeid':1,'beginhour':8,'beginminute':30,'endhour':23,'endminute':59},"
+            + "{'unloaddata':'30-12-2026','unloadingtypeid':5,'beginhour':0,'beginminute':0,'endhour':23,'endminute':59}]");
+        java.time.ZonedDateTime day = java.time.ZonedDateTime.of(2026, 12, 30, 7, 0, 0, 0, Schedule.KYIV);
+        assertEquals("08:30", Schedule.emergency(list, day));
+        assertEquals(null, Schedule.emergency(list, day.withHour(23).withMinute(59)));
+        assertEquals(null, Schedule.emergency(list, day.plusDays(1)));
+        assertEquals(null, Schedule.emergency(null, day));
     }
 }
