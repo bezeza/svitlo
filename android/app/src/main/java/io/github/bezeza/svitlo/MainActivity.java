@@ -29,6 +29,7 @@ public class MainActivity extends Activity {
     private TextView problem;
     private Button queueButton;
     private Button noticeButton;
+    private Button timerButton;
     private Button download;
     private boolean updating;
     private Button refreshButton;
@@ -81,6 +82,7 @@ public class MainActivity extends Activity {
 
         queueButton = button(row(sheet), "", v -> chooseQueue());
         noticeButton = button(row(sheet), "", v -> chooseLead());
+        timerButton = button(row(sheet), "", v -> toggleTimer());
 
         themeName = new TextView(this);
         themeName.setTextColor(0xFFB8BDC7);
@@ -146,7 +148,7 @@ public class MainActivity extends Activity {
         setContentView(screen);
 
         // фонове оновлення потрібне віджетам і сповіщенням; без них вистачить оновлення при відкритті
-        if (SvitloWidget.hasWidgets(this) || Notices.lead(this) > 0) RefreshJob.schedule(this);
+        if (SvitloWidget.hasWidgets(this) || Notices.active(this)) RefreshJob.schedule(this);
         refresh();
         if (saved == null && Store.queue(this) == null) chooseQueue();
     }
@@ -216,20 +218,30 @@ public class MainActivity extends Activity {
             .setTitle("Сповіщати перед вимкненням")
             .setItems(LEAD_NAMES, (d, i) -> {
                 Store.prefs(this).edit().putInt("lead", LEADS[i]).apply();
-                if (LEADS[i] > 0) {
-                    RefreshJob.schedule(this);
-                    // Android 13+ питає дозвіл сам; раніші версії — лише через налаштування
-                    if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(
-                            android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                        requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
-                    } else if (!notificationsAllowed()) {
-                        askInSettings();
-                    }
-                }
+                if (LEADS[i] > 0) allowNotifications();
                 show();
                 SvitloWidget.draw(this);
             })
             .show();
+    }
+
+    private void toggleTimer() {
+        boolean on = !Notices.timer(this);
+        Store.prefs(this).edit().putBoolean("timer", on).apply();
+        if (on) allowNotifications();
+        show();
+        SvitloWidget.draw(this);
+    }
+
+    private void allowNotifications() {
+        RefreshJob.schedule(this);
+        // Android 13+ питає дозвіл сам; раніші версії — лише через налаштування
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(
+                android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
+        } else if (!notificationsAllowed()) {
+            askInSettings();
+        }
     }
 
     private boolean notificationsAllowed() {
@@ -399,6 +411,9 @@ public class MainActivity extends Activity {
         noticeButton.setText(lead == 0 ? "🔕 Сповіщення: вимкнені"
             : !notificationsAllowed() ? "⚠️ Сповіщення заборонені в телефоні"
             : "🔔 Сповіщення: за " + (lead == 60 ? "1 годину" : lead + " хв"));
+        timerButton.setText(!Notices.timer(this) ? "⏱ Таймер у шторці: вимкнений"
+            : !notificationsAllowed() ? "⚠️ Таймер: сповіщення заборонені"
+            : "⏱ Таймер у шторці: увімкнений");
         for (int i = 0; i < swatches.length; i++) {
             Theme t = Theme.ALL[i];
             GradientDrawable dot = new GradientDrawable(GradientDrawable.Orientation.TL_BR,

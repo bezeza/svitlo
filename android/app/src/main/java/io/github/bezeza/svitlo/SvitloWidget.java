@@ -53,7 +53,7 @@ public class SvitloWidget extends AppWidgetProvider {
     @Override
     public void onDisabled(Context c) {
         if (allIds(c).length > 0) return; // ще лишилися віджети іншого розміру
-        if (Notices.lead(c) == 0) RefreshJob.cancel(c);
+        if (!Notices.active(c)) RefreshJob.cancel(c);
         c.getSystemService(AlarmManager.class).cancel(tick(c));
     }
 
