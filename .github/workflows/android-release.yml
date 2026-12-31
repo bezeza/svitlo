@@ -74,7 +74,7 @@ jobs:
         env:
           SVITLO_KEYSTORE: ${{ runner.temp }}/svitlo.jks
           SVITLO_PASSWORD: ${{ secrets.SVITLO_PASSWORD }}
-        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+        run: ./gradlew --no-daemon testGithubDebugUnitTest assembleGithubRelease
 
       - name: Прибрати ключ
         if: always()
@@ -82,7 +82,7 @@ jobs:
 
       - name: Перевірити підпис
         run: |
-          apk=app/build/outputs/apk/release/app-release.apk
+          apk=app/build/outputs/apk/github/release/app-github-release.apk
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           cert=$("$tools/apksigner" verify --print-certs "$apk" | sed -nE 's/.*SHA-256 digest: ([0-9a-f]+).*/\1/p' | head -1)
           echo "Сертифікат: $cert"

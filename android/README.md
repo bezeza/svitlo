@@ -5,11 +5,11 @@
 Зібрати (потрібні JDK 17 і Android SDK, шлях до нього в `local.properties`):
 
 ```sh
-./gradlew testDebugUnitTest
-./gradlew assembleDebug
+./gradlew testGithubDebugUnitTest
+./gradlew assembleGithubDebug
 ```
 
-Готовий файл: `app/build/outputs/apk/debug/app-debug.apk`.
+Готовий файл: `app/build/outputs/apk/github/debug/app-github-debug.apk`.
 
 Версія для людей, підписана власним ключем:
 
@@ -29,5 +29,7 @@
 
 Вручну на своєму комп’ютері: `./release.sh`, потім додати APK у Release, а `version.json` змінити лише після цього.
  Віджет додається довгим натиском на головному екрані → «Віджети» → «Світло Полтавщина».
+
+Версія для Google Play (без самооновлення, файл AAB): [PLAY.md](PLAY.md).
 
 Що далі: [PLAN.md](PLAN.md). Аудит: [AUDIT.md](AUDIT.md).
