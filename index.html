@@ -6,6 +6,10 @@
 <meta name="theme-color" id="themeColor" content="#f4f6f8">
 <script>
 (function(){
+  // відкрито із застосунку з Google Play: донат і APK ховаємо, цього вимагають правила Play
+  var play = /[?&]app=play(&|$)/.test(location.search);
+  try{ if(play) sessionStorage.setItem("svitlo-play","1"); else play = sessionStorage.getItem("svitlo-play")==="1"; }catch(e){}
+  if(play) document.documentElement.classList.add("play");
   var pref = "auto";
   try{ pref = localStorage.getItem("svitlo-theme") || "auto"; }catch(e){}
   var dark = pref === "dark" || (pref === "auto" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
@@ -270,6 +274,7 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 .donate{text-align:center;border-color:color-mix(in srgb,var(--maybe) 55%,var(--line));background:color-mix(in srgb,var(--maybe) 8%,var(--card))}
 .donate p{font-size:14px}
 .donate b{display:block}
+.play .donate,.play .coffee,.play #apk{display:none!important}
 .donate .small{color:var(--mut);font-size:12px;margin-top:8px}
 .author{color:var(--mut);font-size:12px;text-align:center;margin:12px 0 4px;line-height:1.4}
 .author b{display:block;color:var(--tx);font-size:16px;font-weight:760;letter-spacing:.04em}

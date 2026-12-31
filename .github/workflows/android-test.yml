@@ -22,4 +22,15 @@ jobs:
           java-version: "17"
       - name: Ліцензії Android SDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-      - run: ./gradlew --no-daemon testDebugUnitTest lintDebug
+      - run: ./gradlew --no-daemon testGithubDebugUnitTest testPlayDebugUnitTest lintGithubDebug lintPlayDebug assembleGithubDebug assemblePlayDebug bundlePlayRelease
+      - name: Дозволи обох версій
+        run: |
+          aapt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2
+          "$aapt" dump permissions app/build/outputs/apk/github/debug/app-github-debug.apk | tee /tmp/github.txt
+          "$aapt" dump permissions app/build/outputs/apk/play/debug/app-play-debug.apk | tee /tmp/play.txt
+          grep -q REQUEST_INSTALL_PACKAGES /tmp/github.txt
+          grep -q USE_EXACT_ALARM /tmp/github.txt
+          grep -q SCHEDULE_EXACT_ALARM /tmp/play.txt
+          if grep -E 'REQUEST_INSTALL_PACKAGES|USE_EXACT_ALARM' /tmp/play.txt; then
+            echo "::error::У версії для Google Play є заборонений дозвіл"; exit 1
+          fi

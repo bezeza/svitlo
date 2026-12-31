@@ -33,8 +33,8 @@ else
 fi
 
 echo "Збираю, це хвилина-дві…"
-nice -n 19 ./gradlew --no-daemon --quiet --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g assembleRelease
+nice -n 19 ./gradlew --no-daemon --quiet --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g assembleGithubRelease
 version=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
-cp app/build/outputs/apk/release/app-release.apk "$out/svitlo-$version.apk"
+cp app/build/outputs/apk/github/release/app-github-release.apk "$out/svitlo-$version.apk"
 echo "Готово: $out/svitlo-$version.apk"
 echo "Зроби копію ключа $SVITLO_KEYSTORE на флешку і не забудь пароль."

@@ -31,8 +31,6 @@ final class Store {
         "https://raw.githubusercontent.com/bezeza/svitlo/main/data/emergency.json";
     private static final String VERSION_URL =
         "https://raw.githubusercontent.com/bezeza/svitlo/main/android/version.json";
-    /** Звідки качати нову версію. Адреса зашита в застосунок, а не береться з мережі. */
-    static final String DOWNLOAD = "https://github.com/bezeza/svitlo/releases/latest";
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("svitlo", Context.MODE_PRIVATE);
@@ -131,6 +129,7 @@ final class Store {
 
     /** Назва новішої версії або null, якщо новішої нема. */
     static String newVersion(Context c) {
+        if (!BuildConfig.SELF_UPDATE) return null;
         return newer(prefs(c).getString("latest", ""), BuildConfig.VERSION_CODE);
     }
 
@@ -146,6 +145,7 @@ final class Store {
 
     /** Раз на 6 годин дивиться, чи не вийшла нова версія. */
     private static void checkVersion(Context c) {
+        if (!BuildConfig.SELF_UPDATE) return;
         long now = System.currentTimeMillis();
         if (now - prefs(c).getLong("versionChecked", 0) < 6 * 3600_000L) return;
         try {

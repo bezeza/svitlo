@@ -1,6 +1,7 @@
 package io.github.bezeza.svitlo;
 
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.appwidget.AppWidgetManager;
@@ -30,8 +31,8 @@ public class MainActivity extends Activity {
     private Button queueButton;
     private Button noticeButton;
     private Button timerButton;
-    private Button download;
-    private boolean updating;
+    private SelfUpdate selfUpdate;
+    private Button exactButton;
     private Button refreshButton;
     private TextView note;
     private final View[] swatches = new View[Theme.ALL.length];
@@ -71,7 +72,7 @@ public class MainActivity extends Activity {
             if (Store.queue(this) == null) chooseQueue();
         });
 
-        download = button(row(sheet), "", v -> update());
+        Button download = button(row(sheet), "", null);
         // яскрава золота кнопка: на неї мають натиснути
         download.setTextColor(0xFF15161B);
         download.setTypeface(download.getTypeface(), android.graphics.Typeface.BOLD);
@@ -79,6 +80,7 @@ public class MainActivity extends Activity {
         gold.setColor(0xFFD9B877);
         gold.setCornerRadius(dp(13));
         download.setBackground(gold);
+        selfUpdate = new SelfUpdate(this, download);
 
         // головна дія під картинкою: велика кнопка з золотою рамкою
         refreshButton = button(row(sheet), "Перевірити графік", v -> refresh());
@@ -96,6 +98,8 @@ public class MainActivity extends Activity {
         queueButton = button(row(sheet), "", v -> chooseQueue());
         noticeButton = button(row(sheet), "", v -> chooseLead());
         timerButton = button(row(sheet), "", v -> toggleTimer());
+        // лише там, де точний час треба дозволити вручну (версія з Google Play, Android 12+)
+        exactButton = button(row(sheet), "⏰ Дозвольте точний час, щоб віджет не запізнювався", v -> allowExact());
 
         themeName = new TextView(this);
         themeName.setTextColor(0xFFB8BDC7);
@@ -140,7 +144,9 @@ public class MainActivity extends Activity {
 
         LinearLayout links = row(sheet);
         link(links, "Сайт",
-            v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://bezeza.github.io/svitlo/"))));
+            v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.SITE))));
+        link(links, "Приватність",
+            v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://bezeza.github.io/svitlo/privacy.html"))));
 
         note = new TextView(this);
         note.setTextColor(0xFF7E848E);
@@ -284,6 +290,18 @@ public class MainActivity extends Activity {
         super.onResume();
         show();
         Notices.check(this);
+        SvitloWidget.draw(this); // точний час могли щойно дозволити: будильник віджета ставимо наново
+    }
+
+    private boolean exactAllowed() {
+        return android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S
+            || getSystemService(AlarmManager.class).canScheduleExactAlarms();
+    }
+
+    private void allowExact() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return;
+        startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+            Uri.parse("package:" + getPackageName())));
     }
 
     /** Які бувають віджети: назва для людини і клас із маніфесту. */
@@ -295,59 +313,6 @@ public class MainActivity extends Activity {
             .setTitle("Який віджет додати")
             .setItems(SIZES, (d, i) -> manager.requestPinAppWidget(new ComponentName(this, KINDS[i]), null, null))
             .show();
-    }
-
-    /** Оновлення прямо тут: дозвіл, завантаження, перевірка, системний встановлювач. */
-    private void update() {
-        if (updating) return;
-        if (!getPackageManager().canRequestPackageInstalls()) {
-            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Дозвіл на оновлення")
-                .setMessage("Щоб оновитись прямо тут, дозвольте застосунку встановлювати оновлення. "
-                    + "Потім поверніться й натисніть кнопку ще раз.")
-                .setPositiveButton("Відкрити налаштування", (d, i) -> startActivity(
-                    new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:" + getPackageName()))))
-                .setNegativeButton("Через GitHub", (d, i) -> openGitHub())
-                .show();
-            return;
-        }
-        updating = true;
-        download.setEnabled(false);
-        download.setText("Завантажую…");
-        new Thread(() -> {
-            String error;
-            try {
-                java.io.File apk = Updater.download(this,
-                    percent -> runOnUiThread(() -> download.setText("Завантажую… " + percent + "%")));
-                error = Updater.check(this, apk);
-                if (error == null) {
-                    runOnUiThread(() -> download.setText("Встановлюю…"));
-                    Updater.install(this, apk);
-                }
-            } catch (Exception e) {
-                error = "Не вдалося завантажити";
-            }
-            String message = error;
-            runOnUiThread(() -> {
-                if (message != null) {
-                    updating = false;
-                    download.setEnabled(true);
-                    show();
-                    new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                        .setTitle("Оновлення не вдалося")
-                        .setMessage(message + ". Можна завантажити файл зі сторінки на GitHub.")
-                        .setPositiveButton("Відкрити GitHub", (d, i) -> openGitHub())
-                        .setNegativeButton("Закрити", null)
-                        .show();
-                }
-                // при успіху систему питає людину, а застосунок після заміни перезапуститься сам
-            });
-        }).start();
-    }
-
-    private void openGitHub() {
-        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Store.DOWNLOAD)));
     }
 
     private void refresh() {
@@ -444,9 +409,8 @@ public class MainActivity extends Activity {
         }
         note.setText("Неофіційний застосунок, графік з poe.pl.ua\nВерсія " + BuildConfig.VERSION_NAME
             + " · " + checkedText());
-        String newVersion = Store.newVersion(this);
-        download.setVisibility(newVersion == null ? View.GONE : View.VISIBLE);
-        if (newVersion != null && !updating) download.setText("🎉 Оновитись до версії " + newVersion);
+        selfUpdate.show();
+        ((View) exactButton.getParent()).setVisibility(exactAllowed() ? View.GONE : View.VISIBLE);
         float density = getResources().getDisplayMetrics().density;
         int width = Math.round(getResources().getDisplayMetrics().widthPixels / density) - 48;
         int rows = s == null ? 1 : Math.max(1, s.outages(0).size());
