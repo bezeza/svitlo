@@ -131,6 +131,7 @@ final class Store {
 
     /** Назва новішої версії або null, якщо новішої нема. */
     static String newVersion(Context c) {
+        if (BuildConfig.PLAY) return null; // оновлює сам Play
         return newer(prefs(c).getString("latest", ""), BuildConfig.VERSION_CODE);
     }
 
@@ -146,6 +147,7 @@ final class Store {
 
     /** Раз на 6 годин дивиться, чи не вийшла нова версія. */
     private static void checkVersion(Context c) {
+        if (BuildConfig.PLAY) return;
         long now = System.currentTimeMillis();
         if (now - prefs(c).getLong("versionChecked", 0) < 6 * 3600_000L) return;
         try {

@@ -12,6 +12,7 @@ android {
         targetSdk = 36
         versionCode = 27
         versionName = "2.9"
+        buildConfigField("boolean", "PLAY", "false")
     }
     buildFeatures {
         buildConfig = true
@@ -32,6 +33,15 @@ android {
             keyPassword = password
         }
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
+    }
+
+    // Збірка для Google Play: без самооновлення (Play його забороняє) і без USE_EXACT_ALARM
+    buildTypes.create("play") {
+        initWith(buildTypes.getByName("release"))
+        buildConfigField("boolean", "PLAY", "true")
+    }
+    sourceSets {
+        for (type in listOf("debug", "release")) getByName(type).java.srcDir("src/github/java")
     }
 }
 

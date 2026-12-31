@@ -254,6 +254,21 @@ public class MainActivity extends Activity {
         } else if (!notificationsAllowed()) {
             askInSettings();
         }
+        if (BuildConfig.PLAY) askExactAlarms();
+    }
+
+    /** У версії з Play точний будильник на Android 12+ вмикає сама людина. */
+    private void askExactAlarms() {
+        if (android.os.Build.VERSION.SDK_INT < 31
+                || getSystemService(android.app.AlarmManager.class).canScheduleExactAlarms()) return;
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Щоб сповіщення не запізнювались")
+            .setMessage("Дозвольте «Світлу» будильники та нагадування. Без цього сповіщення можуть приходити з запізненням.")
+            .setPositiveButton("Відкрити налаштування", (d, i) -> startActivity(
+                new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:" + getPackageName()))))
+            .setNegativeButton("Пізніше", null)
+            .show();
     }
 
     private boolean notificationsAllowed() {
