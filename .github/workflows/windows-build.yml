@@ -18,14 +18,33 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory out | Out-Null
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /warnaserror /codepage:65001 /target:winexe /out:out\SvitloWidget.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll windows\SvitloWidget.cs
-          if ($LASTEXITCODE) { exit 1 }
-      - name: Намалювати віджет
+          function Build($extra) {
+            & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /warnaserror /codepage:65001 /target:winexe /out:out\SvitloWidget.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll $extra windows\SvitloWidget.cs
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          # перший прохід малює значок, другий вшиває його в exe
+          Build @()
+          Start-Process out\SvitloWidget.exe -ArgumentList '--icon', 'icon.ico' -Wait
+          Build '/win32icon:icon.ico'
+      - name: Намалювати всі стани
         shell: pwsh
         run: |
-          $p = Start-Process out\SvitloWidget.exe -ArgumentList '--shot', 'out\widget.png' -Wait -PassThru
+          New-Item -ItemType Directory out\shots | Out-Null
+          $p = Start-Process out\SvitloWidget.exe -ArgumentList '--shot', 'out\shots' -Wait -PassThru
           if ($p.ExitCode) { exit 1 }
           Copy-Item windows\README.md out
+      - name: Запустити по-справжньому і зняти екран
+        shell: pwsh
+        run: |
+          $p = Start-Process out\SvitloWidget.exe -PassThru
+          Start-Sleep 20
+          if ($p.HasExited) { Write-Error "віджет закрився"; exit 1 }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
+          $shot.Save("$PWD\out\shots\screen.png")
+          Stop-Process $p
       - uses: actions/upload-artifact@v4
         with:
           name: svitlo-windows

@@ -7,6 +7,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Globalization;
+using System.IO;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -16,7 +17,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Світло Полтавщина")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
 
 // Стани півгодини: 0 — немає даних, 1 — світло є, 2 — немає, 3 — перемикання.
 class Schedule
@@ -45,9 +46,19 @@ class Schedule
         return TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "FLE Standard Time");
     }
 
+    class Web : WebClient
+    {
+        protected override WebRequest GetWebRequest(Uri address)
+        {
+            var request = base.GetWebRequest(address);
+            request.Timeout = 10000;
+            return request;
+        }
+    }
+
     static string Get(string url)
     {
-        using (var web = new WebClient())
+        using (var web = new Web())
         {
             web.Encoding = Encoding.UTF8;
             web.Headers[HttpRequestHeader.CacheControl] = "no-cache";
@@ -69,16 +80,25 @@ class Schedule
         return map != null && map.TryGetValue(name, out value) ? value : null;
     }
 
+    public DateTime LoadedAt;
+
+    static string CacheDir
+    {
+        get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SvitloWidget"); }
+    }
+
     // Найсвіжіше з джерел за lastUpdated, далі за кількістю днів.
     public static Schedule Load()
     {
         var best = new Schedule();
+        string bestText = null, emergencyText = "[]";
         DateTime bestStamp = DateTime.MinValue;
         foreach (var url in Urls)
         {
             try
             {
-                var j = Parse(Get(url));
+                var text = Get(url);
+                var j = Parse(text);
                 var data = Field(Field(j, "fact"), "data") as IDictionary<string, object>;
                 if (data == null) continue;
                 DateTime stamp;
@@ -88,14 +108,80 @@ class Schedule
                 {
                     best.data = data;
                     bestStamp = stamp;
+                    bestText = text;
                 }
             }
             catch (Exception) { }
         }
         if (best.data == null) return null;
-        try { best.emergency = Parse(Get(EmergencyUrl)) as object[] ?? new object[0]; }
+        try
+        {
+            var text = Get(EmergencyUrl);
+            best.emergency = Parse(text) as object[] ?? new object[0];
+            emergencyText = text;
+        }
+        catch (Exception) { }
+        best.LoadedAt = DateTime.Now;
+        try
+        {
+            Directory.CreateDirectory(CacheDir);
+            File.WriteAllText(Path.Combine(CacheDir, "schedule.json"), bestText, Encoding.UTF8);
+            File.WriteAllText(Path.Combine(CacheDir, "emergency.json"), emergencyText, Encoding.UTF8);
+        }
         catch (Exception) { }
         return best;
+    }
+
+    // Останні отримані дані: щоб після ввімкнення ПК без інтернету графік був одразу.
+    public static Schedule Cached()
+    {
+        try
+        {
+            var file = Path.Combine(CacheDir, "schedule.json");
+            var s = new Schedule();
+            s.data = Field(Field(Parse(File.ReadAllText(file)), "fact"), "data") as IDictionary<string, object>;
+            if (s.data == null) return null;
+            s.emergency = Parse(File.ReadAllText(Path.Combine(CacheDir, "emergency.json"))) as object[] ?? new object[0];
+            s.LoadedAt = File.GetLastWriteTime(file);
+            return s;
+        }
+        catch (Exception) { return null; }
+    }
+
+    // Вигаданий день із потрібним станом зараз — для картинок під час збірки.
+    public static Schedule Demo(int state, bool emergency)
+    {
+        var now = KyivNow();
+        var days = new Dictionary<string, object>();
+        string[] names = { "", "yes", "no", "maybe" };
+        for (int d = 0; d < 2; d++)
+        {
+            var group = new Dictionary<string, object>();
+            for (int h = 1; h <= 24; h++)
+            {
+                int far = (d * 24 + h - 1) - now.Hour;
+                int kind = far == 0 ? state : (far >= 4 && (far - 4) % 7 < 3 ? (state == Off ? On : Off) : (state == Off && far < 4 ? Off : On));
+                group[h.ToString()] = names[kind];
+            }
+            var noon = TimeZoneInfo.ConvertTimeToUtc(now.Date.AddDays(d).AddHours(12), TimeZoneInfo.FindSystemTimeZoneById("FLE Standard Time"));
+            var ts = (long)(noon - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+            var queues = new Dictionary<string, object>();
+            queues["GPV6.2"] = group;
+            days[ts.ToString()] = queues;
+        }
+        var s = new Schedule();
+        s.data = days;
+        s.LoadedAt = DateTime.Now;
+        if (emergency)
+        {
+            var day = now.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+            var list = new List<object>();
+            foreach (var type in new[] { 1, 2 })
+                list.Add(new Dictionary<string, object> { { "unloadingtypeid", type }, { "unloaddata", day },
+                    { "beginhour", 0 }, { "beginminute", 0 }, { "endhour", 23 }, { "endminute", 59 } });
+            s.emergency = list.ToArray();
+        }
+        return s;
     }
 
     public int[] Day(string queue, DateTime date)
@@ -134,8 +220,25 @@ class Schedule
         }
         if (names.Count == 0) return "";
         names.Sort();
-        return "Аварійні (" + string.Join(", ", names.ToArray()) + ") з " + (from / 60).ToString("00") + ":" + (from % 60).ToString("00") + " — графік може не діяти";
+        return "Аварійні відключення (" + string.Join(", ", names.ToArray()) + ") з " + (from / 60).ToString("00") + ":" + (from % 60).ToString("00") + "\nГрафік може не діяти";
     }
+}
+
+class DarkColors : ProfessionalColorTable
+{
+    static readonly Color Panel = Color.FromArgb(30, 33, 41), Hover = Color.FromArgb(52, 57, 70), Line = Color.FromArgb(58, 63, 77);
+    public override Color ToolStripDropDownBackground { get { return Panel; } }
+    public override Color ImageMarginGradientBegin { get { return Panel; } }
+    public override Color ImageMarginGradientMiddle { get { return Panel; } }
+    public override Color ImageMarginGradientEnd { get { return Panel; } }
+    public override Color MenuBorder { get { return Line; } }
+    public override Color MenuItemBorder { get { return Hover; } }
+    public override Color MenuItemSelected { get { return Hover; } }
+    public override Color SeparatorDark { get { return Line; } }
+    public override Color SeparatorLight { get { return Panel; } }
+    public override Color CheckBackground { get { return Hover; } }
+    public override Color CheckSelectedBackground { get { return Hover; } }
+    public override Color CheckPressedBackground { get { return Hover; } }
 }
 
 class Widget : Form
@@ -143,64 +246,93 @@ class Widget : Form
     static readonly string[] Queues = { "1.1", "1.2", "2.1", "2.2", "3.1", "3.2", "4.1", "4.2", "5.1", "5.2", "6.1", "6.2" };
     const string Key = @"Software\SvitloWidget";
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    const int W = 300, H = 196;
+    const int W = 340, H = 340, M = 20; // картка і поле під тінь
 
-    static readonly Color Back = Color.FromArgb(23, 25, 31), Fore = Color.FromArgb(240, 242, 246), Dim = Color.FromArgb(150, 156, 170);
-    static readonly Color[] StateColors = { Color.FromArgb(70, 74, 86), Color.FromArgb(52, 199, 89), Color.FromArgb(255, 69, 58), Color.FromArgb(255, 196, 0) };
+    static readonly Color Fore = Color.FromArgb(244, 246, 250), Dim = Color.FromArgb(142, 150, 168), Faint = Color.FromArgb(94, 102, 120);
+    static readonly Color[] StateColors = { Color.FromArgb(98, 106, 124), Color.FromArgb(48, 209, 122), Color.FromArgb(255, 86, 94), Color.FromArgb(255, 190, 46) };
 
     readonly float scale;
     readonly NotifyIcon tray = new NotifyIcon();
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
     string queue;
     Schedule schedule;
-    DateTime loadedAt = DateTime.MinValue, triedAt = DateTime.MinValue;
-    bool loading, quitting;
+    DateTime triedAt = DateTime.MinValue;
+    bool loading, quitting, hinted, stale;
     IntPtr iconHandle;
     int iconState = -1;
+
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct SIZE { public int W, H; }
+    [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLEND { public byte Op, Flags, Alpha, Format; }
 
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr handle);
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hWnd, IntPtr dc);
+    [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr screen, IntPtr place, ref SIZE size, IntPtr source, ref POINT origin, int key, ref BLEND blend, int flags);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
 
     [STAThread]
     static void Main(string[] args)
     {
         SetProcessDPIAware();
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-        // --shot файл.png [черга]: намалювати віджет у картинку й вийти (перевірка під час збірки)
-        if (args.Length >= 2 && args[0] == "--shot")
-        {
-            using (var widget = new Widget(args.Length > 2 ? args[2] : "6.2", 2f))
-            {
-                widget.schedule = Schedule.Load();
-                if (widget.schedule == null) Environment.Exit(1);
-                widget.loadedAt = DateTime.Now;
-                using (var bitmap = new Bitmap(W * 2, H * 2))
-                {
-                    using (var g = Graphics.FromImage(bitmap)) widget.Draw(g);
-                    bitmap.Save(args[1], ImageFormat.Png);
-                }
-            }
-            return;
-        }
+        // для збірки: --icon файл.ico та --shot тека
+        if (args.Length == 2 && args[0] == "--icon") { WriteIcon(args[1]); return; }
+        if (args.Length == 2 && args[0] == "--shot") { Shots(args[1]); return; }
+
         bool first;
         using (new Mutex(true, "SvitloPoltavaWidget", out first))
+        using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, "SvitloPoltavaShow"))
         {
-            if (!first) return;
+            // другий запуск показує вже відкритий віджет
+            if (!first) { show.Set(); return; }
             Application.EnableVisualStyles();
             float dpi;
             using (var g = Graphics.FromHwnd(IntPtr.Zero)) dpi = g.DpiX;
             var widget = new Widget(Setting("Queue", "6.2"), dpi / 96f);
             widget.Start();
+            var handle = widget.Handle;
+            ThreadPool.RegisterWaitForSingleObject(show, delegate
+            {
+                widget.BeginInvoke((MethodInvoker)delegate { widget.Show(); widget.Activate(); widget.Redraw(); });
+            }, null, -1, false);
             Application.Run(widget);
         }
+    }
+
+    static void Shots(string folder)
+    {
+        var names = new[] { "on", "off", "maybe", "emergency", "live" };
+        foreach (var name in names)
+            using (var widget = new Widget("6.2", 2f))
+            {
+                widget.schedule = name == "live" ? Schedule.Load()
+                    : Schedule.Demo(name == "off" ? 2 : name == "maybe" ? 3 : 1, name == "emergency");
+                if (widget.schedule == null) Environment.Exit(1);
+                using (var bitmap = widget.Render()) bitmap.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png);
+            }
     }
 
     Widget(string queue, float scale)
     {
         this.queue = Array.IndexOf(Queues, queue) >= 0 ? queue : "6.2";
         this.scale = scale;
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var p = base.CreateParams;
+            p.ExStyle |= 0x80000 | 0x80; // прозорість по пікселях; не показувати в Alt+Tab
+            return p;
+        }
     }
 
     static string Setting(string name, string fallback)
@@ -233,33 +365,32 @@ class Widget : Form
         Text = "Світло Полтавщина";
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
-        DoubleBuffered = true;
-        ClientSize = new Size((int)(W * scale), (int)(H * scale));
-        using (var path = Rounded(new RectangleF(0, 0, Width, Height), 14 * scale)) Region = new Region(path);
+        ClientSize = new Size((int)((W + 2 * M) * scale), (int)((H + 2 * M) * scale));
         TopMost = Setting("Top", "1") == "1";
 
         // на старому місці, якщо воно ще на якомусь екрані; інакше в правому нижньому куті
         var area = Screen.PrimaryScreen.WorkingArea;
-        var place = new Point(area.Right - Width - 16, area.Bottom - Height - 16);
+        var place = new Point(area.Right - Width, area.Bottom - Height);
         int x, y;
         if (int.TryParse(Setting("X", ""), out x) && int.TryParse(Setting("Y", ""), out y))
             foreach (var screen in Screen.AllScreens)
-                if (screen.WorkingArea.IntersectsWith(new Rectangle(x, y, Width, Height))) place = new Point(x, y);
+                if (screen.WorkingArea.IntersectsWith(new Rectangle(x + Width / 3, y + Height / 3, Width / 3, Height / 3))) place = new Point(x, y);
         StartPosition = FormStartPosition.Manual;
         Location = place;
 
         ContextMenuStrip = BuildMenu();
         tray.ContextMenuStrip = ContextMenuStrip;
-        tray.DoubleClick += delegate { Show(); Activate(); };
+        tray.DoubleClick += delegate { Show(); Activate(); Redraw(); };
         SetIcon(0);
         tray.Visible = true;
         // exe могли перенести: оновлюємо шлях автозапуску
         if (Autostart()) SetAutostart(true);
+        schedule = Schedule.Cached();
 
-        timer.Interval = 15000;
+        timer.Interval = 10000;
         timer.Tick += delegate { Tick(); };
         timer.Start();
-        Load += delegate { Tick(); };
+        Shown += delegate { Tick(); };
     }
 
     ContextMenuStrip BuildMenu()
@@ -288,56 +419,129 @@ class Widget : Form
         var auto = new ToolStripMenuItem("Запускати разом із Windows");
         auto.Click += delegate { SetAutostart(!Autostart()); };
         menu.Items.Add(auto);
-        menu.Items.Add("Оновити зараз", null, delegate { triedAt = loadedAt = DateTime.MinValue; Tick(); });
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Оновити зараз", null, delegate { triedAt = DateTime.MinValue; Fetch(); });
         menu.Items.Add("Відкрити сайт", null, delegate { System.Diagnostics.Process.Start("https://bezeza.github.io/svitlo/"); });
-        menu.Items.Add("Показати / сховати", null, delegate { Visible = !Visible; });
+        menu.Items.Add("Показати / сховати", null, delegate { Visible = !Visible; if (Visible) Redraw(); });
         menu.Items.Add("Вийти", null, delegate { quitting = true; Close(); });
         menu.Opening += delegate { top.Checked = TopMost; auto.Checked = Autostart(); };
+        menu.Renderer = new ToolStripProfessionalRenderer(new DarkColors());
+        menu.Font = new Font("Segoe UI", 9.5f);
+        Paint(menu.Items);
         return menu;
+    }
+
+    static void Paint(ToolStripItemCollection items)
+    {
+        foreach (ToolStripItem item in items)
+        {
+            item.ForeColor = Fore;
+            var parent = item as ToolStripMenuItem;
+            if (parent != null && parent.HasDropDownItems) Paint(parent.DropDownItems);
+        }
     }
 
     // Дані раз на 5 хвилин, після невдачі — за хвилину; перемальовуємо щоразу.
     void Tick()
     {
-        var now = DateTime.Now;
-        if (!loading && now - loadedAt > TimeSpan.FromMinutes(5) && now - triedAt > TimeSpan.FromMinutes(1))
-        {
-            loading = true;
-            triedAt = now;
-            ThreadPool.QueueUserWorkItem(delegate
-            {
-                var fresh = Schedule.Load();
-                BeginInvoke((MethodInvoker)delegate
-                {
-                    loading = false;
-                    if (fresh != null) { schedule = fresh; loadedAt = DateTime.Now; }
-                    Refresh();
-                });
-            });
-        }
-        Refresh();
+        if (schedule == null || DateTime.Now - schedule.LoadedAt > TimeSpan.FromMinutes(5)) Fetch();
+        Redraw();
     }
 
-    public override void Refresh()
+    void Fetch()
+    {
+        if (loading || DateTime.Now - triedAt < TimeSpan.FromMinutes(1)) return;
+        loading = true;
+        triedAt = DateTime.Now;
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            var fresh = Schedule.Load();
+            BeginInvoke((MethodInvoker)delegate
+            {
+                loading = false;
+                stale = fresh == null;
+                if (fresh != null) schedule = fresh;
+                Redraw();
+            });
+        });
+    }
+
+    void Redraw()
     {
         var kyiv = Schedule.KyivNow();
         int state = schedule == null ? 0 : schedule.Day(queue, kyiv)[kyiv.Hour * 2 + kyiv.Minute / 30];
         if (state != iconState) SetIcon(state);
         var tip = "Черга " + queue + ": " + Title(state);
         tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
-        base.Refresh();
+        if (!IsHandleCreated || !Visible) return;
+
+        using (var bitmap = Render())
+        {
+            var screen = GetDC(IntPtr.Zero);
+            var memory = CreateCompatibleDC(screen);
+            var handle = bitmap.GetHbitmap(Color.FromArgb(0));
+            var old = SelectObject(memory, handle);
+            var size = new SIZE { W = bitmap.Width, H = bitmap.Height };
+            var origin = new POINT();
+            var blend = new BLEND { Alpha = 255, Format = 1 };
+            UpdateLayeredWindow(Handle, screen, IntPtr.Zero, ref size, memory, ref origin, 0, ref blend, 2);
+            SelectObject(memory, old);
+            DeleteObject(handle);
+            DeleteDC(memory);
+            ReleaseDC(IntPtr.Zero, screen);
+        }
+    }
+
+    // Значок: блискавка в колі кольору стану.
+    static Bitmap Badge(int size, Color color)
+    {
+        var bitmap = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var brush = new SolidBrush(color)) g.FillEllipse(brush, 0.5f, 0.5f, size - 1, size - 1);
+            Bolt(g, new RectangleF(0, 0, size, size), Color.White);
+        }
+        return bitmap;
+    }
+
+    static void Bolt(Graphics g, RectangleF r, Color color)
+    {
+        float[,] p = { { .57f, .16f }, { .30f, .55f }, { .47f, .55f }, { .42f, .84f }, { .70f, .43f }, { .52f, .43f } };
+        var points = new PointF[6];
+        for (int i = 0; i < 6; i++) points[i] = new PointF(r.X + p[i, 0] * r.Width, r.Y + p[i, 1] * r.Height);
+        using (var brush = new SolidBrush(color)) g.FillPolygon(brush, points);
+    }
+
+    static void WriteIcon(string path)
+    {
+        int[] sizes = { 16, 32, 48, 256 };
+        var images = new List<byte[]>();
+        foreach (var size in sizes)
+            using (var bitmap = Badge(size, Color.FromArgb(255, 176, 32)))
+            using (var stream = new MemoryStream())
+            {
+                bitmap.Save(stream, ImageFormat.Png);
+                images.Add(stream.ToArray());
+            }
+        using (var w = new BinaryWriter(File.Create(path)))
+        {
+            w.Write((short)0); w.Write((short)1); w.Write((short)sizes.Length);
+            int offset = 6 + 16 * sizes.Length;
+            for (int i = 0; i < sizes.Length; i++)
+            {
+                w.Write((byte)(sizes[i] % 256)); w.Write((byte)(sizes[i] % 256)); w.Write((short)0);
+                w.Write((short)1); w.Write((short)32); w.Write(images[i].Length); w.Write(offset);
+                offset += images[i].Length;
+            }
+            foreach (var image in images) w.Write(image);
+        }
     }
 
     void SetIcon(int state)
     {
-        using (var bitmap = new Bitmap(32, 32))
+        using (var bitmap = Badge(32, StateColors[state]))
         {
-            using (var g = Graphics.FromImage(bitmap))
-            using (var brush = new SolidBrush(StateColors[state]))
-            {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.FillEllipse(brush, 2, 2, 28, 28);
-            }
             var old = iconHandle;
             iconHandle = bitmap.GetHicon();
             tray.Icon = Icon.FromHandle(iconHandle);
@@ -349,13 +553,6 @@ class Widget : Form
     static string Title(int state)
     {
         return new[] { "Немає даних", "Світло є", "Світла немає", "Перемикання" }[state];
-    }
-
-    static string Span(int minutes)
-    {
-        int h = minutes / 60, m = minutes % 60;
-        if (h == 0) return minutes + " хв";
-        return h + " год" + (m > 0 ? " " + m + " хв" : "") + " (" + minutes + " хв)";
     }
 
     static GraphicsPath Rounded(RectangleF r, float radius)
@@ -370,84 +567,217 @@ class Widget : Form
         return path;
     }
 
-    static void Write(Graphics g, string text, float size, bool bold, Color color, float x, float y)
+    static void Fill(Graphics g, RectangleF r, float radius, Color color)
     {
-        using (var font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel))
-        using (var brush = new SolidBrush(color))
-            g.DrawString(text, font, brush, x, y);
+        using (var path = Rounded(r, radius))
+        using (var brush = new SolidBrush(color)) g.FillPath(brush, path);
     }
 
-    void Bar(Graphics g, int[] slots, float y, float nowX)
+    // Пише рядок і повертає його ширину; anchor: 0 — x це лівий край, 1 — правий, 0.5 — середина.
+    static float Write(Graphics g, string text, string family, float size, Color color, float x, float y, float anchor = 0)
     {
-        var bar = new RectangleF(14, y, W - 28, 14);
-        using (var clip = Rounded(bar, 5))
+        using (var font = new Font(family, size, FontStyle.Regular, GraphicsUnit.Pixel))
+        using (var brush = new SolidBrush(color))
+        {
+            float width = g.MeasureString(text, font, 1000, StringFormat.GenericTypographic).Width;
+            g.DrawString(text, font, brush, x - width * anchor, y, StringFormat.GenericTypographic);
+            return width;
+        }
+    }
+
+    const string Regular = "Segoe UI", Semi = "Segoe UI Semibold", Light = "Segoe UI Light";
+
+    static void Bar(Graphics g, int[] slots, float y, float height, float now)
+    {
+        var bar = new RectangleF(22, y, W - 44, height);
+        using (var clip = Rounded(bar, height / 2))
         {
             var saved = g.Save();
             g.SetClip(clip, CombineMode.Intersect);
+            g.SmoothingMode = SmoothingMode.None;
             for (int i = 0; i < 48; i++)
-                using (var brush = new SolidBrush(StateColors[slots[i]]))
-                    g.FillRectangle(brush, bar.X + i * bar.Width / 48, y, bar.Width / 48 + 0.5f, bar.Height);
+            {
+                var color = StateColors[slots[i]];
+                // минуле приглушене
+                if (now >= 0 && (i + 1) / 48f <= now) color = Color.FromArgb(85, color);
+                using (var brush = new SolidBrush(color))
+                {
+                    float left = bar.X + i * bar.Width / 48, right = bar.X + (i + 1) * bar.Width / 48;
+                    g.FillRectangle(brush, left, y, right - left, height);
+                }
+            }
             g.Restore(saved);
         }
-        if (nowX >= 0)
-            using (var pen = new Pen(Fore, 2)) g.DrawLine(pen, bar.X + nowX * bar.Width, y - 3, bar.X + nowX * bar.Width, y + 17);
+        if (now < 0) return;
+        float x = bar.X + now * bar.Width;
+        Fill(g, new RectangleF(x - 2.5f, y - 4, 5, height + 8), 2.5f, Color.FromArgb(22, 24, 32));
+        Fill(g, new RectangleF(x - 1.25f, y - 3, 2.5f, height + 6), 1.25f, Fore);
+    }
+
+    static string Clock(int slot)
+    {
+        return (slot % 48 / 2).ToString("00") + ":" + (slot % 2 * 30).ToString("00");
+    }
+
+    // Наступні два відключення: «19:30–22:00, завтра 01:00–03:00».
+    static string Upcoming(int[] all, int slot)
+    {
+        var found = new List<string>();
+        int i = slot;
+        while (i < 96 && all[i] == 2) i++;
+        while (i < 96 && found.Count < 2)
+        {
+            if (all[i] != 2) { i++; continue; }
+            int from = i;
+            while (i < 96 && all[i] == 2) i++;
+            found.Add((from >= 48 ? "завтра " : "") + Clock(from) + "–" + (i % 48 == 0 ? "24:00" : Clock(i)));
+        }
+        return found.Count == 0 ? "" : string.Join(", ", found.ToArray());
+    }
+
+    Bitmap Render()
+    {
+        var bitmap = new Bitmap((int)((W + 2 * M) * scale), (int)((H + 2 * M) * scale), PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            g.ScaleTransform(scale, scale);
+            g.TranslateTransform(M, M);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            Draw(g);
+        }
+        return bitmap;
     }
 
     void Draw(Graphics g)
     {
-        g.ScaleTransform(scale, scale);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        g.Clear(Back);
-
         var now = Schedule.KyivNow();
         int slot = now.Hour * 2 + now.Minute / 30;
         var today = schedule == null ? new int[48] : schedule.Day(queue, now);
         var tomorrow = schedule == null ? new int[48] : schedule.Day(queue, now.AddDays(1));
+        var all = new int[96];
+        today.CopyTo(all, 0);
+        tomorrow.CopyTo(all, 48);
         int state = today[slot];
+        var accent = StateColors[state];
 
-        Write(g, "Черга " + queue, 12, false, Dim, 12, 8);
-        Write(g, "×", 18, false, Dim, W - 24, 2);
-        using (var brush = new SolidBrush(StateColors[state])) g.FillEllipse(brush, 15, 34, 15, 15);
-        Write(g, schedule == null ? "Завантажую…" : Title(state), 24, true, Fore, 36, 25);
-
-        string when = "";
-        if (state != 0)
+        // тінь, картка, відблиск кольору стану
+        for (int i = M; i > 0; i -= 2) Fill(g, new RectangleF(-i, -i + 5, W + 2 * i, H + 2 * i), 20 + i, Color.FromArgb(8, 0, 0, 0));
+        var card = new RectangleF(0, 0, W, H);
+        using (var path = Rounded(card, 20))
         {
-            int next = slot + 1;
-            while (next < 96 && (next < 48 ? today[next] : tomorrow[next - 48]) == state) next++;
-            bool unknown = next == 96 || (next < 48 ? today[next] : tomorrow[next - 48]) == 0;
-            if (unknown) when = "За графіком змін поки не видно";
-            else
+            using (var back = new LinearGradientBrush(card, Color.FromArgb(34, 37, 48), Color.FromArgb(17, 18, 25), 90f))
+                g.FillPath(back, path);
+            var saved = g.Save();
+            g.SetClip(path, CombineMode.Intersect);
+            using (var glow = new GraphicsPath())
             {
-                int minutes = (int)Math.Ceiling((next * 30) - now.TimeOfDay.TotalMinutes);
-                when = "До " + (next % 48 / 2).ToString("00") + ":" + (next % 2 * 30).ToString("00")
-                    + (next >= 48 ? " завтра" : "") + " · ще " + Span(minutes);
+                glow.AddEllipse(-110, -130, 330, 300);
+                using (var brush = new PathGradientBrush(glow))
+                {
+                    brush.CenterColor = Color.FromArgb(62, accent);
+                    brush.SurroundColors = new[] { Color.FromArgb(0, accent) };
+                    g.FillPath(brush, glow);
+                }
             }
+            g.Restore(saved);
+            using (var edge = new Pen(Color.FromArgb(34, 255, 255, 255), 1)) g.DrawPath(edge, path);
         }
-        Write(g, when, 12.5f, false, Fore, 12, 59);
 
-        Write(g, "Сьогодні", 11, false, Dim, 12, 82);
-        Bar(g, today, 100, (float)(now.TimeOfDay.TotalMinutes / 1440));
-        bool known = Array.Exists(tomorrow, delegate(int s) { return s != 0; });
-        Write(g, known ? "Завтра" : "Завтра — графіка ще немає", 11, false, Dim, 12, 120);
-        Bar(g, tomorrow, 138, -1);
+        // шапка
+        Write(g, "СВІТЛО ПОЛТАВЩИНА", Semi, 10.5f, Dim, 22, 18);
+        Fill(g, new RectangleF(W - 104, 13, 56, 23), 11.5f, Color.FromArgb(26, 255, 255, 255));
+        Write(g, "черга " + queue, Semi, 11, Fore, W - 76, 17, 0.5f);
+        using (var pen = new Pen(Dim, 1.5f))
+        {
+            g.DrawLine(pen, W - 32, 20, W - 23, 29);
+            g.DrawLine(pen, W - 23, 20, W - 32, 29);
+        }
 
-        string emergency = schedule == null ? "" : schedule.Emergency(now);
-        if (emergency != "") Write(g, emergency, 10.5f, false, StateColors[3], 12, 158);
-        var updated = loadedAt == DateTime.MinValue ? "Немає зв’язку з джерелами" : "Перевірено о " + loadedAt.ToString("HH:mm");
-        if (schedule == null && triedAt == DateTime.MinValue) updated = "";
-        Write(g, updated, 10, false, Dim, 12, 176);
+        // стан
+        Fill(g, new RectangleF(18, 48, 52, 52), 26, Color.FromArgb(40, accent));
+        using (var badge = Badge(128, accent)) g.DrawImage(badge, 24, 54, 40, 40);
+        var title = schedule == null ? (stale ? "Немає зв’язку" : "Завантажую…") : Title(state);
+        Write(g, title, Semi, 25, Fore, 84, 51);
+
+        int next = slot + 1;
+        while (next < 96 && all[next] == state) next++;
+        bool known = state != 0 && next < 96 && all[next] != 0;
+        var until = known ? "до " + Clock(next) + (next >= 48 ? " завтра" : "")
+            : state != 0 ? "змін за графіком поки не видно" : schedule == null ? "" : "графіка на сьогодні немає";
+        Write(g, until, Regular, 13, Dim, 84, 84);
+
+        // відлік
+        if (known)
+        {
+            int minutes = (int)Math.Ceiling(next * 30 - now.TimeOfDay.TotalMinutes), h = minutes / 60, m = minutes % 60;
+            float x = 22;
+            if (h > 0)
+            {
+                x += Write(g, h.ToString(), Light, 44, Fore, x, 106) + 4;
+                x += Write(g, "год", Regular, 14, Dim, x, 137) + 10;
+            }
+            x += Write(g, m.ToString(), Light, 44, Fore, x, 106) + 4;
+            Write(g, "хв", Regular, 14, Dim, x, 137);
+            var what = all[next] == 2 ? "до вимкнення" : all[next] == 1 ? "до ввімкнення" : "до перемикання";
+            Write(g, what, Regular, 12, Dim, W - 22, 124, 1);
+            if (h > 0) Write(g, "(" + minutes + " хв)", Regular, 12, Faint, W - 22, 140, 1);
+        }
+
+        // сьогодні
+        Write(g, "Сьогодні", Semi, 11.5f, Fore, 22, 170);
+        Write(g, now.ToString("d MMMM", new CultureInfo("uk-UA")), Regular, 11.5f, Dim, W - 22, 170, 1);
+        Bar(g, today, 192, 14, (float)(now.TimeOfDay.TotalMinutes / 1440));
+        for (int h = 0; h <= 24; h += 6)
+            Write(g, h.ToString("00"), Regular, 9.5f, Faint, 22 + (W - 44) * h / 24f, 210, h / 24f);
+
+        // завтра
+        bool published = Array.Exists(tomorrow, delegate(int s) { return s != 0; });
+        Write(g, "Завтра", Semi, 11.5f, published ? Fore : Dim, 22, 228);
+        if (!published) Write(g, "графік ще не опубліковано", Regular, 11.5f, Dim, W - 22, 228, 1);
+        Bar(g, tomorrow, 249, 8, -1);
+
+        var coming = Upcoming(all, slot);
+        if (coming != "")
+        {
+            float used = Write(g, "Далі без світла  ", Regular, 11.5f, Dim, 22, 266);
+            Write(g, coming, Semi, 11.5f, Fore, 22 + used, 266);
+        }
+
+        // аварійні відключення; місце під них є завжди, щоб розмір не стрибав
+        var emergency = schedule == null ? "" : schedule.Emergency(now);
+        if (emergency != "")
+        {
+            var amber = StateColors[3];
+            Fill(g, new RectangleF(14, 286, W - 28, 36), 10, Color.FromArgb(34, amber));
+            var lines = emergency.Split('\n');
+            Write(g, lines[0], Semi, 11, amber, 24, 290);
+            Write(g, lines[1], Regular, 10.5f, amber, 24, 305);
+        }
+        else Write(g, "Аварійних відключень не оголошено", Regular, 11, Faint, 22, 296);
+
+        if (schedule != null)
+        {
+            bool old = stale || DateTime.Now - schedule.LoadedAt > TimeSpan.FromMinutes(30);
+            var at = schedule.LoadedAt.ToString(schedule.LoadedAt.Date == DateTime.Now.Date ? "HH:mm" : "dd.MM HH:mm");
+            Write(g, old ? "Немає зв’язку · дані за " + at : "Оновлено " + at, Regular, 9.5f, old ? StateColors[3] : Faint, W / 2, 324, 0.5f);
+        }
     }
-
-    protected override void OnPaint(PaintEventArgs e) { Draw(e.Graphics); }
 
     // Тягнемо за будь-яке місце; хрестик ховає у трей.
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
         if (e.Button != MouseButtons.Left) return;
-        if (e.X > (W - 30) * scale && e.Y < 26 * scale) { Hide(); return; }
+        float x = e.X / scale - M, y = e.Y / scale - M;
+        if (x > W - 42 && x < W - 8 && y > 8 && y < 40)
+        {
+            Hide();
+            if (!hinted) tray.ShowBalloonTip(4000, "Віджет сховано", "Двічі клацніть значок біля годинника, щоб повернути.", ToolTipIcon.Info);
+            hinted = true;
+            return;
+        }
         ReleaseCapture();
         SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero);
         Save("X", Location.X.ToString());
