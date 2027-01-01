@@ -136,6 +136,7 @@ jobs:
           Stop-Process $p
           Stop-Process -Name notepad -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: svitlo-windows
           path: out

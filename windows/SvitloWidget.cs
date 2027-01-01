@@ -9,6 +9,7 @@ using System.Drawing.Text;
 using System.Globalization;
 using System.IO;
 using System.Net;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -266,7 +267,7 @@ class Widget : Form
     bool tucked, peeking; // сховано в трей; тимчасово показано при наведенні
     bool desk, back; // закріплено на робочому столі; чи було видно до наведення
     readonly System.Windows.Forms.Timer hover = new System.Windows.Forms.Timer();
-    Point iconAt, home; // де курсор зачепив значок; місце вікна на робочому столі
+    Point home; // місце вікна на робочому столі
     DateTime hoverSince, awaySince;
     IntPtr iconHandle;
     int iconState = -1;
@@ -275,6 +276,10 @@ class Widget : Form
     [StructLayout(LayoutKind.Sequential)] struct SIZE { public int W, H; }
     [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLEND { public byte Op, Flags, Alpha, Format; }
 
+    [StructLayout(LayoutKind.Sequential)] struct ICONID { public int Size; public IntPtr Window; public int Id; public Guid Guid; }
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+
+    [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref ICONID id, out RECT rect);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr handle);
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
@@ -538,11 +543,22 @@ class Widget : Form
         else Pin();
     }
 
+    // Чи курсор справді над нашим значком (Windows знає, де він, зокрема під стрілкою ^).
+    bool OnIcon()
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        var window = (NativeWindow)typeof(NotifyIcon).GetField("window", hidden).GetValue(tray);
+        var id = new ICONID { Window = window.Handle, Id = (int)typeof(NotifyIcon).GetField("id", hidden).GetValue(tray) };
+        id.Size = Marshal.SizeOf(id);
+        RECT r;
+        return Shell_NotifyIconGetRect(ref id, out r) == 0
+            && Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom).Contains(Cursor.Position);
+    }
+
     void Hovered()
     {
         if (Visible && !peeking && !desk) return;
-        iconAt = Cursor.Position;
-        if (hover.Enabled) return;
+        if (hover.Enabled || !OnIcon()) return;
         hoverSince = DateTime.Now;
         hover.Start();
     }
@@ -551,8 +567,7 @@ class Widget : Form
     void Watch()
     {
         var at = Cursor.Position;
-        int reach = (int)(20 * scale);
-        bool onIcon = Math.Abs(at.X - iconAt.X) <= reach && Math.Abs(at.Y - iconAt.Y) <= reach;
+        bool onIcon = OnIcon();
         if (!peeking)
         {
             if (!onIcon) { hover.Stop(); return; }
