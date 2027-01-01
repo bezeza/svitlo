@@ -1,0 +1,32 @@
+name: Віджет Windows (збірка)
+
+on:
+  pull_request:
+    paths: ["windows/**", ".github/workflows/windows-build.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Зібрати
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /warnaserror /codepage:65001 /target:winexe /out:out\SvitloWidget.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll windows\SvitloWidget.cs
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Намалювати віджет
+        shell: pwsh
+        run: |
+          $p = Start-Process out\SvitloWidget.exe -ArgumentList '--shot', 'out\widget.png' -Wait -PassThru
+          if ($p.ExitCode) { exit 1 }
+          Copy-Item windows\README.md out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: svitlo-windows
+          path: out
