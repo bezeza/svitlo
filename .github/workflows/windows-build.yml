@@ -1,0 +1,234 @@
+name: Віджет Windows (збірка)
+
+on:
+  pull_request:
+    paths: ["windows/**", ".github/workflows/windows-build.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Зібрати
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          function Build($extra) {
+            & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /warnaserror /codepage:65001 /target:winexe /out:out\SvitloWidget.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /lib:"$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF" /r:UIAutomationClient.dll /r:UIAutomationTypes.dll /r:WindowsBase.dll $extra windows\SvitloWidget.cs
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          # перший прохід малює значок, другий вшиває його в exe
+          Build @()
+          Start-Process out\SvitloWidget.exe -ArgumentList '--icon', 'icon.ico' -Wait
+          Build '/win32icon:icon.ico'
+      - name: Намалювати всі стани
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out\shots | Out-Null
+          $p = Start-Process out\SvitloWidget.exe -ArgumentList '--shot', 'out\shots' -Wait -PassThru
+          if ($p.ExitCode) { exit 1 }
+          Copy-Item windows\README.md out
+      - name: Запустити по-справжньому і зняти екран
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -Name U -Namespace W -MemberDefinition @'
+          [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+          [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+          [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+          [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);
+          '@
+          # заголовок вікна українською: збираємо з кодів, щоб не залежати від кодування скрипта
+          $title = -join ([char[]](0x421,0x432,0x456,0x442,0x43B,0x43E,0x20,0x41F,0x43E,0x43B,0x442,0x430,0x432,0x449,0x438,0x43D,0x430))
+          function Window { [W.U]::FindWindow([NullString]::Value, $title) }
+          function Visible { [W.U]::IsWindowVisible((Window)) }
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $shot = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
+            $shot.Save("$PWD\out\shots\$name.png")
+          }
+          function Click($x, $y, $down, $up) {
+            [W.U]::SetCursorPos($x, $y) | Out-Null
+            Start-Sleep -Milliseconds 300
+            [W.U]::mouse_event($down, 0, 0, 0, 0); [W.U]::mouse_event($up, 0, 0, 0, 0)
+            Start-Sleep 2
+          }
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          $p = Start-Process out\SvitloWidget.exe -PassThru
+          Start-Sleep 20
+          if ($p.HasExited) { throw "віджет закрився" }
+          if (-not (Visible)) { throw "вікна немає" }
+          Shot screen
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+          $left = $area.Right - 380; $top = $area.Bottom - 380
+          Click ($left + 150) ($top + 150) 8 16
+          [W.U]::SetCursorPos(0, 0) | Out-Null
+          [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{RIGHT}"); Start-Sleep 2
+          Shot menu
+          [System.Windows.Forms.SendKeys]::SendWait("{ESC}{ESC}"); Start-Sleep 2
+          Click ($left + 333) ($top + 44) 2 4
+          if (Visible) { throw "хрестик не сховав вікно" }
+          Shot hidden
+          Start-Process out\SvitloWidget.exe -Wait
+          Start-Sleep 3
+          if (-not (Visible)) { throw "повторний запуск не показав вікно" }
+          if ($p.HasExited) { throw "віджет закрився" }
+          "хрестик і повторний запуск працюють"
+          Click ($left + 333) ($top + 44) 2 4
+          Stop-Process $p
+          # значок одразу на панелі, а не під стрілкою
+          Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' | Where-Object { (Get-ItemProperty $_.PSPath).ExecutablePath -like '*SvitloWidget.exe' } |
+            ForEach-Object { Set-ItemProperty $_.PSPath IsPromoted 1 -Type DWord }
+          $p = Start-Process out\SvitloWidget.exe -PassThru
+          Start-Sleep 12
+          if (Visible) { throw "схований віджет показався після запуску" }
+          $y = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Bottom - 24
+          $found = 0
+          for ($x = $area.Right - 20; $x -gt $area.Right - 420; $x -= 12) {
+            [W.U]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 100
+            [W.U]::mouse_event(1, 2, 0, 0, 0); Start-Sleep -Milliseconds 100; [W.U]::mouse_event(1, -1, 0, 0, 0); Start-Sleep -Milliseconds 700
+            if (Visible) { $found = $x; break }
+          }
+          if (-not $found) { Shot nohover; Write-Warning "значок на панелі не знайдено" }
+          else {
+            Shot hover
+            [W.U]::SetCursorPos(100, 100) | Out-Null; Start-Sleep 2
+            if (Visible) { throw "після відведення курсора вікно не сховалось" }
+            [W.U]::SetCursorPos($found, $y) | Out-Null; [W.U]::mouse_event(1, 1, 0, 0, 0); Start-Sleep -Milliseconds 100
+            Click ($found + 2) $y 2 4
+            [W.U]::SetCursorPos(100, 100) | Out-Null; Start-Sleep 2
+            if (-not (Visible)) { throw "клік по значку не закріпив вікно" }
+            "наведення й клік по значку працюють"
+          }
+          Stop-Process $p
+          # напис біля годинника
+          Add-Type -Name S -Namespace W -MemberDefinition @'
+          public struct RECT { public int Left, Top, Right, Bottom; }
+          [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
+          [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+          '@
+          if (-not (Test-Path "$env:LOCALAPPDATA\SvitloWidget\SvitloWidget.exe")) { throw "немає копії в LOCALAPPDATA" }
+          $run = (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).SvitloWidget
+          if ($run -notlike "*AppData*SvitloWidget.exe*") { throw "автозапуск не ввімкнено: $run" }
+          $p = Start-Process out\SvitloWidget.exe -PassThru
+          Start-Sleep 12
+          $strip = [W.U]::FindWindow([NullString]::Value, "SvitloStrip")
+          if (-not [W.U]::IsWindowVisible($strip)) { throw "напису біля годинника немає" }
+          $bar = [W.U]::FindWindow("Shell_TrayWnd", [NullString]::Value)
+          $notify = [W.S]::FindWindowEx($bar, [IntPtr]::Zero, "TrayNotifyWnd", [NullString]::Value)
+          $r = New-Object W.S+RECT; $n = New-Object W.S+RECT
+          [W.S]::GetWindowRect($strip, [ref]$r) | Out-Null; [W.S]::GetWindowRect($notify, [ref]$n) | Out-Null
+          if ($r.Right -gt $n.Left) { throw "напис налазить на значки: $($r.Right) > $($n.Left)" }
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $type = [System.Windows.Automation.ControlType]::Button
+          $buttons = [System.Windows.Automation.AutomationElement]::FromHandle($bar).FindAll("Descendants",
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $type))
+          foreach ($button in $buttons) {
+            $box = $button.Current.BoundingRectangle
+            if (-not $box.IsEmpty -and $box.Left -lt $n.Left -and $box.Right -le $n.Left + 2 -and $box.Right -gt $r.Left) {
+              throw "напис налазить на кнопку '$($button.Current.Name)': $($box.Right) > $($r.Left)"
+            }
+          }
+          $mx = [int](($r.Left + $r.Right) / 2); $my = [int](($r.Top + $r.Bottom) / 2)
+          $was = Visible
+          Click $mx $my 2 4
+          [W.U]::SetCursorPos(100, 100) | Out-Null; Start-Sleep 2
+          Shot strip
+          if ((Visible) -eq $was) { throw "клік по напису не перемкнув віджет (було видно: $was)" }
+          Click $mx $my 2 4
+          [W.U]::SetCursorPos(100, 100) | Out-Null; Start-Sleep 2
+          if ((Visible) -ne $was) { throw "другий клік по напису не повернув віджет (було видно: $was)" }
+          if (-not [W.U]::IsWindowVisible($strip)) { throw "напис зник після кліку" }
+          $full = New-Object System.Windows.Forms.Form
+          $full.FormBorderStyle = 'None'; $full.StartPosition = 'Manual'; $full.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $full.Show(); $full.Activate()
+          Click 500 300 2 4
+          [System.Windows.Forms.Application]::DoEvents(); Start-Sleep 2; [System.Windows.Forms.Application]::DoEvents()
+          if ([W.U]::IsWindowVisible($strip)) { Write-Warning "напис не сховався на повному екрані" }
+          $full.Close(); Start-Sleep 2
+          if (-not [W.U]::IsWindowVisible($strip)) { throw "напис не повернувся" }
+          "напис біля годинника працює"
+          Stop-Process $p
+          # коли попереджати: 1 — світло є, 2 — немає, 3 — можливе
+          $type = [Reflection.Assembly]::LoadFile((Resolve-Path out\SvitloWidget.exe)).GetType("Widget")
+          $soon = $type.GetMethod("Soon", [Reflection.BindingFlags]"NonPublic,Static")
+          $all = [int[]]::new(96); for ($i = 0; $i -lt 96; $i++) { $all[$i] = 1 }
+          $all[12] = 3; $all[40] = 2
+          foreach ($case in @(@("19:31", 30, 40), @("19:29", 30, -1), @("19:01", 60, 40), @("20:05", 30, -1), @("05:40", 30, 12), @("19:31", 0, -1))) {
+            $time = [datetime]::Today.Add([timespan]::Parse($case[0]))
+            $got = $soon.Invoke($null, [object[]]@($all, $time, $case[1]))
+            if ($got -ne $case[2]) { throw "Soon($($case[0]), $($case[1])) = $got, а треба $($case[2])" }
+          }
+          "умови сповіщення працюють"
+          # режим «закріплено на робочому столі»
+          Add-Type -Name D -Namespace W -MemberDefinition @'
+          [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long p);
+          '@
+          Set-ItemProperty HKCU:\Software\SvitloWidget Desk 1
+          Set-ItemProperty HKCU:\Software\SvitloWidget Hidden 0
+          Set-ItemProperty HKCU:\Software\SvitloWidget X ([string]($area.Right - 380))
+          Set-ItemProperty HKCU:\Software\SvitloWidget Y ([string]($area.Bottom - 380))
+          (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+          $p = Start-Process out\SvitloWidget.exe -PassThru
+          Start-Sleep 12
+          $cx = $area.Right - 190; $cy = $area.Bottom - 190
+          function OnTop { [W.D]::WindowFromPoint(([long]$cy -shl 32) -bor $cx) -eq (Window) }
+          if (-not (OnTop)) { Shot nodesk; throw "на робочому столі віджета не видно" }
+          [W.U]::SetCursorPos($cx, $cy) | Out-Null; [W.U]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 300
+          [W.U]::mouse_event(1, -200, -100, 0, 0); Start-Sleep -Milliseconds 300
+          [W.U]::mouse_event(4, 0, 0, 0, 0); [W.U]::SetCursorPos(100, 100) | Out-Null; Start-Sleep 1
+          if (-not (OnTop)) { throw "закріплений віджет зрушив" }
+          $n = Start-Process notepad -PassThru; Start-Sleep 4
+          (New-Object -ComObject WScript.Shell).SendKeys("% x"); Start-Sleep 2
+          Shot under
+          if (OnTop) { throw "закріплений віджет лежить поверх вікна" }
+          (New-Object -ComObject Shell.Application).ToggleDesktop(); Start-Sleep 3
+          Shot desk
+          if (OnTop) { "закріплення на робочому столі працює" }
+          else { Write-Warning "після «Показати робочий стіл» віджет зник" }
+          Stop-Process $p
+          Stop-Process -Name notepad -ErrorAction SilentlyContinue
+          # перезапуск провідника: віджет, значок і напис мають повернутися самі
+          Set-ItemProperty HKCU:\Software\SvitloWidget Desk 0
+          $p = Start-Process out\SvitloWidget.exe -PassThru
+          Start-Sleep 8
+          Stop-Process -Name explorer -Force; Start-Sleep 8
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }
+          Start-Sleep 20
+          Shot explorer
+          if ($p.HasExited) { throw "після перезапуску провідника віджет закрився" }
+          $strip = [W.U]::FindWindow([NullString]::Value, "SvitloStrip")
+          if (-not [W.U]::IsWindowVisible($strip)) { throw "після перезапуску провідника напис зник" }
+          if (-not (Visible)) { throw "після перезапуску провідника вікно зникло" }
+          "перезапуск провідника переживає"
+          Stop-Process $p; Start-Sleep 2
+          # оновлення: запуск новішої версії сам закриває стару
+          New-Item -ItemType Directory old | Out-Null
+          (Get-Content windows\SvitloWidget.cs -Raw -Encoding UTF8) -replace 'AssemblyVersion\("[\d.]+"\)', 'AssemblyVersion("1.0.0.0")' | Set-Content old\old.cs -Encoding UTF8
+          $wpf = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+          & "$wpf\csc.exe" /nologo /codepage:65001 /target:winexe /out:old\SvitloWidget.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /lib:"$wpf\WPF" /r:UIAutomationClient.dll /r:UIAutomationTypes.dll /r:WindowsBase.dll old\old.cs
+          $old = Start-Process old\SvitloWidget.exe -PassThru
+          Start-Sleep 8
+          if ($old.HasExited) { throw "стара версія не запустилась" }
+          $new = Start-Process out\SvitloWidget.exe -PassThru
+          Start-Sleep 10
+          if (-not $old.HasExited) { throw "стара версія лишилась працювати" }
+          if ($new.HasExited) { throw "нова версія не запустилась" }
+          $again = Start-Process old\SvitloWidget.exe -PassThru
+          Start-Sleep 8
+          if (-not $again.HasExited -or $new.HasExited) { throw "стара версія витіснила нову" }
+          $kept = (Get-Item "$env:LOCALAPPDATA\SvitloWidget\SvitloWidget.exe").VersionInfo.FileMajorPart, (Get-Item "$env:LOCALAPPDATA\SvitloWidget\SvitloWidget.exe").VersionInfo.FileMinorPart -join "."
+          if ($kept -ne "1.6") { throw "встановлена копія стала $kept" }
+          "оновлення поверх старої версії працює"
+          Stop-Process $new
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svitlo-windows
+          path: out
