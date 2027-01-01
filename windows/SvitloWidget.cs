@@ -427,17 +427,17 @@ class Widget : Form
         menu.Opening += delegate { top.Checked = TopMost; auto.Checked = Autostart(); };
         menu.Renderer = new ToolStripProfessionalRenderer(new DarkColors());
         menu.Font = new Font("Segoe UI", 9.5f);
-        Paint(menu.Items);
+        Colorize(menu.Items);
         return menu;
     }
 
-    static void Paint(ToolStripItemCollection items)
+    static void Colorize(ToolStripItemCollection items)
     {
         foreach (ToolStripItem item in items)
         {
             item.ForeColor = Fore;
             var parent = item as ToolStripMenuItem;
-            if (parent != null && parent.HasDropDownItems) Paint(parent.DropDownItems);
+            if (parent != null && parent.HasDropDownItems) Colorize(parent.DropDownItems);
         }
     }
 
