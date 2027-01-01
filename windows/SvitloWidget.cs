@@ -17,7 +17,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Світло Полтавщина")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
 
 // Стани півгодини: 0 — немає даних, 1 — світло є, 2 — немає, 3 — перемикання.
 class Schedule
@@ -263,6 +263,10 @@ class Widget : Form
     Schedule schedule;
     DateTime triedAt = DateTime.MinValue;
     bool loading, quitting, hinted, stale;
+    bool tucked, peeking; // сховано в трей; тимчасово показано при наведенні
+    readonly System.Windows.Forms.Timer hover = new System.Windows.Forms.Timer();
+    Point iconAt, home; // де курсор зачепив значок; місце вікна на робочому столі
+    DateTime hoverSince, awaySince;
     IntPtr iconHandle;
     int iconState = -1;
 
@@ -303,9 +307,10 @@ class Widget : Form
             var widget = new Widget(Setting("Queue", "6.2"), dpi / 96f);
             widget.Start();
             var handle = widget.Handle;
+            widget.Tick();
             ThreadPool.RegisterWaitForSingleObject(show, delegate
             {
-                widget.BeginInvoke((MethodInvoker)delegate { widget.Show(); widget.Activate(); widget.Redraw(); });
+                widget.BeginInvoke((MethodInvoker)delegate { widget.Pin(); });
             }, null, -1, false);
             Application.Run(widget);
         }
@@ -382,10 +387,15 @@ class Widget : Form
                 if (screen.WorkingArea.IntersectsWith(new Rectangle(x + Width / 3, y + Height / 3, Width / 3, Height / 3))) place = new Point(x, y);
         StartPosition = FormStartPosition.Manual;
         Location = place;
+        home = place;
+        tucked = Setting("Hidden", "0") == "1";
 
         ContextMenuStrip = BuildMenu();
         tray.ContextMenuStrip = ContextMenuStrip;
-        tray.DoubleClick += delegate { Show(); Activate(); Redraw(); };
+        tray.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Toggle(); };
+        tray.MouseMove += delegate { Hovered(); };
+        hover.Interval = 100;
+        hover.Tick += delegate { Watch(); };
         SetIcon(0);
         tray.Visible = true;
         // exe могли перенести: оновлюємо шлях автозапуску
@@ -427,8 +437,8 @@ class Widget : Form
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Оновити зараз", null, delegate { triedAt = DateTime.MinValue; Fetch(); });
         menu.Items.Add("Відкрити сайт", null, delegate { System.Diagnostics.Process.Start("https://bezeza.github.io/svitlo/"); });
-        menu.Items.Add("Показати / сховати", null, delegate { Visible = !Visible; if (Visible) Redraw(); });
-        menu.Items.Add("Вийти", null, delegate { quitting = true; Close(); });
+        menu.Items.Add("Показати / сховати", null, delegate { Toggle(); });
+        menu.Items.Add("Вийти", null, delegate { quitting = true; tray.Visible = false; Application.Exit(); });
         menu.Opening += delegate { top.Checked = TopMost; auto.Checked = Autostart(); };
         menu.Renderer = new ToolStripProfessionalRenderer(new DarkColors());
         menu.Font = new Font("Segoe UI", 9.5f);
@@ -444,6 +454,88 @@ class Widget : Form
             var parent = item as ToolStripMenuItem;
             if (parent != null && parent.HasDropDownItems) Colorize(parent.DropDownItems);
         }
+    }
+
+    // Запуск одразу в треї, якщо минулого разу віджет сховали.
+    protected override void SetVisibleCore(bool value)
+    {
+        base.SetVisibleCore(value && !tucked);
+    }
+
+    protected override bool ShowWithoutActivation { get { return true; } }
+
+    // Показати на своєму місці й залишити.
+    void Pin()
+    {
+        if (peeking) Location = home;
+        Settle();
+        Show();
+        Activate();
+        Redraw();
+    }
+
+    // Кінець «підглядання»: вікно більше не тимчасове і не сховане.
+    void Settle()
+    {
+        hover.Stop();
+        peeking = tucked = false;
+        TopMost = Setting("Top", "1") == "1";
+        Save("Hidden", "0");
+    }
+
+    void Tuck()
+    {
+        tucked = true;
+        Hide();
+        Save("Hidden", "1");
+        Redraw();
+    }
+
+    void Toggle()
+    {
+        if (Visible && !peeking) Tuck();
+        else Pin();
+    }
+
+    void Hovered()
+    {
+        if (Visible && !peeking) return;
+        iconAt = Cursor.Position;
+        if (hover.Enabled) return;
+        hoverSince = DateTime.Now;
+        hover.Start();
+    }
+
+    // Показуємо, коли курсор затримався на значку; ховаємо, коли пішов і зі значка, і з вікна.
+    void Watch()
+    {
+        var at = Cursor.Position;
+        int reach = (int)(20 * scale);
+        bool onIcon = Math.Abs(at.X - iconAt.X) <= reach && Math.Abs(at.Y - iconAt.Y) <= reach;
+        if (!peeking)
+        {
+            if (!onIcon) { hover.Stop(); return; }
+            if (DateTime.Now - hoverSince < TimeSpan.FromMilliseconds(300)) return;
+            var area = Screen.FromPoint(at).WorkingArea;
+            home = Location;
+            peeking = true;
+            tucked = false;
+            Location = new Point(Math.Max(area.Left, Math.Min(at.X - Width / 2, area.Right - Width)),
+                at.Y > area.Top + area.Height / 2 ? area.Bottom - Height : area.Top);
+            TopMost = true;
+            awaySince = DateTime.Now;
+            Show();
+            Redraw();
+            return;
+        }
+        if (onIcon || Bounds.Contains(at) || ContextMenuStrip.Visible) { awaySince = DateTime.Now; return; }
+        if (DateTime.Now - awaySince < TimeSpan.FromMilliseconds(600)) return;
+        hover.Stop();
+        peeking = false;
+        tucked = true;
+        Hide();
+        Location = home;
+        TopMost = Setting("Top", "1") == "1";
     }
 
     // Дані раз на 5 хвилин, після невдачі — за хвилину; перемальовуємо щоразу.
@@ -477,7 +569,8 @@ class Widget : Form
         int state = schedule == null ? 0 : schedule.Day(queue, kyiv)[kyiv.Hour * 2 + kyiv.Minute / 30];
         if (state != iconState) SetIcon(state);
         var tip = "Черга " + queue + ": " + Title(state);
-        tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
+        // у схованому стані замість підказки спливає сам віджет
+        tray.Text = tucked || peeking ? "" : tip;
         if (!IsHandleCreated || !Visible) return;
 
         using (var bitmap = Render())
@@ -778,11 +871,14 @@ class Widget : Form
         float x = e.X / scale - M, y = e.Y / scale - M;
         if (x > W - 42 && x < W - 8 && y > 8 && y < 40)
         {
-            Hide();
-            if (!hinted) tray.ShowBalloonTip(4000, "Віджет сховано", "Двічі клацніть значок біля годинника, щоб повернути.", ToolTipIcon.Info);
+            if (peeking) Location = home;
+            Settle();
+            Tuck();
+            if (!hinted) tray.ShowBalloonTip(5000, "Віджет у треї", "Наведіть на значок біля годинника, щоб глянути; клацніть, щоб закріпити. Якщо значок під стрілкою ^, перетягніть його на панель.", ToolTipIcon.Info);
             hinted = true;
             return;
         }
+        if (peeking) Settle(); // клацнули по тимчасовому вікну — лишаємо там, де воно є
         ReleaseCapture();
         SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero);
         Save("X", Location.X.ToString());
@@ -792,7 +888,7 @@ class Widget : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         // Alt+F4 лише ховає; вимкнення Windows і «Вийти» закривають по-справжньому
-        if (e.CloseReason == CloseReason.UserClosing && !quitting) { e.Cancel = true; Hide(); return; }
+        if (e.CloseReason == CloseReason.UserClosing && !quitting) { e.Cancel = true; Tuck(); return; }
         tray.Visible = false;
         base.OnFormClosing(e);
     }

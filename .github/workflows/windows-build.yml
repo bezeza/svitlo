@@ -79,8 +79,34 @@ jobs:
           Start-Sleep 3
           if (-not (Visible)) { throw "повторний запуск не показав вікно" }
           if ($p.HasExited) { throw "віджет закрився" }
-          Stop-Process $p
           "хрестик і повторний запуск працюють"
+          Click ($left + 333) ($top + 44) 2 4
+          Stop-Process $p
+          # значок одразу на панелі, а не під стрілкою
+          Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' | Where-Object { (Get-ItemProperty $_.PSPath).ExecutablePath -like '*SvitloWidget.exe' } |
+            ForEach-Object { Set-ItemProperty $_.PSPath IsPromoted 1 -Type DWord }
+          $p = Start-Process out\SvitloWidget.exe -PassThru
+          Start-Sleep 12
+          if (Visible) { throw "схований віджет показався після запуску" }
+          $y = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Bottom - 24
+          $found = 0
+          for ($x = $area.Right - 20; $x -gt $area.Right - 420; $x -= 12) {
+            [W.U]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 100
+            [W.U]::SetCursorPos($x + 2, $y) | Out-Null; Start-Sleep -Milliseconds 700
+            if (Visible) { $found = $x; break }
+          }
+          if (-not $found) { Shot nohover; Write-Warning "значок на панелі не знайдено" }
+          else {
+            Shot hover
+            [W.U]::SetCursorPos(100, 100) | Out-Null; Start-Sleep 2
+            if (Visible) { throw "після відведення курсора вікно не сховалось" }
+            [W.U]::SetCursorPos($found, $y) | Out-Null; Start-Sleep -Milliseconds 100
+            Click ($found + 2) $y 2 4
+            [W.U]::SetCursorPos(100, 100) | Out-Null; Start-Sleep 2
+            if (-not (Visible)) { throw "клік по значку не закріпив вікно" }
+            "наведення й клік по значку працюють"
+          }
+          Stop-Process $p
       - uses: actions/upload-artifact@v4
         with:
           name: svitlo-windows
