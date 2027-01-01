@@ -107,6 +107,43 @@ jobs:
             "наведення й клік по значку працюють"
           }
           Stop-Process $p
+          # напис біля годинника
+          Add-Type -Name S -Namespace W -MemberDefinition @'
+          public struct RECT { public int Left, Top, Right, Bottom; }
+          [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
+          [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+          '@
+          if (-not (Test-Path "$env:LOCALAPPDATA\SvitloWidget\SvitloWidget.exe")) { throw "немає копії в LOCALAPPDATA" }
+          $run = (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).SvitloWidget
+          if ($run -notlike "*AppData*SvitloWidget.exe*") { throw "автозапуск не ввімкнено: $run" }
+          $p = Start-Process out\SvitloWidget.exe -PassThru
+          Start-Sleep 12
+          $strip = [W.U]::FindWindow([NullString]::Value, "SvitloStrip")
+          if (-not [W.U]::IsWindowVisible($strip)) { throw "напису біля годинника немає" }
+          $bar = [W.U]::FindWindow("Shell_TrayWnd", [NullString]::Value)
+          $notify = [W.S]::FindWindowEx($bar, [IntPtr]::Zero, "TrayNotifyWnd", [NullString]::Value)
+          $r = New-Object W.S+RECT; $n = New-Object W.S+RECT
+          [W.S]::GetWindowRect($strip, [ref]$r) | Out-Null; [W.S]::GetWindowRect($notify, [ref]$n) | Out-Null
+          if ($r.Right -gt $n.Left) { throw "напис налазить на значки: $($r.Right) > $($n.Left)" }
+          $mx = [int](($r.Left + $r.Right) / 2); $my = [int](($r.Top + $r.Bottom) / 2)
+          Click $mx $my 2 4
+          [W.U]::SetCursorPos(100, 100) | Out-Null; Start-Sleep 2
+          Shot strip
+          if (-not (Visible)) { throw "клік по напису не відкрив віджет" }
+          Click $mx $my 2 4
+          [W.U]::SetCursorPos(100, 100) | Out-Null; Start-Sleep 2
+          if (Visible) { throw "другий клік по напису не сховав віджет" }
+          if (-not [W.U]::IsWindowVisible($strip)) { throw "напис зник після кліку" }
+          $full = New-Object System.Windows.Forms.Form
+          $full.FormBorderStyle = 'None'; $full.StartPosition = 'Manual'; $full.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $full.Show(); $full.Activate()
+          Click 500 300 2 4
+          [System.Windows.Forms.Application]::DoEvents(); Start-Sleep 2; [System.Windows.Forms.Application]::DoEvents()
+          if ([W.U]::IsWindowVisible($strip)) { Write-Warning "напис не сховався на повному екрані" }
+          $full.Close(); Start-Sleep 2
+          if (-not [W.U]::IsWindowVisible($strip)) { throw "напис не повернувся" }
+          "напис біля годинника працює"
+          Stop-Process $p
           # режим «закріплено на робочому столі»
           Add-Type -Name D -Namespace W -MemberDefinition @'
           [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long p);

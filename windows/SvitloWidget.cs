@@ -18,7 +18,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Світло Полтавщина")]
-[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
 
 // Стани півгодини: 0 — немає даних, 1 — світло є, 2 — немає, 3 — перемикання.
 class Schedule
@@ -271,6 +271,10 @@ class Widget : Form
     DateTime hoverSince, awaySince;
     IntPtr iconHandle;
     string iconKey;
+    Strip strip; // напис біля годинника
+    readonly System.Windows.Forms.Timer follow = new System.Windows.Forms.Timer();
+    string head = "", tail = "";
+    Color dot;
 
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] struct SIZE { public int W, H; }
@@ -377,9 +381,27 @@ class Widget : Form
     {
         using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
         {
-            if (on) key.SetValue("SvitloWidget", "\"" + Application.ExecutablePath + "\"");
+            if (on) key.SetValue("SvitloWidget", "\"" + (File.Exists(Installed) ? Installed : Application.ExecutablePath) + "\"");
             else key.DeleteValue("SvitloWidget", false);
         }
+    }
+
+    static string Installed
+    {
+        get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SvitloWidget", "SvitloWidget.exe"); }
+    }
+
+    // Щоб завантажений файл можна було видалити чи перенести, а віджет і далі запускався.
+    static void Install()
+    {
+        if (string.Equals(Application.ExecutablePath, Installed, StringComparison.OrdinalIgnoreCase)) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Installed));
+            File.Copy(Application.ExecutablePath, Installed, true);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     void Start()
@@ -410,8 +432,13 @@ class Widget : Form
         hover.Tick += delegate { Watch(); };
         SetIcon(0, "");
         tray.Visible = true;
-        // exe могли перенести: оновлюємо шлях автозапуску
-        if (Autostart()) SetAutostart(true);
+        // поставив і забув: копія в себе, а першого разу ще й автозапуск
+        Install();
+        if (Setting("Installed", "") == "") { SetAutostart(true); Save("Installed", "1"); }
+        else if (Autostart()) SetAutostart(true);
+        follow.Interval = 500;
+        follow.Tick += delegate { Place(); };
+        follow.Start();
         schedule = Schedule.Cached();
 
         timer.Interval = 10000;
@@ -452,6 +479,9 @@ class Widget : Form
             else { Layer(); Redraw(); }
         };
         menu.Items.Add(fix);
+        var label = new ToolStripMenuItem("Напис біля годинника");
+        label.Click += delegate { Save("Strip", Setting("Strip", "1") == "1" ? "0" : "1"); Place(); };
+        menu.Items.Add(label);
         var auto = new ToolStripMenuItem("Запускати разом із Windows");
         auto.Click += delegate { SetAutostart(!Autostart()); };
         menu.Items.Add(auto);
@@ -465,6 +495,7 @@ class Widget : Form
             top.Checked = !desk && Setting("Top", "1") == "1";
             top.Enabled = !desk;
             fix.Checked = desk;
+            label.Checked = Setting("Strip", "1") == "1";
             auto.Checked = Autostart();
         };
         menu.Renderer = new ToolStripProfessionalRenderer(new DarkColors());
@@ -552,6 +583,7 @@ class Widget : Form
         var id = new ICONID { Window = window.Handle, Id = (int)typeof(NotifyIcon).GetField("id", hidden).GetValue(tray) };
         id.Size = Marshal.SizeOf(id);
         RECT r;
+        if (strip != null && strip.Visible && strip.Bounds.Contains(Cursor.Position)) return true;
         return Shell_NotifyIconGetRect(ref id, out r) == 0
             && Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom).Contains(Cursor.Position);
     }
@@ -626,29 +658,34 @@ class Widget : Form
     {
         var kyiv = Schedule.KyivNow();
         var all = Slots(kyiv);
-        int state = all[kyiv.Hour * 2 + kyiv.Minute / 30], next;
-        int minutes = Countdown(all, kyiv, out next);
+        int state = all[kyiv.Hour * 2 + kyiv.Minute / 30];
+        int target = Target(all, kyiv.Hour * 2 + kyiv.Minute / 30);
+        int minutes = target < 0 ? -1 : (int)Math.Ceiling(target * 30 - kyiv.TimeOfDay.TotalMinutes);
         SetIcon(state, minutes < 0 ? "" : Short(minutes));
+        Words(all, state, target, minutes, kyiv);
         var tip = "Черга " + queue + ": " + Title(state);
         // у схованому стані замість підказки спливає сам віджет
         tray.Text = tucked || peeking || desk ? "" : tip;
         if (!IsHandleCreated || !Visible) return;
 
-        using (var bitmap = Render())
-        {
-            var screen = GetDC(IntPtr.Zero);
-            var memory = CreateCompatibleDC(screen);
-            var handle = bitmap.GetHbitmap(Color.FromArgb(0));
-            var old = SelectObject(memory, handle);
-            var size = new SIZE { W = bitmap.Width, H = bitmap.Height };
-            var origin = new POINT();
-            var blend = new BLEND { Alpha = 255, Format = 1 };
-            UpdateLayeredWindow(Handle, screen, IntPtr.Zero, ref size, memory, ref origin, 0, ref blend, 2);
-            SelectObject(memory, old);
-            DeleteObject(handle);
-            DeleteDC(memory);
-            ReleaseDC(IntPtr.Zero, screen);
-        }
+        using (var bitmap = Render()) Present(Handle, bitmap);
+    }
+
+    // Віддає картинку прозорому вікну.
+    static void Present(IntPtr window, Bitmap bitmap)
+    {
+        var screen = GetDC(IntPtr.Zero);
+        var memory = CreateCompatibleDC(screen);
+        var handle = bitmap.GetHbitmap(Color.FromArgb(0));
+        var old = SelectObject(memory, handle);
+        var size = new SIZE { W = bitmap.Width, H = bitmap.Height };
+        var origin = new POINT();
+        var blend = new BLEND { Alpha = 255, Format = 1 };
+        UpdateLayeredWindow(window, screen, IntPtr.Zero, ref size, memory, ref origin, 0, ref blend, 2);
+        SelectObject(memory, old);
+        DeleteObject(handle);
+        DeleteDC(memory);
+        ReleaseDC(IntPtr.Zero, screen);
     }
 
     // Значок: блискавка в колі кольору стану.
@@ -715,6 +752,51 @@ class Widget : Form
         while (next < 96 && all[next] == state) next++;
         if (state == 0 || next >= 96 || all[next] == 0) return -1;
         return (int)Math.Ceiling(next * 30 - now.TimeOfDay.TotalMinutes);
+    }
+
+    // Головна зміна: без світла — коли його точно дадуть, інакше — перша зміна; -1 — невідомо.
+    static int Target(int[] all, int slot)
+    {
+        int state = all[slot];
+        if (state == 0) return -1;
+        for (int i = slot + 1; i < 96 && all[i] != 0; i++)
+            if (state == 2 ? all[i] == 1 : all[i] != state) return i;
+        return -1;
+    }
+
+    static string Long(int minutes)
+    {
+        int h = minutes / 60, m = minutes % 60;
+        return h == 0 ? m + " хв" : m == 0 ? h + " год" : h + " год " + m + " хв";
+    }
+
+    // Два рядки біля годинника.
+    void Words(int[] all, int state, int target, int minutes, DateTime now)
+    {
+        dot = StateColors[state];
+        if (schedule != null && schedule.Emergency(now) != "")
+        {
+            head = "Аварійні відключення";
+            tail = "графік може не діяти";
+            dot = StateColors[3];
+        }
+        else if (state == 0) { head = "Світло"; tail = "немає даних"; }
+        else if (target < 0) { head = Title(state); tail = "змін поки не видно"; }
+        else
+        {
+            head = (state == 2 ? "Світло о " : state == 3 ? "Перемикання до " : all[target] == 2 ? "Вимкнуть о " : "Перемикання о ") + Clock(target);
+            tail = "ще " + Long(minutes);
+        }
+        Place();
+    }
+
+    void Place()
+    {
+        // перезапуск провідника знищує вікно разом із панеллю — створюємо нове
+        if (strip != null && strip.Made && !strip.IsHandleCreated) { strip.Dispose(); strip = null; }
+        if (Setting("Strip", "1") != "1") { if (strip != null) strip.Hide(); return; }
+        if (strip == null) strip = new Strip(this);
+        strip.Follow();
     }
 
     // На значку місця на два-три знаки: до 99 — хвилини, далі — повні години.
@@ -1019,6 +1101,151 @@ class Widget : Form
         SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero);
         Save("X", Location.X.ToString());
         Save("Y", Location.Y.ToString());
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string name, string title);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out RECT rect);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, int which);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int size);
+
+    // Гра чи відео на весь екран: напис не повинен лізти поверх.
+    static bool Fullscreen()
+    {
+        var window = GetForegroundWindow();
+        var name = new StringBuilder(64);
+        RECT r;
+        if (window == IntPtr.Zero || IsZoomed(window) || GetClassName(window, name, 64) == 0 || !GetWindowRect(window, out r)) return false;
+        var kind = name.ToString();
+        if (kind == "Progman" || kind == "WorkerW" || kind == "Shell_TrayWnd") return false;
+        var screen = Screen.PrimaryScreen.Bounds;
+        return r.Left <= screen.Left && r.Top <= screen.Top && r.Right >= screen.Right && r.Bottom >= screen.Bottom;
+    }
+
+    // Два рядки на панелі завдань ліворуч від значків, як годинник.
+    class Strip : Form
+    {
+        readonly Widget widget;
+        string drawn;
+        int wide, downX, startShift;
+        bool down, moved;
+        public bool Made;
+
+        public Strip(Widget widget)
+        {
+            this.widget = widget;
+            Text = "SvitloStrip";
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Location = new Point(-4000, -4000);
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var p = base.CreateParams;
+                p.ExStyle |= 0x80000 | 0x80 | 0x8 | 0x08000000; // прозоре, не в Alt+Tab, поверх, без фокуса
+                return p;
+            }
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        public void Follow()
+        {
+            var bar = FindWindow("Shell_TrayWnd", null);
+            var notify = FindWindowEx(bar, IntPtr.Zero, "TrayNotifyWnd", null);
+            RECT b, n;
+            // збоку екрана двом рядкам немає місця
+            if (notify == IntPtr.Zero || !GetWindowRect(bar, out b) || !GetWindowRect(notify, out n)
+                || b.Right - b.Left < b.Bottom - b.Top || Fullscreen()) { Hide(); return; }
+
+            bool light;
+            using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                light = key != null && Convert.ToInt32(key.GetValue("SystemUsesLightTheme", 0)) == 1;
+            int height = b.Bottom - b.Top;
+            var now = widget.head + "|" + widget.tail + "|" + widget.dot.ToArgb() + "|" + light + "|" + height;
+            Bitmap picture = null;
+            if (now != drawn || !IsHandleCreated) picture = Picture(height, light);
+
+            int shift;
+            int.TryParse(Setting("Shift", "0"), out shift);
+            int x = Math.Max(b.Left, Math.Min(n.Left - wide - shift, n.Left - wide));
+            if (!Visible) Show();
+            Made = true;
+            if (GetWindow(Handle, 4) != bar) // власник — панель: напис завжди над нею
+            {
+                if (IntPtr.Size == 8) SetLong64(Handle, -8, bar);
+                else SetLong32(Handle, -8, bar.ToInt32());
+            }
+            SetWindowPos(Handle, (IntPtr)(-1), x, b.Top, wide, height, 0x10);
+            UpdateBounds();
+            if (picture == null) return;
+            using (picture) Present(Handle, picture);
+            drawn = now;
+        }
+
+        Bitmap Picture(int height, bool light)
+        {
+            float s = widget.scale;
+            var fore = light ? Color.FromArgb(26, 26, 26) : Color.White;
+            using (var big = new Font(Semi, 12 * s, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var small = new Font(Regular, 12 * s, FontStyle.Regular, GraphicsUnit.Pixel))
+            {
+                using (var probe = Graphics.FromHwnd(IntPtr.Zero))
+                    wide = (int)Math.Ceiling(Math.Max(probe.MeasureString(widget.head, big).Width, probe.MeasureString(widget.tail, small).Width) + 22 * s);
+                var bitmap = new Bitmap(wide, height, PixelFormat.Format32bppPArgb);
+                using (var g = Graphics.FromImage(bitmap))
+                {
+                    g.Clear(Color.FromArgb(1, 0, 0, 0)); // майже прозоре, але клацається
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                    using (var brush = new SolidBrush(widget.dot)) g.FillEllipse(brush, 3 * s, height / 2f - 4 * s, 8 * s, 8 * s);
+                    using (var brush = new SolidBrush(fore))
+                    {
+                        g.DrawString(widget.head, big, brush, 15 * s, height / 2f - 16 * s);
+                        g.DrawString(widget.tail, small, brush, 15 * s, height / 2f);
+                    }
+                }
+                return bitmap;
+            }
+        }
+
+        // Клац — віджет; потягнути вбік — переставити, якщо напис комусь заважає.
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            down = true;
+            moved = false;
+            downX = Cursor.Position.X;
+            int.TryParse(Setting("Shift", "0"), out startShift);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (!down) { widget.Hovered(); return; }
+            int by = downX - Cursor.Position.X;
+            if (!moved && Math.Abs(by) < 5) return;
+            moved = true;
+            Save("Shift", Math.Max(0, startShift + by).ToString());
+            Follow();
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Right)
+            {
+                SetForegroundWindow(Handle);
+                widget.ContextMenuStrip.Show(Cursor.Position);
+                return;
+            }
+            if (down && !moved) widget.Toggle();
+            down = false;
+        }
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
