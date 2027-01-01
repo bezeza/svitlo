@@ -17,7 +17,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Світло Полтавщина")]
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
 
 // Стани півгодини: 0 — немає даних, 1 — світло є, 2 — немає, 3 — перемикання.
 class Schedule
@@ -264,6 +264,7 @@ class Widget : Form
     DateTime triedAt = DateTime.MinValue;
     bool loading, quitting, hinted, stale;
     bool tucked, peeking; // сховано в трей; тимчасово показано при наведенні
+    bool desk, back; // закріплено на робочому столі; чи було видно до наведення
     readonly System.Windows.Forms.Timer hover = new System.Windows.Forms.Timer();
     Point iconAt, home; // де курсор зачепив значок; місце вікна на робочому столі
     DateTime hoverSince, awaySince;
@@ -277,6 +278,10 @@ class Widget : Form
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr handle);
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, int flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string name, string title);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetLong32(IntPtr hwnd, int index, int value);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetLong64(IntPtr hwnd, int index, IntPtr value);
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hWnd);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hWnd, IntPtr dc);
@@ -307,6 +312,7 @@ class Widget : Form
             var widget = new Widget(Setting("Queue", "6.2"), dpi / 96f);
             widget.Start();
             var handle = widget.Handle;
+            widget.Layer();
             widget.Tick();
             ThreadPool.RegisterWaitForSingleObject(show, delegate
             {
@@ -376,7 +382,7 @@ class Widget : Form
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         ClientSize = new Size((int)((W + 2 * M) * scale), (int)((H + 2 * M) * scale));
-        TopMost = Setting("Top", "1") == "1";
+        desk = Setting("Desk", "0") == "1";
 
         // на старому місці, якщо воно ще на якомусь екрані; інакше в правому нижньому куті
         var area = Screen.PrimaryScreen.WorkingArea;
@@ -429,8 +435,17 @@ class Widget : Form
         };
         menu.Items.Add(queues);
         var top = new ToolStripMenuItem("Поверх усіх вікон");
-        top.Click += delegate { TopMost = !TopMost; Save("Top", TopMost ? "1" : "0"); };
+        top.Click += delegate { Save("Top", Setting("Top", "1") == "1" ? "0" : "1"); Layer(); };
         menu.Items.Add(top);
+        var fix = new ToolStripMenuItem("Закріпити на робочому столі");
+        fix.Click += delegate
+        {
+            desk = !desk;
+            Save("Desk", desk ? "1" : "0");
+            if (desk) Pin();
+            else { Layer(); Redraw(); }
+        };
+        menu.Items.Add(fix);
         var auto = new ToolStripMenuItem("Запускати разом із Windows");
         auto.Click += delegate { SetAutostart(!Autostart()); };
         menu.Items.Add(auto);
@@ -439,7 +454,13 @@ class Widget : Form
         menu.Items.Add("Відкрити сайт", null, delegate { System.Diagnostics.Process.Start("https://bezeza.github.io/svitlo/"); });
         menu.Items.Add("Показати / сховати", null, delegate { Toggle(); });
         menu.Items.Add("Вийти", null, delegate { quitting = true; tray.Visible = false; Application.Exit(); });
-        menu.Opening += delegate { top.Checked = TopMost; auto.Checked = Autostart(); };
+        menu.Opening += delegate
+        {
+            top.Checked = !desk && Setting("Top", "1") == "1";
+            top.Enabled = !desk;
+            fix.Checked = desk;
+            auto.Checked = Autostart();
+        };
         menu.Renderer = new ToolStripProfessionalRenderer(new DarkColors());
         menu.Font = new Font("Segoe UI", 9.5f);
         Colorize(menu.Items);
@@ -464,6 +485,26 @@ class Widget : Form
 
     protected override bool ShowWithoutActivation { get { return true; } }
 
+    // Лежить на робочому столі: під усіма вікнами, не тягнеться й не забирає фокус.
+    bool Resting { get { return desk && !peeking; } }
+
+    void Layer()
+    {
+        TopMost = peeking || (!desk && Setting("Top", "1") == "1");
+        // власник «робочий стіл» — щоб не зникав після «Згорнути все»
+        var owner = Resting ? FindWindow("Progman", null) : IntPtr.Zero;
+        if (IntPtr.Size == 8) SetLong64(Handle, -8, owner);
+        else SetLong32(Handle, -8, owner.ToInt32());
+        if (Resting) SetWindowPos(Handle, (IntPtr)1, 0, 0, 0, 0, 0x13);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (Resting && m.Msg == 0x46) Marshal.WriteIntPtr(m.LParam, IntPtr.Size, (IntPtr)1); // завжди вниз
+        if (Resting && m.Msg == 0x21) { m.Result = (IntPtr)3; return; } // клік не активує
+        base.WndProc(ref m);
+    }
+
     // Показати на своєму місці й залишити.
     void Pin()
     {
@@ -479,7 +520,7 @@ class Widget : Form
     {
         hover.Stop();
         peeking = tucked = false;
-        TopMost = Setting("Top", "1") == "1";
+        Layer();
         Save("Hidden", "0");
     }
 
@@ -499,7 +540,7 @@ class Widget : Form
 
     void Hovered()
     {
-        if (Visible && !peeking) return;
+        if (Visible && !peeking && !desk) return;
         iconAt = Cursor.Position;
         if (hover.Enabled) return;
         hoverSince = DateTime.Now;
@@ -518,11 +559,12 @@ class Widget : Form
             if (DateTime.Now - hoverSince < TimeSpan.FromMilliseconds(300)) return;
             var area = Screen.FromPoint(at).WorkingArea;
             home = Location;
+            back = Visible;
             peeking = true;
             tucked = false;
             Location = new Point(Math.Max(area.Left, Math.Min(at.X - Width / 2, area.Right - Width)),
                 at.Y > area.Top + area.Height / 2 ? area.Bottom - Height : area.Top);
-            TopMost = true;
+            Layer();
             awaySince = DateTime.Now;
             Show();
             Redraw();
@@ -532,10 +574,11 @@ class Widget : Form
         if (DateTime.Now - awaySince < TimeSpan.FromMilliseconds(600)) return;
         hover.Stop();
         peeking = false;
-        tucked = true;
-        Hide();
+        tucked = !back;
+        if (tucked) Hide();
         Location = home;
-        TopMost = Setting("Top", "1") == "1";
+        Layer();
+        Redraw();
     }
 
     // Дані раз на 5 хвилин, після невдачі — за хвилину; перемальовуємо щоразу.
@@ -570,7 +613,7 @@ class Widget : Form
         if (state != iconState) SetIcon(state);
         var tip = "Черга " + queue + ": " + Title(state);
         // у схованому стані замість підказки спливає сам віджет
-        tray.Text = tucked || peeking ? "" : tip;
+        tray.Text = tucked || peeking || desk ? "" : tip;
         if (!IsHandleCreated || !Visible) return;
 
         using (var bitmap = Render())
@@ -787,7 +830,7 @@ class Widget : Form
         Write(g, "СВІТЛО ПОЛТАВЩИНА", Semi, 10.5f, Dim, 22, 18);
         Fill(g, new RectangleF(W - 104, 13, 56, 23), 11.5f, Color.FromArgb(26, 255, 255, 255));
         Write(g, "черга " + queue, Semi, 11, Fore, W - 76, 17, 0.5f);
-        using (var pen = new Pen(Dim, 1.5f))
+        if (!Resting) using (var pen = new Pen(Dim, 1.5f))
         {
             g.DrawLine(pen, W - 32, 20, W - 23, 29);
             g.DrawLine(pen, W - 23, 20, W - 32, 29);
@@ -867,7 +910,7 @@ class Widget : Form
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (e.Button != MouseButtons.Left) return;
+        if (e.Button != MouseButtons.Left || Resting) return;
         float x = e.X / scale - M, y = e.Y / scale - M;
         if (x > W - 42 && x < W - 8 && y > 8 && y < 40)
         {
@@ -878,7 +921,8 @@ class Widget : Form
             hinted = true;
             return;
         }
-        if (peeking) Settle(); // клацнули по тимчасовому вікну — лишаємо там, де воно є
+        // клацнули по тимчасовому вікну: закріплене повертаємо на місце, інше лишаємо тут
+        if (peeking) { if (desk) { Pin(); return; } Settle(); }
         ReleaseCapture();
         SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero);
         Save("X", Location.X.ToString());

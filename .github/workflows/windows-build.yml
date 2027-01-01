@@ -92,7 +92,7 @@ jobs:
           $found = 0
           for ($x = $area.Right - 20; $x -gt $area.Right - 420; $x -= 12) {
             [W.U]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 100
-            [W.U]::SetCursorPos($x + 2, $y) | Out-Null; Start-Sleep -Milliseconds 700
+            [W.U]::mouse_event(1, 2, 0, 0, 0); Start-Sleep -Milliseconds 100; [W.U]::mouse_event(1, -1, 0, 0, 0); Start-Sleep -Milliseconds 700
             if (Visible) { $found = $x; break }
           }
           if (-not $found) { Shot nohover; Write-Warning "значок на панелі не знайдено" }
@@ -100,13 +100,41 @@ jobs:
             Shot hover
             [W.U]::SetCursorPos(100, 100) | Out-Null; Start-Sleep 2
             if (Visible) { throw "після відведення курсора вікно не сховалось" }
-            [W.U]::SetCursorPos($found, $y) | Out-Null; Start-Sleep -Milliseconds 100
+            [W.U]::SetCursorPos($found, $y) | Out-Null; [W.U]::mouse_event(1, 1, 0, 0, 0); Start-Sleep -Milliseconds 100
             Click ($found + 2) $y 2 4
             [W.U]::SetCursorPos(100, 100) | Out-Null; Start-Sleep 2
             if (-not (Visible)) { throw "клік по значку не закріпив вікно" }
             "наведення й клік по значку працюють"
           }
           Stop-Process $p
+          # режим «закріплено на робочому столі»
+          Add-Type -Name D -Namespace W -MemberDefinition @'
+          [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long p);
+          '@
+          Set-ItemProperty HKCU:\Software\SvitloWidget Desk 1
+          Set-ItemProperty HKCU:\Software\SvitloWidget Hidden 0
+          Set-ItemProperty HKCU:\Software\SvitloWidget X ([string]($area.Right - 380))
+          Set-ItemProperty HKCU:\Software\SvitloWidget Y ([string]($area.Bottom - 380))
+          (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+          $p = Start-Process out\SvitloWidget.exe -PassThru
+          Start-Sleep 12
+          $cx = $area.Right - 190; $cy = $area.Bottom - 190
+          function OnTop { [W.D]::WindowFromPoint(([long]$cy -shl 32) -bor $cx) -eq (Window) }
+          if (-not (OnTop)) { Shot nodesk; throw "на робочому столі віджета не видно" }
+          [W.U]::SetCursorPos($cx, $cy) | Out-Null; [W.U]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 300
+          [W.U]::mouse_event(1, -200, -100, 0, 0); Start-Sleep -Milliseconds 300
+          [W.U]::mouse_event(4, 0, 0, 0, 0); [W.U]::SetCursorPos(100, 100) | Out-Null; Start-Sleep 1
+          if (-not (OnTop)) { throw "закріплений віджет зрушив" }
+          $n = Start-Process notepad -PassThru; Start-Sleep 4
+          (New-Object -ComObject WScript.Shell).SendKeys("% x"); Start-Sleep 2
+          Shot under
+          if (OnTop) { throw "закріплений віджет лежить поверх вікна" }
+          (New-Object -ComObject Shell.Application).ToggleDesktop(); Start-Sleep 3
+          Shot desk
+          if (OnTop) { "закріплення на робочому столі працює" }
+          else { Write-Warning "після «Показати робочий стіл» віджет зник" }
+          Stop-Process $p
+          Stop-Process -Name notepad -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         with:
           name: svitlo-windows
