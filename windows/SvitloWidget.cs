@@ -20,7 +20,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Світло Полтавщина")]
-[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.0.0")]
 
 // Стани півгодини: 0 — немає даних, 1 — світло є, 2 — немає, 3 — перемикання.
 class Schedule
@@ -256,7 +256,9 @@ class Widget : Form
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const int W = 340, H = 340, M = 20; // картка і поле під тінь
 
-    static readonly Color Fore = Color.FromArgb(244, 246, 250), Dim = Color.FromArgb(142, 150, 168), Faint = Color.FromArgb(94, 102, 120);
+    // кольори картки залежать від теми й прозорості, їх ставить Dress()
+    static Color Fore, Dim, Faint, Upper, Lower, Rim, Chip, Notice;
+    static int solid = 100; // непрозорість тла, %; текст завжди непрозорий
     static readonly Color[] StateColors = { Color.FromArgb(98, 106, 124), Color.FromArgb(48, 209, 122), Color.FromArgb(255, 86, 94), Color.FromArgb(255, 190, 46) };
 
     readonly float scale;
@@ -360,8 +362,57 @@ class Widget : Form
         }
     }
 
+    static bool WindowsLight()
+    {
+        using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+            return key != null && Convert.ToInt32(key.GetValue("AppsUseLightTheme", 0)) == 1;
+    }
+
+    static void Dress(string theme, int percent)
+    {
+        solid = Math.Max(40, Math.Min(percent, 100));
+        if (theme == "auto") theme = WindowsLight() ? "light" : "dark";
+        bool light = theme == "light", blue = theme == "blue";
+        Fore = light ? Color.FromArgb(22, 26, 36) : Color.FromArgb(244, 246, 250);
+        Dim = light ? Color.FromArgb(82, 90, 108) : blue ? Color.FromArgb(166, 188, 220) : Color.FromArgb(142, 150, 168);
+        Faint = light ? Color.FromArgb(118, 126, 144) : blue ? Color.FromArgb(120, 146, 186) : Color.FromArgb(94, 102, 120);
+        Upper = light ? Color.FromArgb(253, 254, 255) : blue ? Color.FromArgb(32, 64, 108) : Color.FromArgb(34, 37, 48);
+        Lower = light ? Color.FromArgb(232, 236, 244) : blue ? Color.FromArgb(14, 28, 56) : Color.FromArgb(17, 18, 25);
+        Rim = light ? Color.FromArgb(40, 0, 0, 0) : Color.FromArgb(34, 255, 255, 255);
+        Chip = light ? Color.FromArgb(18, 0, 0, 0) : Color.FromArgb(26, 255, 255, 255);
+        Notice = light ? Color.FromArgb(150, 92, 0) : StateColors[3];
+    }
+
+    // Колір тла з урахуванням прозорості.
+    static Color Thin(Color color)
+    {
+        return Color.FromArgb(color.A * solid / 100, color);
+    }
+
+    // Для збірки: теми й прозорість на строкатих шпалерах.
+    static void ThemeSheet(string path, Schedule sample)
+    {
+        var themes = new[] { "dark", "light", "blue", "dark", "light", "blue" };
+        using (var widget = new Widget("6.2", 1f))
+        using (var sheet = new Bitmap((W + 2 * M) * 3, (H + 2 * M) * 2))
+        using (var g = Graphics.FromImage(sheet))
+        {
+            widget.schedule = sample;
+            using (var wall = new LinearGradientBrush(new Rectangle(0, 0, sheet.Width, sheet.Height), Color.FromArgb(120, 190, 255), Color.FromArgb(20, 60, 170), 35f))
+                g.FillRectangle(wall, 0, 0, sheet.Width, sheet.Height);
+            for (int i = 0; i < themes.Length; i++)
+            {
+                Dress(themes[i], i < 3 ? 100 : 70);
+                using (var card = widget.Render()) g.DrawImage(card, (i % 3) * (W + 2 * M), i / 3 * (H + 2 * M), card.Width, card.Height);
+            }
+            sheet.Save(path, ImageFormat.Png);
+        }
+    }
+
     static void Shots(string folder)
     {
+        ThemeSheet(Path.Combine(folder, "themes.png"), Schedule.Demo(1, true));
+        Dress("dark", 100);
         TraySheet(Path.Combine(folder, "tray.png"));
         var names = new[] { "on", "off", "maybe", "emergency", "live" };
         foreach (var name in names)
@@ -530,6 +581,27 @@ class Widget : Form
             warn.DropDownItems.Add(item);
         }
         menu.Items.Add(warn);
+        var looks = new ToolStripMenuItem("Тема");
+        var names = new[] { "auto", "dark", "light", "blue" };
+        var titles = new[] { "Як у Windows", "Темна", "Світла", "Синя" };
+        for (int i = 0; i < names.Length; i++)
+        {
+            var item = new ToolStripMenuItem(titles[i]);
+            item.Tag = names[i];
+            item.Click += delegate(object sender, EventArgs e) { Save("Theme", (string)((ToolStripMenuItem)sender).Tag); Redraw(); };
+            looks.DropDownItems.Add(item);
+        }
+        menu.Items.Add(looks);
+        var glass = new ToolStripMenuItem("Прозорість");
+        foreach (var value in new[] { 100, 85, 70, 55 })
+        {
+            int percent = value;
+            var item = new ToolStripMenuItem(percent == 100 ? "Без прозорості" : (100 - percent) + " %");
+            item.Tag = percent.ToString();
+            item.Click += delegate { Save("Solid", percent.ToString()); Redraw(); };
+            glass.DropDownItems.Add(item);
+        }
+        menu.Items.Add(glass);
         var auto = new ToolStripMenuItem("Запускати разом із Windows");
         auto.Click += delegate { SetAutostart(!Autostart()); };
         menu.Items.Add(auto);
@@ -545,6 +617,8 @@ class Widget : Form
             fix.Checked = desk;
             label.Checked = Setting("Strip", "1") == "1";
             foreach (ToolStripMenuItem item in warn.DropDownItems) item.Checked = (string)item.Tag == Setting("Lead", "30");
+            foreach (ToolStripMenuItem item in looks.DropDownItems) item.Checked = (string)item.Tag == Setting("Theme", "auto");
+            foreach (ToolStripMenuItem item in glass.DropDownItems) item.Checked = (string)item.Tag == Setting("Solid", "100");
             auto.Checked = Autostart();
         };
         menu.Renderer = new ToolStripProfessionalRenderer(new DarkColors());
@@ -557,7 +631,7 @@ class Widget : Form
     {
         foreach (ToolStripItem item in items)
         {
-            item.ForeColor = Fore;
+            item.ForeColor = Color.FromArgb(244, 246, 250);
             var parent = item as ToolStripMenuItem;
             if (parent != null && parent.HasDropDownItems) Colorize(parent.DropDownItems);
         }
@@ -718,6 +792,9 @@ class Widget : Form
         tray.Text = tucked || peeking || desk ? "" : tip;
         if (!IsHandleCreated || !Visible) return;
 
+        int percent;
+        if (!int.TryParse(Setting("Solid", "100"), out percent)) percent = 100;
+        Dress(Setting("Theme", "auto"), percent);
         using (var bitmap = Render()) Present(Handle, bitmap);
     }
 
@@ -1008,7 +1085,7 @@ class Widget : Form
         }
         if (now < 0) return;
         float x = bar.X + now * bar.Width;
-        Fill(g, new RectangleF(x - 2.5f, y - 4, 5, height + 8), 2.5f, Color.FromArgb(22, 24, 32));
+        Fill(g, new RectangleF(x - 2.5f, y - 4, 5, height + 8), 2.5f, Lower);
         Fill(g, new RectangleF(x - 1.25f, y - 3, 2.5f, height + 6), 1.25f, Fore);
     }
 
@@ -1060,11 +1137,14 @@ class Widget : Form
         var accent = StateColors[state];
 
         // тінь, картка, відблиск кольору стану
-        for (int i = M; i > 0; i -= 2) Fill(g, new RectangleF(-i, -i + 5, W + 2 * i, H + 2 * i), 20 + i, Color.FromArgb(8, 0, 0, 0));
         var card = new RectangleF(0, 0, W, H);
+        var outside = g.Save();
+        using (var path = Rounded(card, 20)) g.SetClip(path, CombineMode.Exclude);
+        for (int i = M; i > 0; i -= 2) Fill(g, new RectangleF(-i, -i + 5, W + 2 * i, H + 2 * i), 20 + i, Thin(Color.FromArgb(8, 0, 0, 0)));
+        g.Restore(outside);
         using (var path = Rounded(card, 20))
         {
-            using (var back = new LinearGradientBrush(card, Color.FromArgb(34, 37, 48), Color.FromArgb(17, 18, 25), 90f))
+            using (var back = new LinearGradientBrush(card, Thin(Upper), Thin(Lower), 90f))
                 g.FillPath(back, path);
             var saved = g.Save();
             g.SetClip(path, CombineMode.Intersect);
@@ -1073,18 +1153,18 @@ class Widget : Form
                 glow.AddEllipse(-110, -130, 330, 300);
                 using (var brush = new PathGradientBrush(glow))
                 {
-                    brush.CenterColor = Color.FromArgb(62, accent);
+                    brush.CenterColor = Thin(Color.FromArgb(62, accent));
                     brush.SurroundColors = new[] { Color.FromArgb(0, accent) };
                     g.FillPath(brush, glow);
                 }
             }
             g.Restore(saved);
-            using (var edge = new Pen(Color.FromArgb(34, 255, 255, 255), 1)) g.DrawPath(edge, path);
+            using (var edge = new Pen(Rim, 1)) g.DrawPath(edge, path);
         }
 
         // шапка
         Write(g, "СВІТЛО ПОЛТАВЩИНА", Semi, 10.5f, Dim, 22, 18);
-        Fill(g, new RectangleF(W - 104, 13, 56, 23), 11.5f, Color.FromArgb(26, 255, 255, 255));
+        Fill(g, new RectangleF(W - 104, 13, 56, 23), 11.5f, Chip);
         Write(g, "черга " + queue, Semi, 11, Fore, W - 76, 17, 0.5f);
         if (!Resting) using (var pen = new Pen(Dim, 1.5f))
         {
@@ -1146,11 +1226,10 @@ class Widget : Form
         var emergency = schedule == null ? "" : schedule.Emergency(now);
         if (emergency != "")
         {
-            var amber = StateColors[3];
-            Fill(g, new RectangleF(14, 286, W - 28, 36), 10, Color.FromArgb(34, amber));
+            Fill(g, new RectangleF(14, 286, W - 28, 36), 10, Color.FromArgb(34, StateColors[3]));
             var lines = emergency.Split('\n');
-            Write(g, lines[0], Semi, 11, amber, 24, 290);
-            Write(g, lines[1], Regular, 10.5f, amber, 24, 305);
+            Write(g, lines[0], Semi, 11, Notice, 24, 290);
+            Write(g, lines[1], Regular, 10.5f, Notice, 24, 305);
         }
         else Write(g, "Аварійних відключень не оголошено", Regular, 11, Faint, 22, 296);
 
@@ -1158,7 +1237,7 @@ class Widget : Form
         {
             bool old = stale || DateTime.Now - schedule.LoadedAt > TimeSpan.FromMinutes(30);
             var at = schedule.LoadedAt.ToString(schedule.LoadedAt.Date == DateTime.Now.Date ? "HH:mm" : "dd.MM HH:mm");
-            Write(g, old ? "Немає зв’язку · дані за " + at : "Оновлено " + at, Regular, 9.5f, old ? StateColors[3] : Faint, W / 2, 324, 0.5f);
+            Write(g, old ? "Немає зв’язку · дані за " + at : "Оновлено " + at, Regular, 9.5f, old ? Notice : Faint, W / 2, 324, 0.5f);
         }
     }
 

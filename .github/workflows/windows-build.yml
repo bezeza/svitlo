@@ -224,7 +224,7 @@ jobs:
           Start-Sleep 8
           if (-not $again.HasExited -or $new.HasExited) { throw "стара версія витіснила нову" }
           $kept = (Get-Item "$env:LOCALAPPDATA\SvitloWidget\SvitloWidget.exe").VersionInfo.FileMajorPart, (Get-Item "$env:LOCALAPPDATA\SvitloWidget\SvitloWidget.exe").VersionInfo.FileMinorPart -join "."
-          if ($kept -ne "1.6") { throw "встановлена копія стала $kept" }
+          $built = (Get-Item out\SvitloWidget.exe).VersionInfo; if ($kept -ne "$($built.FileMajorPart).$($built.FileMinorPart)") { throw "встановлена копія стала $kept" }
           "оновлення поверх старої версії працює"
           Stop-Process $new
       - uses: actions/upload-artifact@v4
