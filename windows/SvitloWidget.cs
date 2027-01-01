@@ -465,7 +465,14 @@ class Widget : Form
         tray.Visible = true;
         // поставив і забув: копія в себе, а першого разу ще й автозапуск
         Install();
-        if (Setting("Installed", "") == "") { SetAutostart(true); Save("Installed", "1"); }
+        if (Setting("Installed", "") == "")
+        {
+            SetAutostart(true);
+            Save("Installed", "1");
+            // черга в кожного своя, а мовчки показана чужа вводить в оману
+            if (Setting("Queue", "") == "")
+                tray.ShowBalloonTip(15000, "Перевірте свою чергу", "Зараз показую чергу " + queue + ". Змінити: правою кнопкою по значку → «Черга».", ToolTipIcon.Info);
+        }
         else if (Autostart()) SetAutostart(true);
         follow.Interval = 500;
         follow.Tick += delegate { Place(); };
