@@ -36,15 +36,51 @@ jobs:
       - name: Запустити по-справжньому і зняти екран
         shell: pwsh
         run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -Name U -Namespace W -MemberDefinition @'
+          [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+          [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+          [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+          [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);
+          '@
+          # заголовок вікна українською: збираємо з кодів, щоб не залежати від кодування скрипта
+          $title = -join ([char[]](0x421,0x432,0x456,0x442,0x43B,0x43E,0x20,0x41F,0x43E,0x43B,0x442,0x430,0x432,0x449,0x438,0x43D,0x430))
+          function Window { [W.U]::FindWindow([NullString]::Value, $title) }
+          function Visible { [W.U]::IsWindowVisible((Window)) }
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $shot = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
+            $shot.Save("$PWD\out\shots\$name.png")
+          }
+          function Click($x, $y, $down, $up) {
+            [W.U]::SetCursorPos($x, $y) | Out-Null
+            Start-Sleep -Milliseconds 300
+            [W.U]::mouse_event($down, 0, 0, 0, 0); [W.U]::mouse_event($up, 0, 0, 0, 0)
+            Start-Sleep 2
+          }
+          (New-Object -ComObject Shell.Application).MinimizeAll()
           $p = Start-Process out\SvitloWidget.exe -PassThru
           Start-Sleep 20
-          if ($p.HasExited) { Write-Error "віджет закрився"; exit 1 }
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $shot = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
-          $shot.Save("$PWD\out\shots\screen.png")
+          if ($p.HasExited) { throw "віджет закрився" }
+          if (-not (Visible)) { throw "вікна немає" }
+          Shot screen
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+          $left = $area.Right - 380; $top = $area.Bottom - 380
+          Click ($left + 150) ($top + 150) 8 16
+          [W.U]::SetCursorPos(0, 0) | Out-Null
+          [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{RIGHT}"); Start-Sleep 2
+          Shot menu
+          [System.Windows.Forms.SendKeys]::SendWait("{ESC}{ESC}"); Start-Sleep 2
+          Click ($left + 333) ($top + 44) 2 4
+          if (Visible) { throw "хрестик не сховав вікно" }
+          Shot hidden
+          Start-Process out\SvitloWidget.exe -Wait
+          Start-Sleep 3
+          if (-not (Visible)) { throw "повторний запуск не показав вікно" }
+          if ($p.HasExited) { throw "віджет закрився" }
           Stop-Process $p
+          "хрестик і повторний запуск працюють"
       - uses: actions/upload-artifact@v4
         with:
           name: svitlo-windows

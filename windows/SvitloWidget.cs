@@ -211,12 +211,17 @@ class Schedule
         var names = new List<string>();
         foreach (var x in emergency)
         {
-            int type = Convert.ToInt32(Field(x, "unloadingtypeid"));
-            if ((type != 1 && type != 2) || (Field(x, "unloaddata") as string) != day) continue;
-            if (minute >= Convert.ToInt32(Field(x, "endhour")) * 60 + Convert.ToInt32(Field(x, "endminute"))) continue;
-            from = Math.Min(from, Convert.ToInt32(Field(x, "beginhour")) * 60 + Convert.ToInt32(Field(x, "beginminute")));
-            var name = type == 1 ? "ГАВ" : "СГАВ";
-            if (!names.Contains(name)) names.Add(name);
+            // один зіпсований запис не має валити віджет
+            try
+            {
+                int type = Convert.ToInt32(Field(x, "unloadingtypeid"));
+                if ((type != 1 && type != 2) || (Field(x, "unloaddata") as string) != day) continue;
+                if (minute >= Convert.ToInt32(Field(x, "endhour")) * 60 + Convert.ToInt32(Field(x, "endminute"))) continue;
+                from = Math.Min(from, Convert.ToInt32(Field(x, "beginhour")) * 60 + Convert.ToInt32(Field(x, "beginminute")));
+                var name = type == 1 ? "ГАВ" : "СГАВ";
+                if (!names.Contains(name)) names.Add(name);
+            }
+            catch (FormatException) { }
         }
         if (names.Count == 0) return "";
         names.Sort();
@@ -741,7 +746,7 @@ class Widget : Form
         var coming = Upcoming(all, slot);
         if (coming != "")
         {
-            float used = Write(g, "Далі без світла  ", Regular, 11.5f, Dim, 22, 266);
+            float used = Write(g, "Далі без світла", Regular, 11.5f, Dim, 22, 266) + 8;
             Write(g, coming, Semi, 11.5f, Fore, 22 + used, 266);
         }
 
