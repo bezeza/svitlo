@@ -57,7 +57,14 @@ button,select{font:inherit;color:inherit}
 button:focus-visible,select:focus-visible{outline:2px solid var(--tx);outline-offset:2px}
 header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px}
 .coffee{margin-left:auto;display:grid;place-items:center;width:38px;height:38px;border:1px solid var(--line);border-radius:50%;text-decoration:none;font-size:18px;flex:none}
-body.wall .coffee{display:none}
+.gear{display:grid;place-items:center;width:38px;height:38px;border:1px solid var(--line);border-radius:50%;background:var(--card);color:var(--tx);font-size:20px;line-height:1;cursor:pointer;flex:none}
+.gear[aria-expanded=true]{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.look[hidden]{display:none}
+.look .walllink{margin-top:10px}
+body.wall .coffee,body.wall .gear{display:none}
+/* на телефоні чотири елементи вгорі мають вміститися в один ряд */
+@media (min-width:360px){.loc{white-space:nowrap}}
+@media (max-width:420px){header{gap:6px}.coffee,.gear{width:34px;height:34px}.q select{padding-left:12px;padding-right:28px}}
 h1{font-size:22px;font-weight:750;letter-spacing:-.02em;line-height:1}
 .loc{font-size:13px;color:var(--mut);margin-top:2px}
 .q{position:relative}
@@ -240,6 +247,7 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
 @media (min-width:900px){
   body{max-width:1240px;padding:24px 28px 40px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch}
   header{grid-column:1/-1;order:-3;margin:0}
+  .look{grid-column:1/-1;order:-2;margin:0}
   .banner,.stale,.err{grid-column:1/-1;order:-2;margin:0}
   .card,.hero,.allbtn{margin:0}
   #hero{grid-column:1;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:22px}
@@ -249,7 +257,7 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
   #chg{grid-column:3}
   .allbtn,#gridcard,.donate{grid-column:1/-1}
   .notes{grid-column:1}
-  .theme,.pal,.palhint,.foot,.walllink,.author{grid-column:1/-1}
+  .foot,.author{grid-column:1/-1}
   .hero-b{font-size:84px}
   .dot{width:34px;height:34px}
   .hours{gap:8px}
@@ -259,11 +267,12 @@ button.irow{border-left:0;border-right:0;border-bottom:0;background:transparent;
   body{max-width:none;display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:12px 16px;align-items:start;
     padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
   header{grid-column:1/-1;order:-3;margin:0}
+  .look{grid-column:1/-1;order:-2;margin:0}
   .banner,.stale,.err{grid-column:1/-1;order:-2;margin:0}
   .card,.hero,.allbtn{margin:0}
   #hero{grid-column:1;grid-row:span 4;background:none;border:0;padding:0}
   #nextcard,#todaycard,#tomcard,#chg{grid-column:2}
-  .allbtn,#gridcard,.donate,.notes,.theme,.pal,.palhint,.foot,.walllink,.author{grid-column:1/-1}
+  .allbtn,#gridcard,.donate,.notes,.foot,.author{grid-column:1/-1}
   .hero-b{font-size:54px}
 }
 
@@ -363,7 +372,18 @@ body.wall .hero-now{margin-left:0}
   </div>
   <a class="coffee" href="https://send.monobank.ua/jar/8Hqt4ZL4oD" target="_blank" rel="noopener" aria-label="Підтримати проєкт" title="Підтримати проєкт">☕</a>
   <label class="q"><select id="q" aria-label="Черга"></select></label>
+  <button type="button" class="gear" id="gear" aria-label="Вигляд" title="Вигляд" aria-expanded="false" aria-controls="look">⚙</button>
 </header>
+<div class="card look" id="look" hidden>
+<div class="theme" role="group" aria-label="Тема">
+  <button type="button" data-theme="auto" aria-pressed="false">Авто</button>
+  <button type="button" data-theme="light" aria-pressed="false">День</button>
+  <button type="button" data-theme="dark" aria-pressed="false">Ніч</button>
+</div>
+<div class="pal" role="group" aria-label="Колірна схема" id="pal"></div>
+<p class="palhint" id="palhint"></p>
+<a class="walllink" id="wallLink" href="?v=wall">Режим на стіну</a>
+</div>
 
 <section class="hero" id="hero" aria-live="polite">
   <div class="hero-head">
@@ -458,14 +478,6 @@ body.wall .hero-now{margin-left:0}
   <script>if(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)) document.getElementById("apk").hidden=document.getElementById("win").hidden=true;</script>
 </section>
 
-<div class="theme" role="group" aria-label="Тема">
-  <button type="button" data-theme="auto" aria-pressed="false">Авто</button>
-  <button type="button" data-theme="light" aria-pressed="false">День</button>
-  <button type="button" data-theme="dark" aria-pressed="false">Ніч</button>
-</div>
-<div class="pal" role="group" aria-label="Колірна схема" id="pal"></div>
-<p class="palhint" id="palhint"></p>
-<a class="walllink" id="wallLink" href="?v=wall">Режим на стіну</a>
 <p class="foot" id="foot"></p>
 <p class="author"><b>bezeza</b>чекаємо на світло разом</p>
 <a class="walloff" href="./">Вийти з режиму на стіну</a>
@@ -1088,6 +1100,11 @@ function initTheme(){
     });
     $("palhint").textContent = (pal==="amoled"&&!dark) ? "AMOLED працює лише вночі: ввімкни режим «Ніч»" : "";
   }
+  $("gear").addEventListener("click", function(){
+    var open=$("look").hidden;
+    $("look").hidden=!open;
+    this.setAttribute("aria-expanded", open);
+  });
   document.querySelectorAll(".theme button").forEach(function(b){
     b.addEventListener("click", function(){ set("svitlo-theme", b.getAttribute("data-theme")); apply(); });
   });
