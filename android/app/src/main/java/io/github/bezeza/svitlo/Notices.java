@@ -118,10 +118,14 @@ public class Notices extends BroadcastReceiver {
         String state = Schedule.plain(s.slots[cur]) + (emergency == null ? "" : " · ⚠️ аварійні");
         String note = (emergency == null ? "" : "⚠️ аварійні з " + emergency + " · ")
             + "черга " + queue + (stale ? " · дані могли застаріти" : "");
+        // значок у шторці фарбуємо за станом: тими ж кольорами, що й графік
+        Theme t = Store.theme(c);
+        int color = s.slots[cur] == Schedule.ON ? t.on : s.slots[cur] == Schedule.OFF ? t.off
+            : s.slots[cur] == Schedule.MAYBE ? t.maybe : t.unknown;
         // та сама смужка, що й у віджеті; позначку «зараз» посуває фонове оновлення раз на 15 хвилин
         float font = c.getResources().getConfiguration().fontScale;
         android.graphics.Bitmap graph = Painter.draw(360, Math.round(96 * Store.textScale(font)),
-            c.getResources().getDisplayMetrics().density, font, Store.theme(c), s, now, queue,
+            c.getResources().getDisplayMetrics().density, font, t, s, now, queue,
             SvitloWidget.updated(json), stale, null, false, null);
         String verb = change < 0 ? null : Schedule.verb(s.slots[cur], s.slots[change]);
         long left = until - System.currentTimeMillis();
@@ -132,6 +136,7 @@ public class Notices extends BroadcastReceiver {
         big.setImageViewBitmap(R.id.graph, graph);
         Notification.Builder b = new Notification.Builder(c, TIMER_CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)
+            .setColor(color)
             // ці два рядки — для годинників і читачів екрана; на телефоні видно власний вигляд
             .setContentTitle(state)
             .setContentText(s.next(now) + " · " + note)
