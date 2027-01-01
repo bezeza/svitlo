@@ -1208,7 +1208,8 @@ class Widget : Form
             using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
                 light = key != null && Convert.ToInt32(key.GetValue("SystemUsesLightTheme", 0)) == 1;
             int height = b.Bottom - b.Top;
-            var now = widget.head + "|" + widget.tail + "|" + widget.dot.ToArgb() + "|" + light + "|" + height;
+            Color color = widget.dot;
+            var now = widget.head + "|" + widget.tail + "|" + color.ToArgb() + "|" + light + "|" + height;
             Bitmap picture = null;
             if (now != drawn || !IsHandleCreated) picture = Picture(height, light);
 
