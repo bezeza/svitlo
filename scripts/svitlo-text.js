@@ -218,6 +218,10 @@ function durMin(mins){
   if(h) return h+" год";
   return m+" хв";
 }
+/** Відлік: понад годину — годинами, а в дужках усі хвилини. */
+function leftText(mins){
+  return mins < 60 ? durMin(mins) : durMin(mins)+" ("+mins+" хв)";
+}
 function durHours(n){
   if(n == null) return "немає даних";
   return durMin(n*60);
@@ -297,7 +301,7 @@ function changeText(q, notes, slots, kp, place, forDate){
         lines.push("🟢 Далі світло до "+html(hhmm(k)));
       }
       var left = Math.max(1, Math.round((nextBad*1800 - sec)/60));
-      lines.push("⏳ "+(slots[nextBad]==="maybe"?"Перемикання":"Вимкнуть")+" через "+left+" хв");
+      lines.push("⏳ "+(slots[nextBad]==="maybe"?"Перемикання":"Вимкнуть")+" через "+leftText(left));
     }
   }
   lines.push("❗️ Під час перемикання черг (до 30 хв) світла може не бути");
@@ -379,7 +383,7 @@ function nowText(q, today, tom, kp, place){
   else lines.push("🟡 <b>Перемикання</b>, світла може не бути");
   if(nxt){
     var left = Math.max(0, Math.round((nxt*1800 - (kp.h*3600+kp.m*60+kp.s))/60));
-    lines.push("⏳ Ще "+durMin(left));
+    lines.push("⏳ Ще "+leftText(left));
     var nst = seq[nxt];
     if(cur==="on") lines.push(nst==="maybe"?"⏭ Далі перемикання, світла може не бути":"⏭ Далі без світла");
     else if(nst==="on") lines.push("⏭ Далі світло");
