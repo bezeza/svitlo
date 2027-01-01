@@ -248,7 +248,7 @@ class Widget : Form
         StartPosition = FormStartPosition.Manual;
         Location = place;
 
-        ContextMenuStrip = Menu();
+        ContextMenuStrip = BuildMenu();
         tray.ContextMenuStrip = ContextMenuStrip;
         tray.DoubleClick += delegate { Show(); Activate(); };
         SetIcon(0);
@@ -262,7 +262,7 @@ class Widget : Form
         Load += delegate { Tick(); };
     }
 
-    ContextMenuStrip Menu()
+    ContextMenuStrip BuildMenu()
     {
         var menu = new ContextMenuStrip();
         var queues = new ToolStripMenuItem("Черга");
@@ -351,7 +351,7 @@ class Widget : Form
         return new[] { "Немає даних", "Світло є", "Світла немає", "Перемикання" }[state];
     }
 
-    static string Left(int minutes)
+    static string Span(int minutes)
     {
         int h = minutes / 60, m = minutes % 60;
         if (h == 0) return minutes + " хв";
@@ -422,7 +422,7 @@ class Widget : Form
             {
                 int minutes = (int)Math.Ceiling((next * 30) - now.TimeOfDay.TotalMinutes);
                 when = "До " + (next % 48 / 2).ToString("00") + ":" + (next % 2 * 30).ToString("00")
-                    + (next >= 48 ? " завтра" : "") + " · ще " + Left(minutes);
+                    + (next >= 48 ? " завтра" : "") + " · ще " + Span(minutes);
             }
         }
         Write(g, when, 12.5f, false, Fore, 12, 59);
