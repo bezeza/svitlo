@@ -18,7 +18,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Світло Полтавщина")]
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
 
 // Стани півгодини: 0 — немає даних, 1 — світло є, 2 — немає, 3 — перемикання.
 class Schedule
@@ -270,7 +270,7 @@ class Widget : Form
     Point home; // місце вікна на робочому столі
     DateTime hoverSince, awaySince;
     IntPtr iconHandle;
-    int iconState = -1;
+    string iconKey;
 
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] struct SIZE { public int W, H; }
@@ -329,6 +329,7 @@ class Widget : Form
 
     static void Shots(string folder)
     {
+        TraySheet(Path.Combine(folder, "tray.png"));
         var names = new[] { "on", "off", "maybe", "emergency", "live" };
         foreach (var name in names)
             using (var widget = new Widget("6.2", 2f))
@@ -407,7 +408,7 @@ class Widget : Form
         tray.MouseMove += delegate { Hovered(); };
         hover.Interval = 100;
         hover.Tick += delegate { Watch(); };
-        SetIcon(0);
+        SetIcon(0, "");
         tray.Visible = true;
         // exe могли перенести: оновлюємо шлях автозапуску
         if (Autostart()) SetAutostart(true);
@@ -624,8 +625,10 @@ class Widget : Form
     void Redraw()
     {
         var kyiv = Schedule.KyivNow();
-        int state = schedule == null ? 0 : schedule.Day(queue, kyiv)[kyiv.Hour * 2 + kyiv.Minute / 30];
-        if (state != iconState) SetIcon(state);
+        var all = Slots(kyiv);
+        int state = all[kyiv.Hour * 2 + kyiv.Minute / 30], next;
+        int minutes = Countdown(all, kyiv, out next);
+        SetIcon(state, minutes < 0 ? "" : Short(minutes));
         var tip = "Черга " + queue + ": " + Title(state);
         // у схованому стані замість підказки спливає сам віджет
         tray.Text = tucked || peeking || desk ? "" : tip;
@@ -694,16 +697,91 @@ class Widget : Form
         }
     }
 
-    void SetIcon(int state)
+    // Сьогодні й завтра півгодинами.
+    int[] Slots(DateTime now)
     {
-        using (var bitmap = Badge(32, StateColors[state]))
+        var all = new int[96];
+        if (schedule == null) return all;
+        schedule.Day(queue, now).CopyTo(all, 0);
+        schedule.Day(queue, now.AddDays(1)).CopyTo(all, 48);
+        return all;
+    }
+
+    // Хвилини до зміни за графіком (next — півгодина, з якої буде інакше); -1 — невідомо.
+    static int Countdown(int[] all, DateTime now, out int next)
+    {
+        int slot = now.Hour * 2 + now.Minute / 30, state = all[slot];
+        next = slot + 1;
+        while (next < 96 && all[next] == state) next++;
+        if (state == 0 || next >= 96 || all[next] == 0) return -1;
+        return (int)Math.Ceiling(next * 30 - now.TimeOfDay.TotalMinutes);
+    }
+
+    // На значку місця на два-три знаки: до 99 — хвилини, далі — повні години.
+    static string Short(int minutes)
+    {
+        return minutes < 100 ? minutes.ToString() : minutes / 60 + "г";
+    }
+
+    // Значок у треї: колір стану й час до зміни; без часу — блискавка.
+    static Bitmap TrayImage(int size, int state, string text)
+    {
+        if (text == "") return Badge(size, StateColors[state]);
+        var bitmap = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bitmap))
+        using (var number = new GraphicsPath())
+        using (var family = new FontFamily("Segoe UI"))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            Fill(g, new RectangleF(0, 0, size, size), size / 5f, StateColors[state]);
+            number.AddString(text, family, (int)FontStyle.Bold, 100, PointF.Empty, StringFormat.GenericTypographic);
+            var b = number.GetBounds();
+            // цифри на весь значок, але не розтягнуті в ширину
+            float tall = size * 0.72f / b.Height, wide = Math.Min(tall, size * 0.9f / b.Width);
+            using (var place = new Matrix(wide, 0, 0, tall, (size - b.Width * wide) / 2 - b.X * wide, (size - b.Height * tall) / 2 - b.Y * tall))
+                number.Transform(place);
+            // на червоному білі цифри, на зеленому й жовтому темні — так контрастніше
+            using (var brush = new SolidBrush(state == 2 ? Color.White : Color.FromArgb(17, 18, 25))) g.FillPath(brush, number);
+        }
+        return bitmap;
+    }
+
+    void SetIcon(int state, string text)
+    {
+        if (iconKey == state + text) return;
+        iconKey = state + text;
+        using (var bitmap = TrayImage(SystemInformation.SmallIconSize.Width, state, text))
         {
             var old = iconHandle;
             iconHandle = bitmap.GetHicon();
             tray.Icon = Icon.FromHandle(iconHandle);
             if (old != IntPtr.Zero) DestroyIcon(old);
         }
-        iconState = state;
+    }
+
+    // Для збірки: як виглядає значок на темній і світлій панелі (збільшено вчетверо).
+    static void TraySheet(string path)
+    {
+        int[] states = { 2, 2, 1, 1, 3, 0 };
+        string[] texts = { "45", "2г", "25", "11г", "30", "" };
+        int[] sizes = { 16, 24, 32 };
+        using (var sheet = new Bitmap(states.Length * 40 * 4, sizes.Length * 2 * 40 * 4))
+        using (var g = Graphics.FromImage(sheet))
+        {
+            g.InterpolationMode = InterpolationMode.NearestNeighbor;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            for (int row = 0; row < sizes.Length * 2; row++)
+            {
+                using (var panel = new SolidBrush(row < sizes.Length ? Color.FromArgb(32, 32, 32) : Color.FromArgb(238, 238, 238)))
+                    g.FillRectangle(panel, 0, row * 160, sheet.Width, 160);
+                int size = sizes[row % sizes.Length];
+                for (int i = 0; i < states.Length; i++)
+                    using (var icon = TrayImage(size, states[i], texts[i]))
+                        g.DrawImage(icon, i * 160 + (160 - size * 4) / 2, row * 160 + (160 - size * 4) / 2, size * 4, size * 4);
+            }
+            sheet.Save(path, ImageFormat.Png);
+        }
     }
 
     static string Title(int state)
@@ -810,11 +888,10 @@ class Widget : Form
     {
         var now = Schedule.KyivNow();
         int slot = now.Hour * 2 + now.Minute / 30;
-        var today = schedule == null ? new int[48] : schedule.Day(queue, now);
-        var tomorrow = schedule == null ? new int[48] : schedule.Day(queue, now.AddDays(1));
-        var all = new int[96];
-        today.CopyTo(all, 0);
-        tomorrow.CopyTo(all, 48);
+        var all = Slots(now);
+        int[] today = new int[48], tomorrow = new int[48];
+        Array.Copy(all, 0, today, 0, 48);
+        Array.Copy(all, 48, tomorrow, 0, 48);
         int state = today[slot];
         var accent = StateColors[state];
 
@@ -857,9 +934,9 @@ class Widget : Form
         var title = schedule == null ? (stale ? "Немає зв’язку" : "Завантажую…") : Title(state);
         Write(g, title, Semi, 25, Fore, 84, 51);
 
-        int next = slot + 1;
-        while (next < 96 && all[next] == state) next++;
-        bool known = state != 0 && next < 96 && all[next] != 0;
+        int next;
+        int minutes = Countdown(all, now, out next);
+        bool known = minutes >= 0;
         var until = known ? "до " + Clock(next) + (next >= 48 ? " завтра" : "")
             : state != 0 ? "змін за графіком поки не видно" : schedule == null ? "" : "графіка на сьогодні немає";
         Write(g, until, Regular, 13, Dim, 84, 84);
@@ -867,7 +944,7 @@ class Widget : Form
         // відлік
         if (known)
         {
-            int minutes = (int)Math.Ceiling(next * 30 - now.TimeOfDay.TotalMinutes), h = minutes / 60, m = minutes % 60;
+            int h = minutes / 60, m = minutes % 60;
             float x = 22;
             if (h > 0)
             {
