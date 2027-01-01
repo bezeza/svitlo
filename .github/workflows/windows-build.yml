@@ -194,6 +194,39 @@ jobs:
           else { Write-Warning "після «Показати робочий стіл» віджет зник" }
           Stop-Process $p
           Stop-Process -Name notepad -ErrorAction SilentlyContinue
+          # перезапуск провідника: віджет, значок і напис мають повернутися самі
+          Set-ItemProperty HKCU:\Software\SvitloWidget Desk 0
+          $p = Start-Process out\SvitloWidget.exe -PassThru
+          Start-Sleep 8
+          Stop-Process -Name explorer -Force; Start-Sleep 8
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }
+          Start-Sleep 20
+          Shot explorer
+          if ($p.HasExited) { throw "після перезапуску провідника віджет закрився" }
+          $strip = [W.U]::FindWindow([NullString]::Value, "SvitloStrip")
+          if (-not [W.U]::IsWindowVisible($strip)) { throw "після перезапуску провідника напис зник" }
+          if (-not (Visible)) { throw "після перезапуску провідника вікно зникло" }
+          "перезапуск провідника переживає"
+          Stop-Process $p; Start-Sleep 2
+          # оновлення: запуск новішої версії сам закриває стару
+          New-Item -ItemType Directory old | Out-Null
+          (Get-Content windows\SvitloWidget.cs -Raw -Encoding UTF8) -replace 'AssemblyVersion\("[\d.]+"\)', 'AssemblyVersion("1.0.0.0")' | Set-Content old\old.cs -Encoding UTF8
+          $wpf = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+          & "$wpf\csc.exe" /nologo /codepage:65001 /target:winexe /out:old\SvitloWidget.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /lib:"$wpf\WPF" /r:UIAutomationClient.dll /r:UIAutomationTypes.dll /r:WindowsBase.dll old\old.cs
+          $old = Start-Process old\SvitloWidget.exe -PassThru
+          Start-Sleep 8
+          if ($old.HasExited) { throw "стара версія не запустилась" }
+          $new = Start-Process out\SvitloWidget.exe -PassThru
+          Start-Sleep 10
+          if (-not $old.HasExited) { throw "стара версія лишилась працювати" }
+          if ($new.HasExited) { throw "нова версія не запустилась" }
+          $again = Start-Process old\SvitloWidget.exe -PassThru
+          Start-Sleep 8
+          if (-not $again.HasExited -or $new.HasExited) { throw "стара версія витіснила нову" }
+          $kept = (Get-Item "$env:LOCALAPPDATA\SvitloWidget\SvitloWidget.exe").VersionInfo.FileMajorPart, (Get-Item "$env:LOCALAPPDATA\SvitloWidget\SvitloWidget.exe").VersionInfo.FileMinorPart -join "."
+          if ($kept -ne "1.6") { throw "встановлена копія стала $kept" }
+          "оновлення поверх старої версії працює"
+          Stop-Process $new
       - uses: actions/upload-artifact@v4
         if: always()
         with:

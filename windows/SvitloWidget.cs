@@ -2,6 +2,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -19,7 +20,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Світло Полтавщина")]
-[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
 
 // Стани півгодини: 0 — немає даних, 1 — світло є, 2 — немає, 3 — перемикання.
 class Schedule
@@ -310,6 +311,7 @@ class Widget : Form
         if (args.Length == 2 && args[0] == "--icon") { WriteIcon(args[1]); return; }
         if (args.Length == 2 && args[0] == "--shot") { Shots(args[1]); return; }
 
+        Replace();
         bool first;
         using (new Mutex(true, "SvitloPoltavaWidget", out first))
         using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, "SvitloPoltavaShow"))
@@ -329,6 +331,32 @@ class Widget : Form
                 widget.BeginInvoke((MethodInvoker)delegate { widget.Pin(); });
             }, null, -1, false);
             Application.Run(widget);
+        }
+    }
+
+    static Version Mine { get { return Assembly.GetExecutingAssembly().GetName().Version; } }
+
+    static Version VersionOf(string path)
+    {
+        var v = FileVersionInfo.GetVersionInfo(path);
+        return new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart, v.FilePrivatePart);
+    }
+
+    // Запустили новішу версію — стару закриваємо самі, без «Вийти» вручну.
+    static void Replace()
+    {
+        var self = Process.GetCurrentProcess();
+        foreach (var other in Process.GetProcesses())
+        {
+            if (other.Id == self.Id || other.SessionId != self.SessionId
+                || !other.ProcessName.StartsWith("SvitloWidget", StringComparison.OrdinalIgnoreCase)) continue;
+            try
+            {
+                if (VersionOf(other.MainModule.FileName) >= Mine) continue;
+                other.Kill();
+                other.WaitForExit(5000);
+            }
+            catch (Exception) { } // вже закрився або чужий процес — тоді просто покажеться він
         }
     }
 
@@ -398,6 +426,8 @@ class Widget : Form
         if (string.Equals(Application.ExecutablePath, Installed, StringComparison.OrdinalIgnoreCase)) return;
         try
         {
+            // старий завантажений файл не має затирати новішу встановлену версію
+            if (File.Exists(Installed) && VersionOf(Installed) > Mine) return;
             Directory.CreateDirectory(Path.GetDirectoryName(Installed));
             File.Copy(Application.ExecutablePath, Installed, true);
         }
@@ -498,7 +528,7 @@ class Widget : Form
         menu.Items.Add(auto);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Оновити зараз", null, delegate { triedAt = DateTime.MinValue; Fetch(); });
-        menu.Items.Add("Відкрити сайт", null, delegate { System.Diagnostics.Process.Start("https://bezeza.github.io/svitlo/"); });
+        menu.Items.Add("Відкрити сайт", null, delegate { Process.Start("https://bezeza.github.io/svitlo/"); });
         menu.Items.Add("Показати / сховати", null, delegate { Toggle(); });
         menu.Items.Add("Вийти", null, delegate { quitting = true; tray.Visible = false; Application.Exit(); });
         menu.Opening += delegate
@@ -1264,8 +1294,7 @@ class Widget : Form
                 }
                 edge = found;
             }
-            catch (ElementNotAvailableException) { }
-            catch (COMException) { }
+            catch (Exception) { } // панель саме перебудовується — лишаємо попереднє
             return edge;
         }
 
