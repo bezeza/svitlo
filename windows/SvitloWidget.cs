@@ -14,6 +14,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
+using System.Windows.Automation;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -273,7 +274,7 @@ class Widget : Form
     string iconKey;
     Strip strip; // напис біля годинника
     readonly System.Windows.Forms.Timer follow = new System.Windows.Forms.Timer();
-    string head = "", tail = "";
+    string head = "", tail = "", brief = "", briefTail = "";
     Color dot;
 
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
@@ -827,6 +828,10 @@ class Widget : Form
             head = (state == 2 ? "Світло о " : state == 3 ? "Перемикання до " : all[target] == 2 ? "Вимкнуть о " : "Перемикання о ") + Clock(target);
             tail = "ще " + Long(minutes);
         }
+        // коротко — коли на панелі тісно
+        bool timed = target >= 0 && head != "Аварійні відключення";
+        brief = timed ? Clock(target) : "";
+        briefTail = timed ? Short(minutes) + (minutes < 100 ? " хв" : "") : "";
         Place();
     }
 
@@ -1172,6 +1177,8 @@ class Widget : Form
         int wide, downX, startShift;
         bool down, moved;
         public bool Made;
+        int edge;
+        DateTime looked;
 
         public Strip(Widget widget)
         {
@@ -1208,13 +1215,23 @@ class Widget : Form
             using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
                 light = key != null && Convert.ToInt32(key.GetValue("SystemUsesLightTheme", 0)) == 1;
             int height = b.Bottom - b.Top;
-            Color color = widget.dot;
-            var now = widget.head + "|" + widget.tail + "|" + color.ToArgb() + "|" + light + "|" + height;
-            Bitmap picture = null;
-            if (now != drawn || !IsHandleCreated) picture = Picture(height, light);
-
             int shift;
             int.TryParse(Setting("Shift", "0"), out shift);
+            // не налазити на значки програм; якщо людина сама пересунула напис — не чіпати
+            int room = shift > 0 ? int.MaxValue : n.Left - Edge(bar, b.Left, n.Left);
+            string head = widget.head, tail = widget.tail;
+            if (Measure(head, tail) > room)
+            {
+                head = widget.brief;
+                tail = widget.briefTail;
+                if (head == "" || Measure(head, tail) > room) { Hide(); return; }
+            }
+            wide = Measure(head, tail);
+            Color color = widget.dot;
+            var now = head + "|" + tail + "|" + color.ToArgb() + "|" + light + "|" + height;
+            Bitmap picture = null;
+            if (now != drawn || !IsHandleCreated) picture = Picture(head, tail, height, light);
+
             int x = Math.Max(b.Left, Math.Min(n.Left - wide - shift, n.Left - wide));
             if (!Visible) Show();
             Made = true;
@@ -1230,15 +1247,44 @@ class Widget : Form
             drawn = now;
         }
 
-        Bitmap Picture(int height, bool light)
+        // Де закінчуються кнопки панелі завдань (перепитуємо раз на 3 с).
+        int Edge(IntPtr bar, int left, int right)
+        {
+            if ((DateTime.UtcNow - looked).TotalSeconds < 3) return edge;
+            looked = DateTime.UtcNow;
+            try
+            {
+                int found = left;
+                var buttons = AutomationElement.FromHandle(bar).FindAll(TreeScope.Descendants,
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
+                foreach (AutomationElement button in buttons)
+                {
+                    var r = button.Current.BoundingRectangle;
+                    if (!r.IsEmpty && r.Left < right && r.Right <= right + 2) found = Math.Max(found, (int)r.Right);
+                }
+                edge = found;
+            }
+            catch (ElementNotAvailableException) { }
+            catch (COMException) { }
+            return edge;
+        }
+
+        int Measure(string head, string tail)
+        {
+            float s = widget.scale;
+            using (var big = new Font(Semi, 12 * s, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var small = new Font(Regular, 12 * s, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var probe = Graphics.FromHwnd(IntPtr.Zero))
+                return (int)Math.Ceiling(Math.Max(probe.MeasureString(head, big).Width, probe.MeasureString(tail, small).Width) + 18 * s);
+        }
+
+        Bitmap Picture(string head, string tail, int height, bool light)
         {
             float s = widget.scale;
             var fore = light ? Color.FromArgb(26, 26, 26) : Color.White;
             using (var big = new Font(Semi, 12 * s, FontStyle.Regular, GraphicsUnit.Pixel))
             using (var small = new Font(Regular, 12 * s, FontStyle.Regular, GraphicsUnit.Pixel))
             {
-                using (var probe = Graphics.FromHwnd(IntPtr.Zero))
-                    wide = (int)Math.Ceiling(Math.Max(probe.MeasureString(widget.head, big).Width, probe.MeasureString(widget.tail, small).Width) + 22 * s);
                 var bitmap = new Bitmap(wide, height, PixelFormat.Format32bppPArgb);
                 using (var g = Graphics.FromImage(bitmap))
                 {
@@ -1248,8 +1294,8 @@ class Widget : Form
                     using (var brush = new SolidBrush(widget.dot)) g.FillEllipse(brush, 3 * s, height / 2f - 4 * s, 8 * s, 8 * s);
                     using (var brush = new SolidBrush(fore))
                     {
-                        g.DrawString(widget.head, big, brush, 15 * s, height / 2f - 16 * s);
-                        g.DrawString(widget.tail, small, brush, 15 * s, height / 2f);
+                        g.DrawString(head, big, brush, 15 * s, height / 2f - 16 * s);
+                        g.DrawString(tail, small, brush, 15 * s, height / 2f);
                     }
                 }
                 return bitmap;

@@ -19,7 +19,7 @@ jobs:
         run: |
           New-Item -ItemType Directory out | Out-Null
           function Build($extra) {
-            & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /warnaserror /codepage:65001 /target:winexe /out:out\SvitloWidget.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll $extra windows\SvitloWidget.cs
+            & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /warnaserror /codepage:65001 /target:winexe /out:out\SvitloWidget.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /lib:"$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF" /r:UIAutomationClient.dll /r:UIAutomationTypes.dll /r:WindowsBase.dll $extra windows\SvitloWidget.cs
             if ($LASTEXITCODE) { exit 1 }
           }
           # перший прохід малює значок, другий вшиває його в exe
@@ -125,6 +125,16 @@ jobs:
           $r = New-Object W.S+RECT; $n = New-Object W.S+RECT
           [W.S]::GetWindowRect($strip, [ref]$r) | Out-Null; [W.S]::GetWindowRect($notify, [ref]$n) | Out-Null
           if ($r.Right -gt $n.Left) { throw "напис налазить на значки: $($r.Right) > $($n.Left)" }
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $type = [System.Windows.Automation.ControlType]::Button
+          $buttons = [System.Windows.Automation.AutomationElement]::FromHandle($bar).FindAll("Descendants",
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $type))
+          foreach ($button in $buttons) {
+            $box = $button.Current.BoundingRectangle
+            if (-not $box.IsEmpty -and $box.Left -lt $n.Left -and $box.Right -le $n.Left + 2 -and $box.Right -gt $r.Left) {
+              throw "напис налазить на кнопку '$($button.Current.Name)': $($box.Right) > $($r.Left)"
+            }
+          }
           $mx = [int](($r.Left + $r.Right) / 2); $my = [int](($r.Top + $r.Bottom) / 2)
           $was = Visible
           Click $mx $my 2 4
