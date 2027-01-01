@@ -482,6 +482,16 @@ class Widget : Form
         var label = new ToolStripMenuItem("Напис біля годинника");
         label.Click += delegate { Save("Strip", Setting("Strip", "1") == "1" ? "0" : "1"); Place(); };
         menu.Items.Add(label);
+        var warn = new ToolStripMenuItem("Попереджати про відключення");
+        foreach (var value in new[] { 0, 15, 30, 60 })
+        {
+            int lead = value;
+            var item = new ToolStripMenuItem(lead == 0 ? "Не попереджати" : "За " + lead + " хв");
+            item.Tag = lead.ToString();
+            item.Click += delegate { Save("Lead", lead.ToString()); Redraw(); };
+            warn.DropDownItems.Add(item);
+        }
+        menu.Items.Add(warn);
         var auto = new ToolStripMenuItem("Запускати разом із Windows");
         auto.Click += delegate { SetAutostart(!Autostart()); };
         menu.Items.Add(auto);
@@ -496,6 +506,7 @@ class Widget : Form
             top.Enabled = !desk;
             fix.Checked = desk;
             label.Checked = Setting("Strip", "1") == "1";
+            foreach (ToolStripMenuItem item in warn.DropDownItems) item.Checked = (string)item.Tag == Setting("Lead", "30");
             auto.Checked = Autostart();
         };
         menu.Renderer = new ToolStripProfessionalRenderer(new DarkColors());
@@ -663,6 +674,7 @@ class Widget : Form
         int minutes = target < 0 ? -1 : (int)Math.Ceiling(target * 30 - kyiv.TimeOfDay.TotalMinutes);
         SetIcon(state, minutes < 0 ? "" : Short(minutes));
         Words(all, state, target, minutes, kyiv);
+        Warn(all, kyiv);
         var tip = "Черга " + queue + ": " + Title(state);
         // у схованому стані замість підказки спливає сам віджет
         tray.Text = tucked || peeking || desk ? "" : tip;
@@ -762,6 +774,34 @@ class Widget : Form
         for (int i = slot + 1; i < 96 && all[i] != 0; i++)
             if (state == 2 ? all[i] == 1 : all[i] != state) return i;
         return -1;
+    }
+
+    // Слот, з якого світло можуть вимкнути протягом lead хвилин; -1 — попереджати нема про що.
+    static int Soon(int[] all, DateTime now, int lead)
+    {
+        int slot = now.Hour * 2 + now.Minute / 30;
+        if (all[slot] != 1) return -1;
+        for (int i = slot + 1; i < 96 && i * 30 - now.TimeOfDay.TotalMinutes <= lead; i++)
+        {
+            if (all[i] == 0) return -1;
+            if (all[i] != 1) return i;
+        }
+        return -1;
+    }
+
+    void Warn(int[] all, DateTime now)
+    {
+        int lead;
+        int.TryParse(Setting("Lead", "30"), out lead);
+        int slot = Soon(all, now, lead);
+        if (slot < 0) return;
+        var when = now.Date.AddMinutes(slot * 30).ToString("yyyyMMddHHmm");
+        var key = queue + " " + when;
+        if (Setting("Warned", "") == key) return; // про це вже сказали
+        Save("Warned", key);
+        int minutes = (int)Math.Ceiling(slot * 30 - now.TimeOfDay.TotalMinutes);
+        tray.ShowBalloonTip(10000, "Скоро можуть вимкнути світло",
+            "Черга " + queue + ": о " + Clock(slot) + ", через " + Long(minutes) + ".", ToolTipIcon.Warning);
     }
 
     static string Long(int minutes)
