@@ -126,13 +126,14 @@ jobs:
           [W.S]::GetWindowRect($strip, [ref]$r) | Out-Null; [W.S]::GetWindowRect($notify, [ref]$n) | Out-Null
           if ($r.Right -gt $n.Left) { throw "напис налазить на значки: $($r.Right) > $($n.Left)" }
           $mx = [int](($r.Left + $r.Right) / 2); $my = [int](($r.Top + $r.Bottom) / 2)
+          $was = Visible
           Click $mx $my 2 4
           [W.U]::SetCursorPos(100, 100) | Out-Null; Start-Sleep 2
           Shot strip
-          if (-not (Visible)) { throw "клік по напису не відкрив віджет" }
+          if ((Visible) -eq $was) { throw "клік по напису не перемкнув віджет (було видно: $was)" }
           Click $mx $my 2 4
           [W.U]::SetCursorPos(100, 100) | Out-Null; Start-Sleep 2
-          if (Visible) { throw "другий клік по напису не сховав віджет" }
+          if ((Visible) -ne $was) { throw "другий клік по напису не повернув віджет (було видно: $was)" }
           if (-not [W.U]::IsWindowVisible($strip)) { throw "напис зник після кліку" }
           $full = New-Object System.Windows.Forms.Form
           $full.FormBorderStyle = 'None'; $full.StartPosition = 'Manual'; $full.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
