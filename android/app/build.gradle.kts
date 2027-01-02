@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.bezeza.svitlo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 28
-        versionName = "2.10"
+        versionCode = 29
+        versionName = "2.11"
         buildConfigField("boolean", "PLAY", "false")
     }
     buildFeatures {
