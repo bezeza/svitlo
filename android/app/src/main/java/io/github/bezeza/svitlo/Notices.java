@@ -115,7 +115,10 @@ public class Notices extends BroadcastReceiver {
         long until = Schedule.millis(now.toLocalDate(), change < 0 ? 48 : change);
         String emergency = Store.emergency(c, now);
         // у згорнутому вигляді видно лише стан і відлік, тож позначка стоїть біля стану
-        String state = Schedule.plain(s.slots[cur]) + (emergency == null ? "" : " · ⚠️ аварійні");
+        // крапка в тексті, бо деякі оболонки замість значка показують чорну іконку застосунку
+        String dot = s.slots[cur] == Schedule.ON ? "🟢 " : s.slots[cur] == Schedule.OFF ? "🔴 "
+            : s.slots[cur] == Schedule.MAYBE ? "🟡 " : "⚪ ";
+        String state = dot + Schedule.plain(s.slots[cur]) + (emergency == null ? "" : " · ⚠️ аварійні");
         String note = (emergency == null ? "" : "⚠️ аварійні з " + emergency + " · ")
             + "черга " + queue + (stale ? " · дані могли застаріти" : "");
         // значок у шторці фарбуємо за станом: тими ж кольорами, що й графік
